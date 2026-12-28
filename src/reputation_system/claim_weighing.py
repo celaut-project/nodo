@@ -62,31 +62,25 @@ def key_target(key: str) -> Target:
 def offchain_rows(proofs: Iterable, local_scores: Mapping[str, float], half: float,
                   local: set) -> List[dict]:
     """``{subject_id, publisher, verdict, weight}`` of each claim that a kept proof
-    scores. A publisher that says both ``positive`` and ``negative`` about one pair has
-    one net amount, as ``offchain_proof.scores`` does for a peer."""
-    from src.reputation_system import offchain_credit, offchain_indexer, offchain_proof
+    scores. A publisher has one row for each claim. Its row has the net of the signed
+    amounts of all its opinions that support the claim: a synonym and a subset about one
+    pair support the same claim, as in ``onchain_credit.claim_weights``."""
+    from src.reputation_system import offchain_credit, offchain_indexer
 
     rows: List[dict] = []
     for proof in proofs:
         scored = offchain_indexer.score_proof(proof, dict(local_scores), half, claims=True)
-        found = [c for c in scored.claims if c.first in local or c.second in local]
-        if not found:
-            continue
-        net: Dict[Tuple[str, str, str], int] = {}
-        for claim in found:
-            first, second = claim.first, claim.second
-            if claim.type_name == offchain_proof.SYNONYM_TYPE:
-                # The order of the two descriptors of a synonym does not matter.
-                first, second = sorted((first, second))
-            key = (claim.type_name, first, second)
-            net[key] = net.get(key, 0) + (claim.amount if claim.positive else -claim.amount)
-        for (type_name, first, second), total in net.items():
+        net: Dict[Target, int] = {}
+        for claim in scored.claims:
+            signed = claim.amount if claim.positive else -claim.amount
+            for target in targets(claim.type_name, claim.first, claim.second, local):
+                net[target] = net.get(target, 0) + signed
+        for target, total in net.items():
             if not total:
                 continue
             value = offchain_credit.verdict(abs(total), total > 0, half)
-            for target in targets(type_name, first, second, local):
-                rows.append({"subject_id": target_key(target), "publisher": scored.publisher,
-                             "verdict": value, "weight": scored.voice})
+            rows.append({"subject_id": target_key(target), "publisher": scored.publisher,
+                         "verdict": value, "weight": scored.voice})
     return rows
 
 
