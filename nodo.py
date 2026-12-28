@@ -673,7 +673,7 @@ if __name__ == '__main__':
                     print(f"Error: {str(e)}")
                     sys.exit(1)
 
-                force_execution(
+                started = force_execution(
                     peer_id=args[0],
                     service=service_arg,
                     envs=envs,
@@ -683,6 +683,8 @@ if __name__ == '__main__':
                     initial_mu=initial_mu,
                     initial_mu_from_estimate=initial_mu_from_estimate,
                 )
+                if not started:
+                    _exit(1)
 
             case "estimate":
                 from src.commands.estimate import estimate

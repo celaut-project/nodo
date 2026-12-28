@@ -12,6 +12,7 @@ import grpc
 
 from protos import celaut_pb2, celaut_pb2_grpc
 from src.commands import execute as execute_cmd
+from src.commands import force_execution as force_cmd
 from src.utils.bee_client import BeeClient
 from src.virtualizers.microvm import host, network
 from src.virtualizers.microvm.errors import MicroVMError
@@ -65,6 +66,33 @@ class FailedStartTests(unittest.TestCase):
                 patch("os.makedirs"), patch("os.umask"), \
                 patch("os._exit", side_effect=SystemExit) as exit_, \
                 patch.object(execute_cmd, "execute", return_value=False), \
+                redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                runpy.run_path(NODO, run_name="__main__")
+
+        self.assertEqual(exit_.call_args.args, (1,))
+
+    def test_force_execution_says_that_it_failed(self):
+        with patch.object(force_cmd.sc, "peer_exists", return_value=True), \
+                patch.object(force_cmd.sc, "set_forced_execution_peer"), \
+                patch.object(force_cmd.sc, "pop_forced_execution_peer"), \
+                patch.object(force_cmd, "resolve_service_hash", return_value="ab" * 32), \
+                patch.object(force_cmd, "matching_payment_system"), \
+                patch.object(force_cmd, "get_execute_client", return_value="dev-1"), \
+                redirect_stdout(io.StringIO()) as out:
+            started = force_cmd.force_execution("peer-1", "svc")
+
+        self.assertIs(started, False)
+        self.assertIn(f"Reason: {CAUSE}", out.getvalue())
+
+    def test_nodo_force_execution_ends_with_code_1(self):
+        with patch("sys.argv", ["nodo", "force_execution", "peer-1", "ab" * 32, "--no-input"]), \
+                patch("src.commands.onboarding.run", return_value=True), \
+                patch("src.utils.descriptor_block_index.use"), \
+                patch("bee_rpc.utils.modify_env"), \
+                patch("os.makedirs"), patch("os.umask"), \
+                patch("os._exit", side_effect=SystemExit) as exit_, \
+                patch.object(force_cmd, "force_execution", return_value=False), \
                 redirect_stdout(io.StringIO()):
             with self.assertRaises(SystemExit):
                 runpy.run_path(NODO, run_name="__main__")
