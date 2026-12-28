@@ -50,7 +50,7 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Iterator, List, Optional, Tuple
+from typing import Callable, Iterator, List, Optional, Tuple
 
 from protos import celaut_pb2
 from protos import registry_pb2
@@ -664,10 +664,19 @@ def export_conversation(ref: str, stream: bool = False) -> dict:
     def refuse(sequence: int):
         raise ChatError(f"The message {sequence} of {ref} has no signature.")
 
-    entries = _evidence_entries(client_id, number, sc.get_conversation_messages(
-        client_id=client_id, conversation=number, limit=MAX_STORED_MESSAGES_PER_CLIENT,
-        on_unsigned=refuse,
-    ))
+    def refuse_unreadable(sequence: int):
+        raise ChatError(f"The signature of the message {sequence} of {ref} cannot be read.")
+
+    def messages():
+        return sc.get_conversation_messages(
+            client_id=client_id, conversation=number, limit=MAX_STORED_MESSAGES_PER_CLIENT,
+            on_unsigned=refuse,
+        )
+
+    # All are read once before the first entry, so that a stream does not stop in the middle.
+    for _ in _evidence_entries(client_id, number, messages(), refuse_unreadable):
+        pass
+    entries = _evidence_entries(client_id, number, messages(), refuse_unreadable)
     return {
         "format": EVIDENCE_FORMAT, "node": node,
         "client_ref": chat_signature.client_ref(client_id), "conversation_id": number,
@@ -675,13 +684,22 @@ def export_conversation(ref: str, stream: bool = False) -> dict:
     }
 
 
-def _evidence_entries(client_id: str, number: int,
-                      messages: Iterator[dict]) -> Iterator[dict]:
-    """The ``entries`` of :func:`export_conversation`, one for each of ``messages``."""
+def _evidence_entries(client_id: str, number: int, messages: Iterator[dict],
+                      refuse_unreadable: Callable[[int], None]) -> Iterator[dict]:
+    """The ``entries`` of :func:`export_conversation`, one for each of ``messages``.
+
+    The oldest messages with a signature that cannot be read are left out: the document
+    then does not start at the first message. After an entry, such a message is refused,
+    because the document cannot show that it is missing.
+    """
+    started = False
     for message in messages:
         signed = _to_entry(message, number, client_id)
         if signed is None:
+            if started:
+                refuse_unreadable(message["sequence"])
             continue
+        started = True
         item = {
             "sequence": message["sequence"], "conversation_id": number, "ts": message["ts"],
             "from_operator": bool(message["from_operator"]), "body": message["body"],
