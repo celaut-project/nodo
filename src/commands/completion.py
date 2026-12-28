@@ -101,7 +101,7 @@ COMMAND_FLAGS = {
     "tunnels": ["--json", "--inbound", "--instance"],
     "tunnel_close": ["--json", "--all"],
     "peer_reputation": ["--json"],
-    "claims": ["--json", "--kind", "--note"],
+    "claims": ["--json", "--kind", "--note", "--type", "--amount", "--against"],
     "succession": ["--json", "--from", "--to", "--old-mnemonic", "--sequence", "--not-before"],
     "instances": ["--grouped", "--json", "--dead", "--all"],
     "packs": ["--json", "--active"],
@@ -125,7 +125,7 @@ def _flag_cases() -> str:
 
 
 DAEMON_SUBCOMMANDS = ["start", "status", "stop", "restart"]
-CLAIMS_SUBCOMMANDS = ["list", "accept", "remove"]
+CLAIMS_SUBCOMMANDS = ["list", "accept", "remove", "publish"]
 
 # Every top-level command nodo understands.
 COMMANDS = sorted(

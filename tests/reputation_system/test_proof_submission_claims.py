@@ -11,7 +11,7 @@ from tests.config_bootstrap import load_example_config
 
 load_example_config()
 
-from src.reputation_system.contracts.ergo import opinion_types, transaction
+from src.reputation_system.contracts.ergo import claim_box, opinion_types, transaction
 from tests.reputation_system import ergo_boxes as boxes
 
 SUPPLY = 1000
@@ -108,6 +108,51 @@ class SubmissionTests(unittest.TestCase):
         found = Submission(held, [(PEER, SUPPLY - 1, None), (None, 1, None)])
         self.assertEqual(found.spent, ["wallet", "self", "peer"])
         self.assertEqual([box["token_amount"] for box in found.written], [SUPPLY - 1, 1])
+
+    def test_with_no_peer_to_publish_the_node_box_holds_the_supply(self):
+        found = Submission([proof_box("self", SUPPLY)], [(None, 1, None)])
+        self.assertEqual([box["token_amount"] for box in found.written], [SUPPLY])
+
+
+class NewClaimTests(unittest.TestCase):
+    OBJECTS = [(PEER, SUPPLY - 1, None), (None, 1, None)]
+
+    def held(self, *claims):
+        used = sum(int(box["assets"][0]["amount"]) for box in claims)
+        return [proof_box("self", 1),
+                proof_box("peer", SUPPLY - 1 - used, r5=bytes.fromhex(PEER)), *claims]
+
+    def test_a_new_claim_takes_its_tokens_from_the_peers(self):
+        new = claim_box.Claim(CLAIM, "cd" * 32, 7, False)
+        found = Submission(self.held(), self.OBJECTS, claims=[new])
+        self.assertEqual([box["token_amount"] for box in found.written], [SUPPLY - 8, 1, -7])
+        self.assertEqual(found.written[-1]["assigned_object"], {"type": CLAIM, "value": "cd" * 32})
+        self.assertEqual(found.written[-1]["value"], MIN)
+
+    def test_a_replaced_claim_box_is_spent(self):
+        old = bytes(range(32)).hex()
+        new = claim_box.Claim(CLAIM, "cd" * 32, 7, True, frozenset({old}))
+        found = Submission(self.held(claim("claim", 10)), self.OBJECTS, claims=[new])
+        self.assertEqual(found.spent, ["wallet", "self", "peer", "claim"])
+        self.assertEqual([box["token_amount"] for box in found.written], [SUPPLY - 8, 1, 7])
+
+    def test_a_locked_claim_box_stays(self):
+        locked = claim("claim", 10)
+        locked["additionalRegisters"]["R6"] = boxes.register("3d55010100")
+        old = bytes(range(32)).hex()
+        new = claim_box.Claim(CLAIM, "cd" * 32, 7, True, frozenset({old}))
+        found = Submission(self.held(locked), self.OBJECTS, claims=[new])
+        self.assertNotIn("claim", found.spent)
+        self.assertEqual([box["token_amount"] for box in found.written], [SUPPLY - 18, 1, 7])
+
+    def test_more_tokens_than_the_proof_has_are_refused(self):
+        for amount in (SUPPLY, SUPPLY - 1, 0):
+            with self.assertRaises(ValueError):
+                Submission(self.held(), self.OBJECTS,
+                           claims=[claim_box.Claim(CLAIM, "cd" * 32, amount, True)])
+        with self.assertRaises(ValueError):
+            Submission([proof_box("self", SUPPLY)], [(None, SUPPLY, None)],
+                       claims=[claim_box.Claim(CLAIM, "cd" * 32, SUPPLY, True)])
 
 
 if __name__ == "__main__":

@@ -104,6 +104,8 @@ TRACEABILITY_TABLES = (
     "descriptor_claim",
     "descriptor_claim_basis",
     "descriptor_claim_source",
+    # The messages of the claims that this node published (#849).
+    "claim_signed",
     # Where the texts of the catalogue are (#803). Without it each process hashes them again.
     "descriptor_block",
 )
@@ -190,6 +192,7 @@ SIGNED_COLUMNS = (
     ("local_instances", "serialized_instance"),
     ("delegated_instances", "serialized_instance"),
     ("offchain_proofs", "proof"),
+    ("claim_signed", "signed"),
     ("fault_evidence", "evidence"),
     ("successions", "by_old"),
     ("successions", "by_new"),
@@ -5674,6 +5677,22 @@ class SQLConnection(metaclass=Singleton):
             'WHERE excluded.ts > offchain_proofs.ts',
             (publisher, int(ts), _compact(proof), int(time.time()), len(proof)))
         return cursor.rowcount > 0
+
+    def store_claim_signed(self, digest: str, signed: bytes) -> bool:
+        """Keep the ``Signed`` of a claim that this node publishes, by its digest (#849)."""
+        cursor = self._execute(
+            'INSERT OR IGNORE INTO claim_signed (digest, signed, created_at) VALUES (?, ?, ?)',
+            (digest, _compact(signed), int(time.time())))
+        return cursor.rowcount > 0
+
+    def get_claim_signeds(self) -> Iterator[bytes]:
+        """The ``Signed`` of each claim that this node published, one at a time."""
+        for name in self._execute('SELECT digest FROM claim_signed ORDER BY digest').fetchall():
+            row = self._execute('SELECT signed FROM claim_signed WHERE digest = ?',
+                                (name['digest'],)).fetchone()
+            data = None if row is None else _expand(row['signed'])
+            if data is not None:
+                yield data
 
     def offchain_proof_ts(self, publisher: str) -> Optional[int]:
         row = self._execute('SELECT ts FROM offchain_proofs WHERE publisher = ?',

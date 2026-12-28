@@ -1,4 +1,5 @@
-from typing import Optional, Tuple
+import functools
+from typing import Optional, Sequence, Tuple
 
 from src.utils.config import ConfigManager
 from src.database.sql_connection import SQLConnection
@@ -114,11 +115,16 @@ def _note_faults_stay_off_the_ledger() -> None:
            "(contract/PENDING.md). They stay in the off-chain proof.")
 
 
-def submit_reputation(force_submit: bool = False) -> bool:
+def submit_reputation(force_submit: bool = False, claims: Sequence = ()) -> bool:
+    """Publish the reputation proof. ``claims`` (``claim_box.Claim``) are claim boxes that
+    this submission adds; they need ``force_submit``."""
     from src.reputation_system.contracts.ergo.transaction import submit_reputation_proof
 
     _note_faults_stay_off_the_ledger()
-    submitted = sc.submit_to_ledger(submit=submit_reputation_proof, force_submit=force_submit)
+    submit = submit_reputation_proof
+    if claims:
+        submit = functools.partial(submit_reputation_proof, claims=tuple(claims))
+    submitted = sc.submit_to_ledger(submit=submit, force_submit=force_submit)
     if submitted and force_submit:
         # The transaction kept the locators of the addresses of now (issue #732).
         from src.reputation_system.locator_refresh import record_published

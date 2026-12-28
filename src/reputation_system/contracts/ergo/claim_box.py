@@ -9,11 +9,12 @@ polarity are the ones of the box. See the protocol of the ledger
 (``contract/descriptors/contracts/reputation/ergo-reputation-proof.descriptor``).
 
 The node has no way to get a ``Signed`` by its digest. A reader of this node only has the
-proofs that it keeps (one for each peer, the newest one). A writer of a box must keep the
-``Signed`` and make it available: this node does not do that yet.
+proofs that it keeps (one for each peer, the newest one) and the ``Signed`` of the claims
+that it published itself. A writer of a box must keep the ``Signed`` and make it available:
+this node keeps it (``claim_publication``), but no peer can ask for it yet.
 """
 import hashlib
-from typing import Dict, Optional, Sequence, Set, Tuple
+from typing import AbstractSet, Dict, NamedTuple, Optional, Sequence, Set, Tuple
 
 from protos import celaut_pb2
 from src.reputation_system import offchain_proof
@@ -22,6 +23,19 @@ from src.reputation_system.contracts.ergo.proof_box import ProofBox, parse_proof
 from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
 from src.utils import formal_parts
 from src.utils.formal_parts import FormalPartsError
+
+
+class Claim(NamedTuple):
+    """A claim box that a submission writes."""
+
+    type_name: str
+    #: The digest of the ``Signed``, as base 16 text (``proof_object``).
+    digest: str
+    #: The tokens of the proof in the box: the weight of the claim.
+    amount: int
+    positive: bool
+    #: The digests of earlier claims of this node about the same pair: their boxes are spent.
+    replaces: AbstractSet[str] = frozenset()
 
 
 def signed_digest(signed: celaut_pb2.Signed) -> bytes:
@@ -65,14 +79,20 @@ def proof_object(signed: celaut_pb2.Signed, type_name: str) -> dict:
 
 
 def kept_claims(local: Optional[Set[str]] = None) -> Dict[Tuple[bytes, str], Tuple[str, str]]:
-    """``{(digest of the Signed, type): (first, second)}`` for the claims in the proofs that
-    this node keeps that name a descriptor of ``local``. ``None`` reads the catalogue, and
-    only if a proof has a claim."""
+    """``{(digest of the Signed, type): (first, second)}`` for the claims that name a
+    descriptor of ``local``, in the proofs that this node keeps and in the claims that it
+    published. ``None`` reads the catalogue, and only if a message has a claim."""
     from src.database.sql_connection import SQLConnection
 
+    def messages():
+        sql = SQLConnection()
+        for row in sql.get_offchain_proofs():
+            yield row["proof"]
+        yield from sql.get_claim_signeds()
+
     found: Dict[Tuple[bytes, str], Tuple[str, str]] = {}
-    for row in SQLConnection().get_offchain_proofs():
-        kept = offchain_proof.read(row["proof"], verify=False)  # verified when it was kept
+    for data in messages():
+        kept = offchain_proof.read(data, verify=False)  # verified when it was kept
         if kept is None:
             continue
         memo: dict = {}
@@ -87,14 +107,20 @@ def kept_claims(local: Optional[Set[str]] = None) -> Dict[Tuple[bytes, str], Tup
     return found
 
 
-def kept_in_proof(boxes: Sequence[ProofBox]) -> Tuple[Set[str], int]:
-    """The ids of the claim boxes in ``boxes``, and the tokens that they hold.
+def kept_in_proof(boxes: Sequence[ProofBox],
+                  claims: Sequence[Claim] = ()) -> Tuple[Set[str], int]:
+    """The ids of the claim boxes that stay, and the tokens that they hold.
 
     ``boxes`` are the unspent boxes of the proof of this node. A submission does not spend
     a claim box: the node cannot write it again from its scores, so a claim would be lost.
+    A box that one of ``claims`` replaces is spent. A locked box stays: the contract keeps
+    its registers.
     """
-    claims = [box for box in boxes if box.type_name in opinion_types.PAIR_OBJECT_TYPES]
-    return {box.box_id for box in claims}, sum(box.amount for box in claims)
+    replaced = {(claim.type_name, digest) for claim in claims for digest in claim.replaces}
+    stay = [box for box in boxes
+            if box.type_name in opinion_types.PAIR_OBJECT_TYPES
+            and (box.locked or (box.type_name, box.object.hex()) not in replaced)]
+    return {box.box_id for box in stay}, sum(box.amount for box in stay)
 
 
 def is_box_of(box: dict, type_name: str, digest: bytes) -> bool:

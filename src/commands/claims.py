@@ -6,13 +6,17 @@ for a descriptor file of the contract, its name (``folder/name``) or its file id
 keeps three tables: the claims, the claims that each derived claim needs (the basis), and
 the sources of each claim.
 
-Three subcommands:
+Four subcommands:
 
 - ``nodo claims list [--json]`` shows the three tables. It reads only.
 - ``nodo claims accept <remote_id> <local_id> --kind <kind> [--note TEXT]`` marks a
   claim as ``root``. The source is ``operator``.
 - ``nodo claims remove <remote_id> <local_id> --kind <kind>`` removes the ``operator``
   source. If the claim has no other source, the node removes it and starts the cascade.
+- ``nodo claims publish <first> <second> --type synonym|subset --amount TOKENS [--against]``
+  writes the claim on the ledger (``claim_publication``). Each descriptor is a name or a
+  file id of the contract, or the path of a ``.descriptor`` file. For a subset, ``first`` is
+  the subset. It does not change the tables of this node.
 
 The TUI reads ``list --json`` and calls ``accept`` and ``remove``. The cascade is in
 Python, so the TUI does not write the tables.
@@ -27,6 +31,8 @@ USAGE = (
     "Usage: nodo claims list [--json]\n"
     "       nodo claims accept <remote_id> <local_id> --kind <kind> [--note TEXT] [--json]\n"
     "       nodo claims remove <remote_id> <local_id> --kind <kind> [--json]\n"
+    "       nodo claims publish <first> <second> --type synonym|subset --amount TOKENS "
+    "[--against] [--json]\n"
     "Kinds: equal, remote_subset, local_subset."
 )
 
@@ -105,16 +111,42 @@ def _local_hash_of(value: str) -> str:
 
     if re.fullmatch(r"[0-9a-f]{64}", value):
         return value
+    rel = _contract_file(value)
+    if rel is None:
+        raise ValueError(
+            f"No descriptor file of the contract is {value!r}. Give its local hash.")
+    return descriptor_file.file_hash(rel)
+
+
+def _contract_file(value: str) -> Optional[str]:
+    """The descriptor file of the contract with the name or the file id ``value``, or None."""
+    from src.utils import descriptor_file
+
     if descriptor_file.ID.fullmatch(value.encode()):
         rel = descriptor_file.resolve(value)
     else:
         name = value if value.endswith(descriptor_file.SUFFIX) else value + descriptor_file.SUFFIX
         name = os.path.normpath(name)
         rel = name if name in descriptor_file.files(descriptor_file.ROOT) else None
+    return rel
+
+
+def _descriptor_of(value: str):
+    """The descriptor that ``value`` names: the path of a descriptor file, or a descriptor
+    of the contract by its name or by its file id."""
+    from src.utils import descriptor_file
+
+    try:
+        if value.endswith(descriptor_file.SUFFIX) and os.path.isfile(value):
+            return descriptor_file.load_external(value)
+    except KeyError as e:
+        raise ValueError(f"{value} names {e.args[0]}, and no file of the contract has it.")
+    except (OSError, descriptor_file.DescriptorFileError) as e:
+        raise ValueError(f"Cannot read {value}: {e}")
+    rel = _contract_file(value)
     if rel is None:
-        raise ValueError(
-            f"No descriptor file of the contract is {value!r}. Give its local hash.")
-    return descriptor_file.file_hash(rel)
+        raise ValueError(f"{value!r} is no descriptor file and no descriptor of the contract.")
+    return descriptor_file.load_message(rel)
 
 
 def _ids_and_kind(argv: List[str]):
@@ -170,16 +202,43 @@ def _remove(argv: List[str], as_json: bool) -> bool:
     return True
 
 
+def _publish(argv: List[str], as_json: bool) -> bool:
+    from src.commands import _catalogue as catalogue
+    from src.reputation_system import claim_publication
+
+    try:
+        against = "--against" in argv
+        argv = [a for a in argv if a != "--against"]
+        values = catalogue.positionals(argv[1:], valued_flags=("--type", "--amount"))
+        type_name = claim_publication.TYPES.get(_take_value(argv, "--type"))
+        amount = _take_value(argv, "--amount")
+        if len(values) != 2 or type_name is None or amount is None \
+                or not re.fullmatch(r"[1-9][0-9]*", amount):
+            raise ValueError(USAGE)
+        digest = claim_publication.publish(
+            type_name, _descriptor_of(values[0]), _descriptor_of(values[1]),
+            int(amount), not against)
+    except ValueError as e:
+        return catalogue.emit_error(as_json, str(e))
+    if as_json:
+        catalogue.emit_json({"published": digest})
+    else:
+        print(f"Published. The digest of the Signed of the claim is {digest}.")
+    return True
+
+
 def claims(argv: Optional[List[str]] = None) -> bool:
     """Run ``nodo claims``. Give ``True`` on success."""
     argv = list(argv or [])
     as_json = "--json" in argv
     argv = [a for a in argv if a != "--json"]
-    if not argv or argv[0] not in ("list", "accept", "remove"):
+    if not argv or argv[0] not in ("list", "accept", "remove", "publish"):
         from src.commands import _catalogue as catalogue
         return _flushed(catalogue.emit_error(as_json, USAGE))
     if argv[0] == "list":
         return _flushed(_list(as_json))
     if argv[0] == "accept":
         return _flushed(_accept(argv, as_json))
+    if argv[0] == "publish":
+        return _flushed(_publish(argv, as_json))
     return _flushed(_remove(argv, as_json))
