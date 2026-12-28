@@ -91,6 +91,7 @@ Values below are the shipped defaults.
 | `main.METADATA_REGISTRY` | `${main.STORAGE}/__metadata__/` | Service metadata. |
 | `main.BLOCKDIR` | `${main.STORAGE}/__block__/` | Content-addressed blocks (large files). |
 | `main.DATABASE_FILE` | `${main.STORAGE}/database.sqlite` | SQLite database. |
+| `main.MAX_SERVICE_RECEIVE_SIZE` | `17179869184` | The most bytes that the node writes to disk for one service that a remote sends. See [the limits of a receive](#the-limits-of-a-receive). |
 
 > Interpolation only expands the **fully-qualified**, dot-flattened form
 > `${main.STORAGE}` — a bare `${STORAGE}` is left literal. `install.sh`
@@ -106,6 +107,23 @@ The KyA acceptance marker is `${main.MAIN_DIR}/storage/.acceptedkya` — it deri
 from `MAIN_DIR`, **not** from `main.STORAGE`, so relocating `STORAGE` does not move
 it (see
 [`USAGE.md`](USAGE.md#non-interactive-use-automation--agents-️)).
+
+### The limits of a receive
+
+A node writes some messages of a remote to disk. Each one has a limit:
+
+| Message | Limit |
+| --- | --- |
+| A service in a `StartService` or `GetServiceEstimatedCost` request, or in the `GetService` answer of a peer | `main.MAX_SERVICE_RECEIVE_SIZE` (16 GiB) |
+| The information of a peer (`GetPeerInfo`, `ListPeers`) and a succession (`Get`, `Push`) | 256 MiB, not configurable |
+
+The count is the bytes that the receive writes, so a block that the node holds does not count.
+The node refuses a larger message and removes what it wrote of it. The complete blocks that it
+stored stay, and `nodo storage:prune_blocks --remove` removes them.
+
+The limit is for one message. A stream with many messages has no limit to its total.
+`nodo import` and a local pack have no limit. A value that is not a whole number of 1 or more
+stops the node at start. Empty: the default.
 
 ## `dependencies` — local runtimes
 

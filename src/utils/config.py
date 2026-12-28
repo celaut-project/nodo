@@ -828,6 +828,7 @@ class ConfigManager(metaclass=Singleton):
                 validate_pricing_config,
                 validate_routing_config,
                 validate_service_networks_config,
+                validate_service_receive_config,
             )
             _removed = _find_removed_keys(self._config)
             if _removed:
@@ -860,6 +861,10 @@ class ConfigManager(metaclass=Singleton):
             # The limit of the descriptor store (#819). A value that does not parse would
             # be no limit, so it stops here.
             validate_descriptor_store_config(self._config)
+
+            # The limit of a received service. A value that does not parse would fail each
+            # receive.
+            validate_service_receive_config(self._config)
 
             # The shape of the peer-selection formula. A negative weight or a
             # half-credit of zero would not make the node quote a wrong price -- it

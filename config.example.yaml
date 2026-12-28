@@ -10,6 +10,11 @@ main:
   # ${main.STORAGE}/descriptors/ and the blocks of BLOCKDIR that are not a filesystem of a
   # service. Empty: no limit. See docs/CONFIG.md.
   MAX_DESCRIPTOR_STORE_SIZE: ""
+  # The most bytes that the node writes to disk for one service that a remote sends: in a
+  # StartService or GetServiceEstimatedCost request, or in the answer of a peer to
+  # GetService. A larger one is refused. A block that the node holds does not count.
+  # `nodo import` and a local pack have no limit. Empty: 17179869184 (16 GiB).
+  MAX_SERVICE_RECEIVE_SIZE: 17179869184
 
 dependencies:
   java:
