@@ -149,7 +149,7 @@ class TwoPublishersTests(unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class SuccessionTests(unittest.TestCase):
-    """The claims of an old key are read under its last key, as for peers (#894)."""
+    """The new key replaces the old one: the claims of the old key do not count (#894)."""
 
     def setUp(self):
         self.old, self.new = _Signer(), _Signer()
@@ -159,21 +159,28 @@ class SuccessionTests(unittest.TestCase):
         sql.get_onchain_claim_opinions.return_value = []
         with mock.patch.object(offchain_proof, "local_formal_ids", return_value={LOCAL}), \
                 mock.patch.object(successions, "successors", return_value=mapping), \
-                mock.patch.object(successions, "weight_factor", return_value=0.5), \
                 mock.patch.object(offchain_credit, "prior", return_value=1.0), \
                 mock.patch.object(offchain_credit, "subject_voice_cap", return_value=0.0), \
                 mock.patch.object(cw, "apply") as apply:
-            cw.weigh(proofs, {PEER: 0.5, self.old.peer_id: 0.8}, 50.0, sql)
+            cw.weigh(proofs, {PEER: 0.5, self.old.peer_id: 0.8, self.new.peer_id: 0.6},
+                     50.0, sql)
         return apply.call_args.args[0]
 
-    def test_a_claim_of_an_old_key_has_half_the_voice(self):
-        proof = _proof(self.old, [_score(PEER, 40),
-                                  _claim("descriptor-subset", LOCAL, REMOTE)])
+    def proof(self, publisher, positive=True):
+        return _proof(publisher, [_score(PEER, 40),
+                                  _claim("descriptor-subset", LOCAL, REMOTE,
+                                         positive=positive)])
+
+    def test_a_claim_of_an_old_key_does_not_count(self):
+        proofs = [self.proof(self.old)]
         claim = cw.target_key((REMOTE, LOCAL, "local_subset"))
-        before = self.scores([proof], {})
-        after = self.scores([proof], {self.old.peer_id: self.new.peer_id})
-        self.assertAlmostEqual(before[claim], 0.8 * (40 / 90) / (0.8 + 1.0))
-        self.assertAlmostEqual(after[claim], 0.4 * (40 / 90) / (0.4 + 1.0))
+        self.assertIn(claim, self.scores(proofs, {}))
+        self.assertEqual(self.scores(proofs, {self.old.peer_id: self.new.peer_id}), {})
+
+    def test_only_the_new_key_has_a_voice_on_the_claim(self):
+        old, new = self.proof(self.old), self.proof(self.new, positive=False)
+        after = self.scores([old, new], {self.old.peer_id: self.new.peer_id})
+        self.assertEqual(after, self.scores([new], {}))
 
 
 def _score_of(offchain=(), onchain=(), half=2.0):
