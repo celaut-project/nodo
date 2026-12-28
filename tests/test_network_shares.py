@@ -285,6 +285,14 @@ class IdentityTests(unittest.TestCase):
         with self.assertRaises(sf.UnresolvedNetworkShare):
             sf.network_refs(_member(tag="x"), {})
 
+    def test_a_network_with_no_template_keeps_its_value_as_text(self):
+        # A hand-built specification: ``${...}`` in the value and no ``template`` (#913).
+        service = _member(tag="x")
+        del service.network[0].policies[:]
+        literal = self._id(service, HDFS_CLUSTER="prod")
+        self.assertEqual(literal, self._id(service))
+        self.assertNotEqual(literal, self._id(_member(tag="x"), HDFS_CLUSTER="prod"))
+
     def test_the_ref_names_its_network(self):
         [ref] = sf.network_refs(_member(tag="x"), _env(HDFS_CLUSTER="prod"))
         self.assertEqual(ref.network, 0)
