@@ -255,8 +255,9 @@ class BeeClient:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def get_peer_info(channel, client_id: str = "") -> Optional[
-            Union[celaut_pb2.Signed, received_signed.ReceivedSigned]]:
+    def get_peer_info(
+            channel, client_id: str = "", timeout: Optional[float] = None,
+    ) -> Optional[Union[celaut_pb2.Signed, received_signed.ReceivedSigned]]:
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetPeerInfo,
             input=celaut_pb2.Client(client_id=client_id) if client_id else None,
@@ -266,6 +267,7 @@ class BeeClient:
             block_skip=True,
             keep_blocks=True,
             indices_parser=rpc_output("GetPeerInfo"),
+            timeout=timeout,
         )
 
     @staticmethod

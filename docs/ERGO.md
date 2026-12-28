@@ -288,7 +288,8 @@ gateway is up:
    same key as the certificate) and its signature verifies. A `Peer` with no key is
    refused. A false or an old locator costs one try, and stops no other: the next locator
    is tried. A `Peer` with an expired address, or with an address that is not global, is
-   refused too. The signature covers every address, so an address cannot be removed from a
+   refused too. Each call to the address (and the proof of work that it asks for) has a
+   timeout of 10 s, or the time that stays of the run if it is less. The signature covers every address, so an address cannot be removed from a
    claim.
 5. `manager.register_peer_instance(..., learned_via_gossip=True)` registers it. It checks the
    signature and that the id is the key, as for every peer. The peer is **a claim, not a
@@ -316,6 +317,10 @@ in the proof for ever: the contract does not let the owner take it out, and ever
 publication keeps at least what the proof held. The box about the node itself is the reserve
 box of the proof (R5 is the proof token id). It is not an opinion, so all the ERG of the
 proof counts.
+
+**Time of the tries.** The read of the boxes stops 10 s before the deadline of the run if it
+has a locator. With no locator, it goes on to the deadline. Anybody can write boxes at the
+contract, and this keeps time for the tries.
 
 **Failure is not fatal.** An explorer that does not answer, a deadline
 (`communication.LEDGER_DISCOVERY_TIMEOUT_SECONDS`, and 30 s for each request), a peer that

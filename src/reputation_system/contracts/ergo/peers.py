@@ -31,7 +31,10 @@ tried in a random order: with a fixed order, every new node would pick the same 
 it is taken when one of them passes the filter of ERG and gives its ``Peer``.
 
 Explorer reads, and one connection for each try. Every request has the deadline of
-``ledger_http`` (30 s), and the whole read stops at ``deadline``.
+``ledger_http`` (30 s), and the whole read stops at ``deadline``. Each call to a node has a
+timeout of :data:`RPC_TIMEOUT_SECONDS`, or the time that stays if it is less. The read of
+the boxes stops :data:`RPC_TIMEOUT_SECONDS` before ``deadline`` if it has a locator, so
+boxes that are not locators cannot use the time of the tries.
 """
 import random
 import time
@@ -39,6 +42,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Callable, Dict, FrozenSet, List, Optional, Tuple
 
 from protos import celaut_pb2
+from src.manager.ledger_discovery import RPC_TIMEOUT_SECONDS
 from src.reputation_system.contracts.ergo import locator as locators
 from src.reputation_system.contracts.ergo import opinion_types
 from src.reputation_system.contracts.ergo.opinions import _opinion_boxes
@@ -90,13 +94,16 @@ def locator_of_box(box: dict) -> Optional[Tuple[ProofBox, locators.Locator]]:
     return parsed, found
 
 
-def fetch_peer(found: locators.Locator, expected_key: bytes) -> Optional[celaut_pb2.Signed]:
+def fetch_peer(
+    found: locators.Locator, expected_key: bytes, deadline: Optional[float] = None,
+) -> Optional[celaut_pb2.Signed]:
     """The ``Signed`` Peer that the address of ``found`` gives, or None.
 
     Connects, asks ``GetPeerInfo``, and returns the ``Peer`` only if its signer is the
     object of the locator (``expected_key`` is the key of the object), and the certificate of
     the channel holds that key too, and its signature verifies. Raises when the address
-    does not answer: the caller counts it as one try.
+    does not answer: the caller counts it as one try. ``deadline`` is a
+    ``time.monotonic()`` value for all the calls together.
     """
     from src.identity.grpc_transport import channel_and_peer_id
     from src.manager.manager import mint_client_id_on_channel, verified_peer_public_key
@@ -104,8 +111,12 @@ def fetch_peer(found: locators.Locator, expected_key: bytes) -> Optional[celaut_
 
     channel, certificate_peer_id = channel_and_peer_id(locators.target(found))
     try:
-        client_id = mint_client_id_on_channel(channel)
-        signed = BeeClient.get_peer_info(channel, client_id=client_id or "")
+        client_id = mint_client_id_on_channel(
+            channel, timeout=RPC_TIMEOUT_SECONDS, deadline=deadline)
+        timeout = RPC_TIMEOUT_SECONDS
+        if deadline is not None:
+            timeout = max(0.0, min(timeout, deadline - time.monotonic()))
+        signed = BeeClient.get_peer_info(channel, client_id=client_id or "", timeout=timeout)
     finally:
         channel.close()
     if signed is None:
@@ -150,7 +161,8 @@ def well_reputed_peers(
     # The locators of each proof. A box can be twice in a page of the explorer.
     by_proof: Dict[str, Dict[str, Tuple[ProofBox, locators.Locator]]] = {}
     for box in _opinion_boxes(api_url, {"R4": opinion_types.CELAUT_NODE_LOCATOR_R4.hex()}):
-        if time.monotonic() >= deadline:
+        # With no locator yet, the time has no other use: the read goes on.
+        if time.monotonic() >= (deadline - RPC_TIMEOUT_SECONDS if by_proof else deadline):
             logger("Ledger peer discovery: out of time while reading boxes.")
             break
         try:
@@ -197,7 +209,7 @@ def well_reputed_peers(
                 continue
             tries += 1
             try:
-                peer = fetch_peer(found, key)
+                peer = fetch_peer(found, key, deadline=deadline)
             except Exception as e:
                 # A false or an old locator: one try, and the next one goes on.
                 logger(f"Ledger peer discovery: no Peer at {found.ip}:{found.port}: {e}")

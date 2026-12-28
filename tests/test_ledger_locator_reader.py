@@ -68,7 +68,7 @@ class Chain:
         self.peers = peers or {}
         self.fetched = []
 
-    def fetch(self, address, expected_key):
+    def fetch(self, address, expected_key, deadline=None):
         self.fetched.append((address.ip, address.port))
         answer = self.peers.get((address.ip, address.port), "default")
         if isinstance(answer, Exception):
