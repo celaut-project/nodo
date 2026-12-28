@@ -965,10 +965,13 @@ publisher. A row that this changes has its **weight** times
 `reputation.SUCCESSION_WEIGHT_FACTOR` (0.5). The verdict is not changed, so a good and a bad
 opinion lose the same part of their weight. `r_local` (our own score of a peer) is not scaled: a
 new key has none, and the work that the old key did for this node does not count as work of the
-new key. The off-chain weight of the descriptor claims reads the publisher of each claim opinion
-in the same way, with the same factor. The on-chain weights are of proofs, not of identities, so
-a succession does not change them. An opinion of the old key about the new key is not a voice (a node does not vouch for
+new key. An opinion of the old key about the new key is not a voice (a node does not vouch for
 itself), and a candidate that is still on an old key gets the standing of its last key.
+
+The weight of the descriptor claims has a different rule: the new key replaces the old one. The
+off-chain claim opinions of a key with a successor (`canonical(id)` is not `id`) do not count.
+They are not moved to the new key, so only the opinions that the new key publishes count. The
+on-chain weights are of proofs, not of identities, so a succession does not change them.
 
 **First sight.** The first succession of an `old_id` stays. A second statement of the same old key
 with another `new_id` is refused, and this node records it in `succession_conflicts` (the old key,
