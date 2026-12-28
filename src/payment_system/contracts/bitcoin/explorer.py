@@ -30,6 +30,7 @@ from src.routing import ledger_http
 
 from src.payment_system.contracts.bitcoin import signer
 from src.payment_system.contracts.bitcoin.backend import BackendUnavailable
+from src.payment_system.real_payments import require_real_payments
 from src.utils.bitcoin_units import script_pubkey_for_address
 from src.utils.config import ConfigManager
 
@@ -324,6 +325,7 @@ class ExplorerBackend:
         here. ``on_signed`` is called with that txid before the relay, so a payer can
         write the payment down before any money moves.
         """
+        require_real_payments()
         if not outputs:
             raise BackendUnavailable("nothing to send: no outputs")
         network = self._wallet.network

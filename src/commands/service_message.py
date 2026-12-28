@@ -28,7 +28,8 @@ There is no support for an old format. A policy with no formal is a policy that 
 does not know: the verdict refuses it, like any other unknown setting.
 """
 import hashlib
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+from src.utils import formal_parts
 from src.utils.formal_parts import parts_of
 
 SCHEMA = 1
@@ -70,19 +71,88 @@ def _is_map(field) -> bool:
     return field.message_type is not None and field.message_type.GetOptions().map_entry
 
 
-def to_dict(message) -> Dict[str, Any]:
+def _parts(descriptor) -> Iterator[Tuple[Optional[str], Any]]:
+    """``formal_parts.unpack`` of each part. A part with no text and no ref is
+    ``(None, None)``: a report does not raise for a bad message."""
+    for part in parts_of(descriptor):
+        try:
+            yield formal_parts.unpack(part)
+        except formal_parts.FormalPartsError:
+            yield None, None
+
+
+def _texts(descriptor) -> Iterator[Any]:
+    """The values of the text parts of a descriptor, in any form (``formal_parts``). A value
+    can be a ``formal_parts.Content``: a text that stays in its block."""
+    for kind, value in _parts(descriptor):
+        if kind == formal_parts.TEXT:
+            yield value
+
+
+def _pieces(value) -> Iterator[bytes]:
+    return formal_parts.text_chunks((formal_parts.TEXT, value))
+
+
+def _chunked_bytes(size: int, pieces: Callable[[], Iterator[bytes]], text: bool) -> Any:
+    """``_bytes_value`` of the ``size`` bytes that ``pieces`` gives. It holds them in memory
+    only if the document shows them as text."""
+    if text and size <= MAX_TEXT_BYTES:
+        return _bytes_value(b"".join(pieces()), text)
+    digest = hashlib.sha256()
+    for piece in pieces():
+        digest.update(piece)
+    return {"size_bytes": size, "sha256": digest.hexdigest()}
+
+
+def _entry_dict(entry) -> Dict[str, Any]:
+    """``to_dict`` of an entry of a bibliography, in any form."""
+    if not isinstance(entry, list):
+        return to_dict(entry)
+    parts = []
+    for kind, value in _parts(entry):
+        parts.append({} if kind is None else {
+            kind: value if kind == formal_parts.REF else _chunked_bytes(
+                len(value), lambda: _pieces(value), True)})
+    return {"parts": parts} if parts else {}
+
+
+def _entry_size(entry) -> int:
+    """The ``ByteSize`` of an entry of a bibliography, in any form."""
+    if not isinstance(entry, list):
+        return entry.ByteSize()
+
+    def varint(number: int) -> int:
+        return max(1, (number.bit_length() + 6) // 7)
+
+    total = 0
+    for kind, value in _parts(entry):
+        body = 0 if kind is None else 1 + (
+            varint(value) if kind == formal_parts.REF else varint(len(value)) + len(value))
+        total += 1 + varint(body) + body
+    return total
+
+
+def _own_entries(artifact):
+    return artifact.bibliography
+
+
+def to_dict(message, entries_of: Callable[[Any], Any] = _own_entries) -> Dict[str, Any]:
     """The fields that are set, by the names of the proto. A ``bytes`` field is its size
-    and hash (see the module text)."""
+    and hash (see the module text). ``entries_of`` gives the bibliography of a message that
+    has one (see ``build``)."""
     out: Dict[str, Any] = {}
     for field, value in message.ListFields():
-        if _is_map(field):
+        if field.name == "bibliography" and field.message_type is not None:
+            out[field.name] = [_entry_dict(entry) for entry in entries_of(message)]
+        elif _is_map(field):
             value_field = field.message_type.fields_by_name["value"]
             out[field.name] = {
-                str(key): to_dict(item) if value_field.message_type is not None else _scalar(value_field, item)
+                str(key): to_dict(item, entries_of) if value_field.message_type is not None else _scalar(value_field, item)
                 for key, item in value.items()
             }
         elif field.message_type is not None:
-            out[field.name] = [to_dict(item) for item in value] if _is_repeated(field) else to_dict(value)
+            out[field.name] = ([to_dict(item, entries_of) for item in value] if _is_repeated(field)
+                               else to_dict(value, entries_of))
         elif _is_repeated(field):
             out[field.name] = [_scalar(field, item) for item in value]
         else:
@@ -129,13 +199,12 @@ def _safe_id(descriptor, bibliography, memo=None, checked: bool = False) -> str:
     """``offer._id``. For a reference with no entry, the id of the text parts only: a
     report does not raise for a bad message, and the bibliography check says what is wrong."""
     from src.commands import offer
-    from src.utils import descriptor_file, formal_parts
 
     try:
         return offer._id(descriptor, bibliography, memo, checked)
     except (formal_parts.FormalPartsError, IndexError):
-        return descriptor_file.formal_id(b"".join(
-            bytes(p.text) for p in parts_of(descriptor) if p.WhichOneof("part") == "text"))
+        return formal_parts.parts_id(
+            [(formal_parts.TEXT, value) for value in _texts(descriptor)], {})
 
 
 def _shown(descriptor, bibliography) -> Dict[str, Any]:
@@ -146,20 +215,40 @@ def _shown(descriptor, bibliography) -> Dict[str, Any]:
 
     out: Dict[str, Any] = {"name": descriptor_file.label(descriptor, bibliography)}
     try:
-        out["formal"] = _bytes_value(descriptor_file.formal_text(descriptor, bibliography), True)
+        out["formal"] = _formal(descriptor, bibliography)
     except (ValueError, KeyError, IndexError):
         pass
     return out
 
 
-def _places(service) -> List[Dict[str, Any]]:
+def _formal(descriptor, bibliography) -> Any:
+    """``_bytes_value`` of ``descriptor_file.formal_text``, with the errors of that function.
+    A text of a block is read in pieces."""
+    formal_parts.check_acyclic(bibliography)
+    ids: Dict[int, str] = {}
+    formal_parts.entry_ids(descriptor, bibliography, ids)
+    parts = [formal_parts.unpack(part) for part in parts_of(descriptor)]
+    values = [value if kind == formal_parts.TEXT else ids[value].encode()
+              for kind, value in parts]
+    return _chunked_bytes(sum(map(len, values)),
+                          lambda: (piece for value in values for piece in _pieces(value)), True)
+
+
+def _places(service, entries_of: Callable[[Any], Any] = _own_entries) -> List[Dict[str, Any]]:
     """Each descriptor and policy of the service: path, kind, id and descriptor. ``nested``
     is true for one in a service of a workload, which has its own bibliography."""
     memos: Dict[int, Dict[int, bytes]] = {}
+    entries: Dict[int, Any] = {}
+
+    def of(artifact):
+        if id(artifact) not in entries:
+            entries[id(artifact)] = entries_of(artifact)
+        return entries[id(artifact)]
+
     return [
         {"path": path, "kind": kind, "descriptor": descriptor, "nested": artifact is not service,
-         "id": _safe_id(descriptor, artifact.bibliography, memos.setdefault(id(artifact), {})),
-         "shown": _shown(descriptor, artifact.bibliography)}
+         "id": _safe_id(descriptor, of(artifact), memos.setdefault(id(artifact), {})),
+         "shown": _shown(descriptor, of(artifact))}
         for path, kind, descriptor, artifact in list(walk(service))
     ]
 
@@ -201,24 +290,26 @@ def used_ids(document: Dict[str, Any]) -> Dict[str, str]:
 
 def _refs(descriptor) -> List[int]:
     """The indexes in the reference parts of ``descriptor``, in order, with repeats."""
-    return [part.ref for part in parts_of(descriptor) if part.WhichOneof("part") == "ref"]
+    return [value for kind, value in _parts(descriptor) if kind == formal_parts.REF]
 
 
 def _ids_in_text(descriptor) -> List[str]:
     """The ids that the text parts of ``descriptor`` hold. They should be references."""
     from src.utils import descriptor_file
 
-    text = b"".join(bytes(p.text) for p in parts_of(descriptor) if p.WhichOneof("part") == "text")
+    text = b"".join(piece for value in _texts(descriptor) for piece in _pieces(value))
     return descriptor_file.references(text)
 
 
-def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str]) -> Dict[str, Any]:
+def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str],
+                  bibliography=None) -> Dict[str, Any]:
     """The entries, who names each one, and what the references and the text name that
     has no entry."""
     from src.identity import schemas
-    from src.utils import descriptor_file, formal_parts
+    from src.utils import descriptor_file
 
-    bibliography = service.bibliography
+    if bibliography is None:
+        bibliography = service.bibliography
     problem: Optional[str] = None
     try:
         descriptor_file.validate(service)
@@ -231,7 +322,7 @@ def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str]) 
     for index, entry in enumerate(bibliography):
         entry_id = _safe_id(entry, bibliography, memo, checked=problem is None)
         by_id.setdefault(entry_id, index)
-        entries.append({"index": index, "id": entry_id, "size_bytes": entry.ByteSize(), "named_by": [],
+        entries.append({"index": index, "id": entry_id, "size_bytes": _entry_size(entry), "named_by": [],
                         **_shown(entry, bibliography)})
 
     def is_document(index: int) -> bool:
@@ -240,11 +331,12 @@ def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str]) 
         if rel is not None and descriptor_file.is_document(rel):
             return True
         entry = bibliography[index]
-        kinds = [part.WhichOneof("part") for part in parts_of(entry)]
+        parts = list(_parts(entry))
+        kinds = [kind for kind, _ in parts]
         # A document that is not a file of the contract (the text of a schema): its text,
         # then a reference to the stone.
-        if kinds == ["text", "ref"] and 0 <= parts_of(entry)[1].ref < len(bibliography):
-            return files.get(entries[parts_of(entry)[1].ref]["id"]) == schemas.STONE_DOCUMENT
+        if kinds == ["text", "ref"] and 0 <= parts[1][1] < len(bibliography):
+            return files.get(entries[parts[1][1]]["id"]) == schemas.STONE_DOCUMENT
         return False
 
     named: Dict[int, List[str]] = {}
@@ -264,13 +356,13 @@ def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str]) 
         if place["nested"]:
             continue
         name(place["path"], place["descriptor"],
-             sum(len(p.text) for p in parts_of(place["descriptor"])) > MAX_TEXT_BYTES)
+             sum(map(len, _texts(place["descriptor"]))) > MAX_TEXT_BYTES)
         if place["id"] in by_id:
             named.setdefault(by_id[place["id"]], []).append(place["path"])
     for entry in entries:
         index = entry["index"]
         name(f"bibliography[{index}]", bibliography[index],
-             is_document(index) or sum(len(p.text) for p in parts_of(bibliography[index])) > MAX_TEXT_BYTES)
+             is_document(index) or sum(map(len, _texts(bibliography[index]))) > MAX_TEXT_BYTES)
 
     for entry in entries:
         entry["named_by"] = sorted(set(named.get(entry["index"], [])) - {f"bibliography[{entry['index']}]"})
@@ -434,7 +526,10 @@ def verdict(service) -> Dict[str, Any]:
 
 def build(service_id: str, service, offer_document: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The document of ``--message --json``. ``offer_document`` is the output of
-    ``offer.build``; without it the command reads it (not signed, no key is touched)."""
+    ``offer.build``; without it the command reads it (not signed, no key is touched).
+
+    ``service`` is a ``Service`` or a ``utils.ServiceOutline``. With an outline, the texts
+    that are blocks stay in their blocks, and the document is the same."""
     from src.commands import offer
 
     errors: List[str] = []
@@ -450,8 +545,18 @@ def build(service_id: str, service, offer_document: Optional[Dict[str, Any]] = N
         files = {}
         errors.append(f"contract: {error}")
 
-    places = _places(service)
-    bibliography = _bibliography(service, places, files)
+    message = getattr(service, "message", service)
+    of_dependency = getattr(service, "dependency_bibliography", None)
+
+    def entries_of(artifact):
+        if of_dependency is None:
+            return artifact.bibliography
+        if artifact is message:
+            return service.bibliography
+        return of_dependency(artifact) or []
+
+    places = _places(message, entries_of)
+    bibliography = _bibliography(message, places, files, service.bibliography)
     index_of = {e["id"]: e["index"] for e in bibliography["entries"]}
 
     descriptors = []
@@ -467,7 +572,7 @@ def build(service_id: str, service, offer_document: Optional[Dict[str, Any]] = N
     document: Dict[str, Any] = {
         "schema": SCHEMA,
         "service_id": service_id,
-        "message": to_dict(service),
+        "message": to_dict(message, entries_of),
         "descriptors": descriptors,
         "bibliography": bibliography,
         "verdict": verdict(service),

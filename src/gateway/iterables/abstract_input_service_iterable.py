@@ -11,7 +11,7 @@ from protos.gateway_bee import StartService_input_message_mode, rpc_input
 from src.gateway.client_gate import (
     END, ClientRequired, next_message_skipping, require_caller, require_valid_bibliography)
 from src.gateway.utils import save_service
-from src.utils import block_receive, logger as log, service_canonical, start_ref
+from src.utils import block_receive, logger as log, receive_limits, service_canonical, start_ref
 from src.utils.bee_client import BeeClient, Buffer, Dir, StreamControl
 from src.utils.hashing import get_configured_hash_id
 from src.utils.partial_service import is_partial
@@ -98,6 +98,7 @@ class AbstractInputServiceIterable:
             indices=rpc_input(self.RPC),
             partitions_message_mode=StartService_input_message_mode,
             control=self.control,
+            max_dir_size=receive_limits.service_bytes(),
         )
 
         self.context = context

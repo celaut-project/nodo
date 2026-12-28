@@ -193,6 +193,12 @@ def pay(peer_id: str, amount: str, ledger: Optional[str] = None,
         increase_deposit_on_peer,
     )
     from src.database.access_functions.ledgers import get_peer_contract_instances
+    from src.payment_system.real_payments import real_payments_blocked
+
+    # This command pays on a chain only. Stop before the wallet and the peer.
+    if real_payments_blocked():
+        print("STOP: SIMULATE_PAYMENTS is on: this node makes no real payment.", flush=True)
+        return False
 
     contract, refusal = _method_for(ledger, asset, payment_method)
     if contract is None:

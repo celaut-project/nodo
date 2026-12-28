@@ -13,7 +13,7 @@ from src.gateway.client_gate import (
     ClientRequired, read_request_skipping, require_caller, simple_rpc_timeout_seconds)
 from src.reputation_system import offchain_limits, successions
 from src.utils import logger as log
-from src.utils import descriptor_blocks, succession_wire
+from src.utils import descriptor_blocks, receive_limits, succession_wire
 from src.utils.bee_client import BeeClient
 
 
@@ -79,7 +79,8 @@ class PushSuccessionIterable:
         yield from read_request_skipping(
             self.request_iterator, rpc_input("Push"), StreamControl(), handle,
             timeout=simple_rpc_timeout_seconds(),
-            partitions_message_mode=dict(Push_input_message_mode))
+            partitions_message_mode=dict(Push_input_message_mode),
+            max_dir_size=receive_limits.PEER_MESSAGE_BYTES)
         return state["succession"], state["client_id"]
 
     def _answer(self, succession, caller: str) -> celaut_pb2.Ack:

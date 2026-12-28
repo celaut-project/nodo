@@ -82,13 +82,13 @@ class _FileIndex:
     def __init__(self) -> None:
         from src.utils import descriptor_file
 
-        view = descriptor_file.catalog_view()
+        # ``streamed``: the text of a document stays in its file.
+        view = descriptor_file.catalog_view().streamed()
         memo: Dict[int, bytes] = {}
         self.by_id: Dict[str, str] = {}
         self.by_hash: Dict[str, str] = {}
-        for i, rel in enumerate(view.rels):
-            d = descriptor_file.read(os.path.join(descriptor_file.ROOT, rel))
-            fid = descriptor_file.formal_id(d.formal)
+        for i, rel in enumerate(descriptor_file.catalog_view().rels):
+            fid = descriptor_file.file_id(rel)
             self.by_id.setdefault(fid, rel)
             self.by_hash.setdefault(descriptor_file.local_hash(view[i], None, memo), fid)
 
@@ -129,7 +129,7 @@ def _id(descriptor, bibliography=None, memo: Optional[Dict[int, bytes]] = None,
     found = _file_index().by_hash.get(local)
     if found is not None:
         return found
-    return descriptor_file.formal_id(descriptor_file.formal_text(descriptor, bibliography))
+    return descriptor_file.descriptor_id(descriptor, bibliography)
 
 
 def _text(value: Any) -> Any:

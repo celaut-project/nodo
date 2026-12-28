@@ -570,13 +570,17 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str, bibliography=N
     The payee parameters (the ``min_confirmations`` xattr, #626) are the peer's own choice
     and are not compared. They must be usable, though: a payee that asks for a number
     this node cannot wait for is a payee it cannot pay correctly.
+
+    With ``SIMULATE_PAYMENTS`` only the simulated contract is accepted.
     """
     from src.utils.ledger_descriptors import (
         own_payment_ledger,
         payee_parameters_reason,
         payment_protocol,
+        SIMULATED,
     )
     from src.utils.payment_protocol import same_payment_protocol
+    from src.payment_system.real_payments import real_payments_blocked
 
     shown = descriptor_file.label(contract.ledger, bibliography)  # Only for the log.
     ours = own_payment_ledger(contract.ledger, bibliography)
@@ -584,6 +588,12 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str, bibliography=N
         log.LOGGER(
             f"[PEER][{short_key(peer_id)}] Skipping a payment contract on ledger {shown or '(none)'}: "
             "it does not declare a ledger this node settles on."
+        )
+        return False
+    if ours != SIMULATED and real_payments_blocked():
+        log.LOGGER(
+            f"[PEER][{short_key(peer_id)}] Skipping a payment contract on ledger {ours}: "
+            "SIMULATE_PAYMENTS is on."
         )
         return False
     our_protocol = payment_protocol(ours)
@@ -618,6 +628,15 @@ def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str,
     stored = _store_peer_uris(peer=peer, peer_id=peer_id, bibliography=bibliography)
 
     # Contracts
+    # A peer does not announce a ledger that it does not accept any more: a simulated one
+    # when it stops its simulation, a chain when it starts it. Remove those contracts, or
+    # this node pays into a contract that the peer refuses, and the money is lost.
+    from src.utils.ledger_descriptors import ledger_key
+    sc.delete_peer_contracts_not_on(
+        peer_id=peer_id,
+        ledgers=[ledger_key(rate.contract.ledger, bibliography)
+                 for rate in peer.payment_contracts],
+    )
     if not peer.payment_contracts:
         log.LOGGER(f"Peer {short_key(peer_id)} advertises no payment contract; it cannot be paid.")
     for rate in peer.payment_contracts:

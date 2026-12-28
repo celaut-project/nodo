@@ -1026,6 +1026,9 @@ class _BlockText(formal_parts.Content):
     def chunks(self) -> Iterator[bytes]:
         return _content(self._stored, self.key)
 
+    def check(self) -> None:
+        _check_held(self._stored, self.key)
+
 
 def stored_bibliography(stored: StoredService) -> Optional[list]:
     """The bibliography of ``stored.message`` for ``descriptor_file.equal`` and
@@ -1075,12 +1078,17 @@ def dependency_bibliographies(stored: StoredService) -> Callable[[Message], Opti
     return bibliography_of
 
 
-def _content(stored: StoredService, block_id: str) -> Iterator[bytes]:
-    """The content of the block ``block_id`` of ``stored``, in pieces. bee-rpc checks its hash."""
+def _check_held(stored: StoredService, block_id: str) -> None:
+    """Raise if the node does not hold the block ``block_id`` of ``stored`` with its length."""
     if not block_exists(block_id):
         raise MissingBlock(f"The node does not hold the block {block_id}.")
     if get_expanded_block_length(block_id) != stored.sizes[block_id]:
         raise StoredFormError(f"The length of the block {block_id} is not the one of its field.")
+
+
+def _content(stored: StoredService, block_id: str) -> Iterator[bytes]:
+    """The content of the block ``block_id`` of ``stored``, in pieces. bee-rpc checks its hash."""
+    _check_held(stored, block_id)
     return read_block(block_id=block_id, ignore_blocks=True)
 
 
