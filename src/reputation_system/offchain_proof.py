@@ -1019,8 +1019,29 @@ def local_claim_opinions(kept: Kept, local: Optional[set] = None) -> List[ClaimO
 
 
 def note_claims(kept: Kept, claims: List[ClaimOpinion]) -> None:
-    """The hook for the claims that a received proof holds. The weight of the claims is
-    a later step: it reads them here, whether the proof is kept or not."""
+    """Verify the derivations in the claims of a proof (``verify_derivation``), whether the
+    proof is kept or not. ``claims`` are the claim opinions of the proof.
+
+    Only a positive synonym with a content has a derivation. It needs no trust in the
+    publisher. The node checks at most ``MAX_EVIDENCES_CHECKED`` derivations of one proof,
+    as it does for fault reports. The weight of the claims is not computed here
+    (``claim_weighing``).
+    """
+    from src.utils import descriptor_claims
+
+    if not any(c.type_name == SYNONYM_TYPE and c.positive and c.content for c in claims):
+        return
+    derived = [o for o in kept.opinions
+               if o.positive and o.amount and o.content and kept.type_name(o) == SYNONYM_TYPE]
+    local = local_formal_ids()
+    # One check of the bibliography for all the derivations of the proof.
+    bibliography = descriptor_claims.CheckedBibliography(kept.bibliography)
+    for opinion in derived[:MAX_EVIDENCES_CHECKED]:
+        try:
+            pair = celaut_pb2.DescriptorPair.FromString(bytes(opinion.object))
+        except DecodeError:
+            continue
+        descriptor_claims.verify_derivation(pair, opinion.content, bibliography, local)
 
 
 def opinions_about(node_id: str) -> list:

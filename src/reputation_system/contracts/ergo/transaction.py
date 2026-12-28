@@ -1,5 +1,5 @@
 import json
-from typing import List, Optional, Tuple, TypedDict
+from typing import List, Optional, Sequence, Tuple, TypedDict
 
 from src.payment_system.real_payments import require_real_payments
 from src.reputation_system.contracts.ergo import locator
@@ -192,7 +192,8 @@ def __build_proof_box(
 
 
 def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: Optional[str],
-                                 objects: List[Tuple[Optional[str], int, Optional[bytes]]]):
+                                 objects: List[Tuple[Optional[str], int, Optional[bytes]]],
+                                 claims: Sequence = ()):
     require_real_payments()
     ensure_ergpy_jvm(feature="Ergo reputation")
     appkit = require_java_module("ergpy.appkit", feature="Ergo reputation")
@@ -204,6 +205,9 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
     ergo = appkit.ErgoAppKit(node_url=node_url)
     fee = DEFAULT_FEE
     target = locked_target_nanoerg()
+    if any(claim.amount < 1 for claim in claims):
+        raise ValueError("A claim needs one token of the proof or more.")
+    expected_total_reputation = int(env_manager.get('ledgers.ergo.reputation.TOTAL_REPUTATION_TOKEN_AMOUNT'))
     self_index = next((i for i, obj in enumerate(objects) if not obj[0]), 0)
 
     sender_address = get_public_key(wallet_mnemonic)
@@ -228,7 +232,7 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
     # proof's boxes), plus one change box and the minimum left to the change of AppKit.
     most_needed = wallet_need(
         proof_box_values(len(objects), self_index, 0, target)
-        + [SAFE_MIN_BOX_VALUE] * len(wanted_locators), 0, fee
+        + [SAFE_MIN_BOX_VALUE] * (len(wanted_locators) + len(claims)), 0, fee
     ) + 2 * SAFE_MIN_BOX_VALUE
     wallet_input_boxes = ergo.getInputBoxCovering(amount_list=[most_needed], sender_address=sender_address)
     selected_input_box = min(
@@ -241,18 +245,6 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
             f"No input box available: one wallet box must hold {most_needed / 10**9} ERG "
             f"(the proof boxes, {LOCKED_ERG_KEY} and the fee)."
         )
-
-    external_token_value = int(sum([obj[1] for obj in objects if obj[0]]))
-    expected_total_reputation = int(env_manager.get('ledgers.ergo.reputation.TOTAL_REPUTATION_TOKEN_AMOUNT'))
-
-    if not external_token_value:
-        is_self = any(obj[0] for obj in objects)
-        num = len(objects) if not is_self else len(objects) - 1
-        total = expected_total_reputation if not is_self else expected_total_reputation - 1
-        objects = [
-            (obj[0], int(total / num), obj[2]) if obj[0] else (obj[0], obj[1], obj[2])
-            for obj in objects
-        ]
 
     # Tokens, whatever the polarity: a box against holds its tokens as one for.
     total_token_value = int(sum([abs(obj[1]) for obj in objects]))
@@ -293,11 +285,17 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
             LOGGER(f"Exception submitting with the last proof_id: {str(e)}. A new one will be generated.")
             proof_id = None
 
-    # Which locator boxes stay, which are spent, and which are written. A box of the proof
-    # that is not a locator is spent, and its tokens are split again as before.
+    # Which locator boxes stay, which are spent, and which are written. A claim box stays.
+    # Each other box of the proof is spent, and its tokens are split again.
+    from src.reputation_system.contracts.ergo import claim_box
+
+    parsed_boxes = [parsed for parsed in
+                    (parse_proof_box(__input_box_to_dict(box)) for box in proof_input_boxes)
+                    if parsed is not None]
+    claim_ids, claim_tokens = claim_box.kept_in_proof(parsed_boxes, claims)
+    claim_tokens += sum(claim.amount for claim in claims)
     locator_plan = locator.plan(
-        [parsed for parsed in (parse_proof_box(__input_box_to_dict(box)) for box in proof_input_boxes)
-         if parsed is not None],
+        parsed_boxes,
         wanted_locators,
         _owner_proposition_bytes(sender_address),
         object_key(bytes.fromhex(node_public_key)),
@@ -307,13 +305,14 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
            f"{len(locator_plan.new)} are written.")
     input_boxes.extend(
         box for box in proof_input_boxes
-        if __input_box_to_dict(box).get("boxId") not in locator_plan.keep
+        if __input_box_to_dict(box).get("boxId") not in claim_ids.union(locator_plan.keep)
     )
-    # The tokens of the locators are not in the opinions. The split of the opinions is the
-    # supply less the tokens of the locators that stay and of the ones that are written.
-    available = expected_total_reputation - locator_plan.kept_tokens \
+    # The tokens of the locators and of the claims are not in the opinions about the peers.
+    available = expected_total_reputation - claim_tokens - locator_plan.kept_tokens \
         - locator.LOCATOR_TOKENS * len(locator_plan.new)
     if available != total_token_value:
+        if available < 1:
+            raise ValueError("The proof has not enough tokens for the claims and the locators.")
         objects = locator.fit_amounts(objects, available)
         total_token_value = int(sum([abs(obj[1]) for obj in objects]))
         assert available == total_token_value, (
@@ -328,12 +327,14 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
     # SAFE_MIN_BOX_VALUE of it.
     proof_in = sum(int(__input_box_to_dict(box)["value"]) for box in input_boxes[1:])
     locator_values = [SAFE_MIN_BOX_VALUE] * len(locator_plan.new)
+    claim_values = [SAFE_MIN_BOX_VALUE] * len(claims)
     box_values = proof_box_values(
-        len(objects), self_index, max(0, proof_in - sum(locator_values)), target)
+        len(objects), self_index,
+        max(0, proof_in - sum(locator_values) - sum(claim_values)), target)
     # One SAFE_MIN_BOX_VALUE is left over, for the change that AppKit adds, as before.
     value_in_nanoergs = (
         __input_box_to_dict(selected_input_box)["value"]
-        - wallet_need(box_values + locator_values, proof_in, fee)
+        - wallet_need(box_values + locator_values + claim_values, proof_in, fee)
         - SAFE_MIN_BOX_VALUE
     )
     assert value_in_nanoergs >= SAFE_MIN_BOX_VALUE, (
@@ -386,6 +387,17 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
             value=SAFE_MIN_BOX_VALUE,
         ))
 
+    # The claims: the object is the digest of the Signed, and there is no content.
+    for claim, value in zip(claims, claim_values):
+        outputs.append(__build_proof_box(
+            ergo=ergo,
+            proof_id=proof_id,
+            sender_address=sender_address,
+            assigned_object=ProofObject(type=claim.type_name, value=claim.digest),
+            token_amount=claim.amount if claim.positive else -claim.amount,
+            value=value,
+        ))
+
     output_boxes = ergo.buildOutBox(receiver_wallet_addresses=[sender_address.toString()], amount_list=[value_in_ergs])
     outputs.extend(output_boxes)
 
@@ -408,7 +420,8 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
     return tx_id
 
 
-def submit_reputation_proof(objects: List[Tuple[Optional[str], int, Optional[bytes]]]) -> bool:
+def submit_reputation_proof(objects: List[Tuple[Optional[str], int, Optional[bytes]]],
+                            claims: Sequence = ()) -> bool:
     """Write the opinions ``objects`` as the boxes of the proof, in one transaction.
 
     Each item is ``(peer_id, amount, content)``; ``peer_id`` None is this node, and the
@@ -420,6 +433,10 @@ def submit_reputation_proof(objects: List[Tuple[Optional[str], int, Optional[byt
     ``general_flags.SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF`` is true. A box that holds an
     address that did not change is not spent. The tokens of the locators (one for each) are
     taken from the opinions about the peers.
+
+    A claim box of the proof is not spent, and its tokens are not split again. ``claims``
+    (``claim_box.Claim``) are more claim boxes to write. Their tokens come out of the
+    opinions about the peers, or out of the node box when there is no peer.
     """
     try:
         from src.payment_system.contracts.ergo.interface import get_amount_by_addr
@@ -447,6 +464,7 @@ def submit_reputation_proof(objects: List[Tuple[Optional[str], int, Optional[byt
             wallet_mnemonic=mnemonic,
             proof_id=proof_id,
             objects=objects,
+            claims=claims,
         )
         LOGGER(f"Submitted tx -> {tx_id}")
         return tx_id is not None

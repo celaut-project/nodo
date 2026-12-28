@@ -292,6 +292,12 @@ def refresh() -> int:
             sql.delete_offchain_proof(row["publisher"])
             continue
         try:
+            # The verifier keeps the derivations that wait and the ones that passed in
+            # memory. The kept proofs give them again after a restart (#792).
+            offchain_proof.note_claims(proof, offchain_proof.claim_opinions(proof))
+        except Exception as e:
+            LOGGER(f"[REPUTATION] cannot verify the derivations of a proof: {e}")
+        try:
             proofs.append(score_proof(proof, scores, half, claims=claim_error is None))
         except Exception as e:
             claim_error = e

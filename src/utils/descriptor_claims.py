@@ -299,11 +299,32 @@ _WAITING: "OrderedDict[tuple, tuple]" = OrderedDict()
 _BUILT: "OrderedDict[tuple, tuple]" = OrderedDict()
 
 
+class CheckedBibliography:
+    """The bibliography of one proof, checked one time (``formal_parts.validate``, which
+    raises ``FormalPartsError``), with the local hashes of the entries that the node
+    calculated. A check and a hash read the entries: a proof with many derivations
+    uses one of these for all of them."""
+
+    def __init__(self, bibliography: Sequence) -> None:
+        formal_parts.validate([], bibliography)
+        self.entries = bibliography
+        self.memo: Dict[int, bytes] = {}  # of ``formal_parts.local_hash``
+        self.keys: Dict[int, str] = {}  # index to local hash
+
+    def key(self, descriptor) -> str:
+        return formal_parts.local_hash(descriptor, self.entries, memo=self.memo, check=False)
+
+    def entry_key(self, index: int) -> str:
+        if index not in self.keys:
+            self.keys[index] = self.key(self.entries[index])
+        return self.keys[index]
+
+
 def read_derivation(pair: celaut_pb2.DescriptorPair, content: bytes, bibliography: Sequence
                     ) -> Optional[Tuple[str, str, tuple]]:
     """Check the parts of a derivation. ``pair`` is the object of a synonym, ``content`` is
     a serialized ``DescriptorDerivation``, and ``bibliography`` is the one of the ``Signed``
-    that holds the two.
+    that holds the two, or a :class:`CheckedBibliography` of it.
 
     Give ``(first, second, pairs)``: the local hashes of the two descriptors of the object,
     and the pairs ``(old, new)`` of the derivation as local hashes. Give ``None`` if a part
@@ -312,16 +333,13 @@ def read_derivation(pair: celaut_pb2.DescriptorPair, content: bytes, bibliograph
     """
     try:
         derivation = celaut_pb2.DescriptorDerivation.FromString(bytes(content))
-        formal_parts.validate([], bibliography)
+        checked = bibliography if isinstance(bibliography, CheckedBibliography) \
+            else CheckedBibliography(bibliography)
+        bibliography, key = checked.entries, checked.key
         size = len(bibliography)
         for descriptor in [pair.first, pair.second] + [
                 d for p in derivation.pairs for d in (p.first, p.second)]:
             formal_parts.check_descriptor(descriptor, size)
-        memo: Dict[int, bytes] = {}
-
-        def key(descriptor) -> str:
-            return formal_parts.local_hash(descriptor, bibliography, memo=memo, check=False)
-
         pairs = [(key(p.first), key(p.second)) for p in derivation.pairs]
         replaced = {old: size + i for i, (old, _) in enumerate(pairs)}
         if len(replaced) != len(pairs):
@@ -332,13 +350,10 @@ def read_derivation(pair: celaut_pb2.DescriptorPair, content: bytes, bibliograph
         made = celaut_pb2.Descriptor()
         made.CopyFrom(pair.first)
         # Hash each entry once: a descriptor can name one large entry many times.
-        entry_keys: Dict[int, str] = {}
         for part in formal_parts.parts_of(made):
             if part.WhichOneof("part") == "ref":
                 index = part.ref
-                if index not in entry_keys:
-                    entry_keys[index] = key(bibliography[index])
-                part.ref = replaced.get(entry_keys[index], index)
+                part.ref = replaced.get(checked.entry_key(index), index)
         if not formal_parts.equal(made, entries, pair.second, entries):
             return None
         return key(pair.first), key(pair.second), tuple(sorted(pairs))
