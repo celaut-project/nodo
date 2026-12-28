@@ -1,15 +1,19 @@
 tags: simulated
 
 This ledger is not a real ledger. A node uses it to do a test of its own payment path with
-no wallet and no chain. A payment on it moves nothing and has no value. A node does not
-announce a payment contract on this ledger, and does not accept a payment on it from a
-different node.
+no wallet and no chain. A payment on it moves no asset and has no value.
+
+A node uses this ledger only with the setting SIMULATE_PAYMENTS. Then it announces a payment
+contract on this ledger, and it announces and accepts no real payment contract. Two nodes
+pay each other on this ledger only if the two nodes have the setting. Each node writes its
+own record of a payment. The node that gets a payment adds the amount to the balance of the
+payer, and it does no check of the amount on a chain.
 
 === formal
 chain=no chain: the ledger has no block, so no first block identifies it
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3c87429ac46ba7475f0cccfcd12a4d2a63a7a4ec14e347627da45ab3a911066f
-consensus=no rule: a node records no payment of this ledger and compares no record with a different node. A payment on this ledger pays nothing to a party
+consensus=no rule: the ledger has no block and checks no payment. Each party to a payment keeps its own record, and no rule makes the two records agree. A payment on this ledger pays nothing to a party
 example=before a payment of 1000 on this ledger, the balance of the payer on each other ledger is 5000. After the payment, that balance is 5000
 model=no asset: the ledger holds no amount, and it has no account and no output
 name=simulated
-network=no network: only one node uses the ledger, for a test of the program that pays, and no message of the ledger goes to a different node
+network=no network: the ledger has no node and no message of its own, so there is no other network to tell it from. The two parties to a payment send its data directly to each other
