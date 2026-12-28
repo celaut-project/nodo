@@ -332,7 +332,7 @@ class CommandTests(unittest.TestCase):
         service = _service()
         with mock.patch.object(inspect_service, "get_id", lambda s: "abc"), \
                 mock.patch.object(inspect_service, "read_metadata_from_disk", lambda service_hash: object()), \
-                mock.patch.object(inspect_service, "load_service_from_disk", lambda service_hash: service), \
+                mock.patch.object(inspect_service, "load_service_outline", lambda service_hash: service), \
                 mock.patch.object(offer, "build", lambda **kw: _stub_offer_document()), \
                 mock.patch.object(service_message, "verdict",
                                   lambda s: {"runs": True, "reasons": [], "checks": []}):

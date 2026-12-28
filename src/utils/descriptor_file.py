@@ -644,7 +644,11 @@ class _FileText(formal_parts.Content):
 
     def __init__(self, path: str, offset: int, length: int):
         self._path, self._offset, self.size = path, offset, length
-        self.key = ("file", path, offset, length)
+        # With the time of change: the key must name the content.
+        self.key = ("file", path, offset, length, os.stat(path).st_mtime_ns)
+
+    def check(self) -> None:
+        os.stat(self._path)
 
     def chunks(self) -> Iterator[bytes]:
         at, left = self._offset, self.size
@@ -842,6 +846,12 @@ def _id_reader(bibliography: Optional[Sequence]) -> Callable[[object], str]:
     return read_id
 
 
+def descriptor_id(descriptor, bibliography: Optional[Sequence] = None) -> str:
+    """The id of ``formal_text(descriptor, bibliography)``. It does not write that text: a
+    document can be many megabytes."""
+    return _id_reader(bibliography)(descriptor)
+
+
 def digest_form(message):
     """A copy of ``message`` in digest form: each descriptor, at any depth, is only its
     authoring id, and each bibliography is empty (the setting ``config-file``).
@@ -989,10 +999,15 @@ _HIDDEN = b"unknown formal "  # The start of a formal that ``_hide_formal`` wrot
 def file_tags(rel: str) -> Tuple[str, ...]:
     """The tags of the file ``rel`` of the contract: names for a person on this node. They
     are not in a ``Descriptor``. It reads the head of the file only."""
-    path = os.path.join(ROOT, rel)
+    return tuple(_head_tags(os.path.join(ROOT, rel)))
+
+
+def _head_tags(path: str) -> List[str]:
+    """The tags of the file at ``path``, with the checks of ``read``. It reads the head and
+    the last byte only."""
     offset, _ = formal_range(path)
     with open(path, "rb") as f:
-        return tuple(_parse_head(f.read(offset - len(MARKER)))[0])
+        return _parse_head(f.read(offset - len(MARKER)))[0]
 
 
 def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
@@ -1009,8 +1024,15 @@ def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
     parts = parts_of(descriptor)
     if not len(parts):
         return ""
-    if len(parts) == 1 and parts[0].text.startswith(_HIDDEN):
-        key = parts[0].text[len(_HIDDEN):].decode("ascii", errors="replace")
+    # An entry of a stored bibliography is a list of parts (``formal_parts``).
+    first = parts[0] if len(parts) == 1 else None
+    # A part with no text and no ref is not an error here: its hash is, below.
+    if isinstance(first, tuple):
+        first = first[1]
+    elif first is not None:
+        first = first.text
+    if isinstance(first, bytes) and first.startswith(_HIDDEN):
+        key = first[len(_HIDDEN):].decode("ascii", errors="replace")
     else:
         try:
             if bibliography is None or isinstance(bibliography, CatalogView):
@@ -1157,12 +1179,17 @@ def file_id(rel: str, root: str = ROOT) -> str:
     """The authoring id of the file ``rel`` (relative to ``root``): the id of its formal text.
     It is for the files of the contract, the tools and reports. The node indexes a
     descriptor with ``local_hash``."""
-    return formal_id(read(os.path.join(root, rel)).formal)
+    _head_tags(os.path.join(root, rel))  # Refuses the same files as ``read``.
+    return f"{hash_type()}:{_digests(root, rel)[hash_type()]}"
 
 
 def file_hash(rel: str, root: str = ROOT) -> str:
     """The local hash of the file ``rel`` (relative to ``root``), in catalog form."""
-    return local_hash(load_message(rel, root))
+    view = catalog_view(root).streamed()
+    memo: Dict[int, bytes] = {}
+    index = view._view.rels.index(os.path.normpath(rel))
+    formal_parts.local_hash([(formal_parts.REF, index)], view, memo=memo, check=False)
+    return memo[index].hex()
 
 
 def formal_id(formal: bytes) -> str:
@@ -1213,8 +1240,7 @@ def index_rows(root: str = ROOT) -> List[Tuple[str, str, str]]:
     """One row for each file: the path, the tags and the id of the formal."""
     rows = []
     for rel in files(root):
-        d = read(os.path.join(root, rel))
-        rows.append((rel, ", ".join(d.tags), formal_id(d.formal)))
+        rows.append((rel, ", ".join(_head_tags(os.path.join(root, rel))), file_id(rel, root)))
     return rows
 
 

@@ -231,7 +231,7 @@ def is_schema_of(context, type_name: str, bibliography=()) -> bool:
         view = _view(path)
         expected = _schema(path)
         return formal_parts.equal(
-            context, view if bibliography is None else bibliography,
-            expected, view)
+            context, view.streamed() if bibliography is None else bibliography,
+            expected, view.streamed())
     except (formal_parts.FormalPartsError, KeyError):
         return False
