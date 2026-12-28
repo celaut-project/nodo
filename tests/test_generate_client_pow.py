@@ -199,6 +199,7 @@ class SolutionTests(unittest.TestCase):
 
     def test_difficulty_zero_needs_no_solution(self):
         self.assertEqual(solve_pow(self.challenge, 0), "")
+        self.assertTrue(verify_solution(self.challenge, "", 0))
 
     def test_a_very_long_challenge_is_refused_before_any_hashing(self):
         # The time of one hash grows with the challenge, so it overruns the deadline (#915).
@@ -207,7 +208,6 @@ class SolutionTests(unittest.TestCase):
             with self.assertRaises(PoWError):
                 solve_pow(long, 1)
         digest.assert_not_called()
-        self.assertTrue(verify_solution(self.challenge, "", 0))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
