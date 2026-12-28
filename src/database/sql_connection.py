@@ -2831,12 +2831,17 @@ class SQLConnection(metaclass=Singleton):
             "UPDATE peer SET advertisement = ? WHERE id = ?", (_compact(advertisement), peer_id)
         )
 
-    def get_peer_advertisement(self, peer_id: str) -> Optional[bytes]:
-        """The peer's last stored node-wide declaration, or None if it has none."""
+    def get_peer_advertisement(self, peer_id: str, stored: bool = False) -> Optional[bytes]:
+        """The peer's last stored node-wide declaration, or None if it has none.
+
+        ``stored`` gives the stored form, with no descriptor in memory: read it with
+        ``peer_gossip.announcement_of``."""
         row = self._execute(
             "SELECT advertisement FROM peer WHERE id = ?", (peer_id,)
         ).fetchone()
-        return _expand(row[0]) if row and row[0] else None
+        if not row or not row[0]:
+            return None
+        return row[0] if stored else _expand(row[0])
 
     def add_peer_uri(self, uri: celaut_pb2.Uri, peer_id: str, transport: str, bibliography=()):
         """

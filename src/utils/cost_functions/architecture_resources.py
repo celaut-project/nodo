@@ -277,13 +277,13 @@ def stored_schedule(peer_id: str) -> List[Tuple[int, int]]:
         from src.database.sql_connection import SQLConnection
 
         from src.utils import terms
-        from src.utils.peer_gossip import bibliography_of_advertisement, peer_of_advertisement
+        from src.utils.peer_gossip import announcement_of
 
-        blob = SQLConnection().get_peer_advertisement(peer_id)
-        peer = peer_of_advertisement(blob)
+        peer, bibliography = announcement_of(
+            SQLConnection().get_peer_advertisement(peer_id, stored=True))
         if peer is None:
             return []
-        return terms.read_schedule(peer.conditions, bibliography_of_advertisement(blob))
+        return terms.read_schedule(peer.conditions, bibliography)
     except Exception:
         return []
 
@@ -297,14 +297,13 @@ def stored_announcement(peer_id: str) -> List[celaut.ArchitectureResources]:
     try:
         from src.database.sql_connection import SQLConnection
 
-        from src.utils.peer_gossip import bibliography_of_advertisement, peer_of_advertisement
+        from src.utils.peer_gossip import announcement_of
 
-        blob = SQLConnection().get_peer_advertisement(peer_id)
-        peer = peer_of_advertisement(blob)
+        peer, bibliography = announcement_of(
+            SQLConnection().get_peer_advertisement(peer_id, stored=True))
         if peer is None:
             return []
         # Catalog form, so that ``quantities.announcement_of`` reads it with no bibliography.
-        bibliography = bibliography_of_advertisement(blob)
         return [quantities.localize_announcement(entry, bibliography) for entry in peer.resources]
     except Exception:
         return []

@@ -60,9 +60,8 @@ def _peer_records(connection, peer_id=None):
         protocol_stack = []
         advertisement_error = None
         if advertisement:
-            from src.utils.peer_gossip import bibliography_of_advertisement, peer_of_advertisement
-            announced = peer_of_advertisement(advertisement)
-            announced_bibliography = bibliography_of_advertisement(advertisement)
+            from src.utils.peer_gossip import announcement_of
+            announced, announced_bibliography = announcement_of(advertisement)
             if announced is None:
                 advertisement_error = "it is not a Signed Peer"
                 announced = celaut.Peer()
