@@ -42,10 +42,12 @@ class SyncConfigMainPathsTests(unittest.TestCase):
 
     def _sync(self) -> str:
         script = _functions() + "\nsync_config_main_paths\n"
+        # On stdin: install.sh names /nodo, its default, and the guard (`node_isolation`)
+        # starts no program with that in its arguments. This one writes below TARGET_DIR.
         result = subprocess.run(
-            ["bash", "-c", script],
+            ["bash"], input=script,
             env={"PATH": os.environ["PATH"], "TARGET_DIR": self.target},
-            capture_output=True, text=True, stdin=subprocess.DEVNULL,
+            capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout

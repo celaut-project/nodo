@@ -23,7 +23,7 @@ import unittest
 import pytest
 import yaml
 
-from tests import _two_node_env
+from tests import _two_node_env, node_isolation
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TIMEOUT_S = 180
@@ -47,8 +47,9 @@ class Node:
         # No NODO_* variable of the caller reaches a node. With no proxy, each request goes
         # direct, and the guard sees the connections that the Python code makes.
         self.environment = {k: v for k, v in os.environ.items()
-                            if not k.startswith("NODO_") and not k.lower().endswith("_proxy")}
-        self.environment.update(PYTHONPATH=_ROOT, PYTHONUNBUFFERED="1")
+                            if (not k.startswith("NODO_") or k == node_isolation.RECORD_VARIABLE)
+                            and not k.lower().endswith("_proxy")}
+        self.environment.update(PYTHONPATH=node_isolation.python_path(_ROOT), PYTHONUNBUFFERED="1")
         self.daemon = None
 
     def _log(self) -> str:

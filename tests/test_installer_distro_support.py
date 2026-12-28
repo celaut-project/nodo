@@ -1,4 +1,5 @@
 import re
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -146,9 +147,11 @@ class ServiceUnitPortabilityTests(unittest.TestCase):
         sys.path.insert(0, ".")
         from src.commands.doctor import _render_service_template
 
-        rendered = _render_service_template(
-            Path("bash/nodo.service.template").read_text(encoding="utf-8"), "/nodo"
-        )
+        # A directory of the test: the renderer reads the config.yaml of the install.
+        with tempfile.TemporaryDirectory() as main_dir:
+            rendered = _render_service_template(
+                Path("bash/nodo.service.template").read_text(encoding="utf-8"), main_dir
+            )
         self.assertNotIn("{{", rendered)
         group = [l for l in rendered.splitlines() if l.startswith("Group=")][0]
         self.assertIn(group.split("=", 1)[1], ("sudo", "wheel", "root"))

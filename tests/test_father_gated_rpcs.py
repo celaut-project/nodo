@@ -49,6 +49,7 @@ class RequireFatherTests(unittest.TestCase):
 
     def check(self, *, father, father_is_client, caller_client_id):
         with patch.object(client_gate.sc, "father_of", return_value=father), \
+                patch.object(client_gate, "verify_client_id", return_value=True), \
                 patch.object(client_gate.sc, "client_exists",
                              side_effect=lambda client_id: father_is_client and client_id == father), \
                 patch.object(client_gate, "require_caller",
@@ -66,6 +67,7 @@ class RequireFatherTests(unittest.TestCase):
     def test_no_client_is_refused_when_the_father_is_a_client(self):
         with patch.object(client_gate.sc, "father_of", return_value=FATHER), \
                 patch.object(client_gate.sc, "client_exists", return_value=True), \
+                patch.object(client_gate, "verify_client_id", return_value=True), \
                 patch.object(client_gate, "require_caller",
                              side_effect=client_gate.ClientRequired("missing")):
             with self.assertRaises(client_gate.ClientRequired):
@@ -75,6 +77,7 @@ class RequireFatherTests(unittest.TestCase):
         # require_caller lets a local instance through with its own token as identity.
         with patch.object(client_gate.sc, "father_of", return_value=FATHER), \
                 patch.object(client_gate.sc, "client_exists", return_value=True), \
+                patch.object(client_gate, "verify_client_id", return_value=True), \
                 patch.object(client_gate, "require_caller", return_value="some-instance"):
             with self.assertRaises(client_gate.ClientRequired):
                 client_gate.require_father(_Context(), TOKEN, "")
@@ -94,6 +97,10 @@ class FatherGatedGatewayTests(unittest.TestCase):
 
     def setUp(self):
         self.gateway = gateway_module.Gateway()
+        # The names here are not ids that this node minted.
+        patcher = patch.object(client_gate, "verify_client_id", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         # The father of TOKEN is the client FATHER.
         for target, kwargs in (
             (client_gate.sc, {"father_of": {"return_value": FATHER}}),

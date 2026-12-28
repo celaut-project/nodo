@@ -315,7 +315,8 @@ class DoctorKvmAccessTests(unittest.TestCase):
         group = mock.Mock(gr_name="operator")
         with mock.patch.object(doctor, "_run_quiet", side_effect=run), \
                 mock.patch.object(doctor.pwd, "getpwnam", return_value=user), \
-                mock.patch.object(doctor.grp, "getgrgid", return_value=group):
+                mock.patch.object(doctor.grp, "getgrgid", return_value=group), \
+                mock.patch.object(doctor.os, "geteuid", return_value=0):
             self.assertTrue(doctor._can_access_kvm_as_user("operator", ["kvm"]))
             self.assertEqual(
                 calls[0][:7], ["runuser", "-u", "operator", "-g", "operator", "-G", "kvm"]

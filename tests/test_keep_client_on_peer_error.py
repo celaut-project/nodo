@@ -57,8 +57,9 @@ class KeepClientOnPeerErrorTests(unittest.TestCase):
             metrics_mod, "is_peer_available", return_value=True
         ), patch.object(
             metrics_mod.sc, "get_delegated_instances", return_value=list(delegated)
-        ), patch.object(metrics_mod.sc, "delete_external_client") as delete:
-            self.assertEqual(metrics_mod._fetch_balance_on_peer("peer-a"), 0)
+        ), patch.object(metrics_mod.sc, "delete_external_client") as delete, patch.object(metrics_mod.sc, "record_balance_error"):
+            # A failed read is not a balance of zero.
+            self.assertIsNone(metrics_mod._fetch_balance_on_peer("peer-a"))
         return delete
 
     def test_unimplemented_keeps_the_client(self):
