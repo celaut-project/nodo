@@ -883,6 +883,28 @@ def descriptor_id(descriptor, bibliography: Optional[Sequence] = None) -> str:
     return _id_reader(bibliography)(descriptor)
 
 
+class CatalogForm(NamedTuple):
+    """A ``NetworkResolution`` in catalog form whose descriptors name extras, with the view
+    that has them. It has the fields that a reader of a resolution uses, so
+    ``bibliography_of`` reads it, and no document is in memory."""
+    message: object
+    bibliography: "CatalogView"
+
+    @property
+    def network(self):
+        return self.message.network
+
+    @property
+    def peer_instances(self):
+        return self.message.peer_instances
+
+
+def in_catalog_form(message, extras: Sequence = ()):
+    """``message``, in catalog form with ``extras``, for a reader of this node: the message
+    itself if it names no extra, and else a ``CatalogForm``."""
+    return CatalogForm(message, catalog_view(extras=extras)) if extras else message
+
+
 def digest_form(message):
     """A copy of ``message`` in digest form: each descriptor, at any depth, is only its
     authoring id, and each bibliography is empty (the setting ``config-file``).
@@ -900,15 +922,18 @@ def digest_form(message):
     ``message`` does not change, and the copy never holds its bibliographies. Raises
     ``FormalPartsError`` for a reference out of range or a cycle.
     """
+    if isinstance(message, CatalogForm):
+        return _digest_copy(message.message, _id_reader(message.bibliography), own=False)
     return _digest_copy(message, _id_reader(None))
 
 
-def _digest_copy(message, read_id: Callable[[object], str]):
+def _digest_copy(message, read_id: Callable[[object], str], own: bool = True):
+    """``own``: ``message`` is read with its own bibliography, if its type has one."""
     out = type(message)()
     if message.DESCRIPTOR.full_name == "celaut.Descriptor":
         parts_of(out).add().text = read_id(message).encode("ascii")
         return out
-    if has_bibliography(message):
+    if own and has_bibliography(message):
         read_id = _id_reader(bibliography_of(message))
     for field, value in message.ListFields():
         if field.name == "bibliography":

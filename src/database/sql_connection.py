@@ -27,6 +27,7 @@ from src.utils.utils import from_amount, generate_uris_by_peer_id
 from src.utils.monetary import format_mu
 from src.utils.short_key import short_key
 from src.utils.received_signed import ReceivedSigned
+from src.utils.descriptor_blocks import BlockedMessage
 
 env_manager = ConfigManager()
 
@@ -222,6 +223,8 @@ def _stored_class(table: str, column: str, value: bytes):
 def _compact(data, cls=celaut_pb2.Signed) -> Optional[bytes]:
     if isinstance(data, ReceivedSigned):
         return descriptor_store.compact_received(data)
+    if isinstance(data, BlockedMessage):
+        return descriptor_store.compact_blocked(data)
     return None if data is None else descriptor_store.compact(data, cls)
 
 
@@ -1487,7 +1490,9 @@ class SQLConnection(metaclass=Singleton):
         in place of the rows it had. An instance that cannot be read gets no rows."""
         stored = celaut_pb2.ServiceInstance()
         try:
-            stored.ParseFromString(bytes(serialized_instance))
+            stored.ParseFromString(
+                serialized_instance.message.SerializeToString()  # The URIs are not texts.
+                if isinstance(serialized_instance, BlockedMessage) else bytes(serialized_instance))
         except Exception:
             stored = celaut_pb2.ServiceInstance()
         rows = [

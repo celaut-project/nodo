@@ -7,7 +7,7 @@ import secrets
 import threading
 import time
 
-from src.utils import descriptor_file, quantities
+from src.utils import descriptor_blocks, descriptor_file, quantities
 from src.manager.resources import IOBigData
 from protos import celaut_pb2
 from protos import registry_pb2
@@ -1267,8 +1267,9 @@ def get_client_id_on_other_peer(
     return new_client_id
 
 
-def get_sysresources(id: str) -> celaut_pb2.InstanceState:
-    """What an instance holds and what it has left to spend.
+def get_sysresources(id: str):
+    """What an instance holds and what it has left to spend: an ``InstanceState``, or its
+    ``descriptor_blocks.BlockedMessage``.
 
     All four resource fields: this is the reply to ModifyServiceSystemResources, so a
     client that just resized an instance reads back its real shape. Omitting the CFS pair
@@ -1286,8 +1287,7 @@ def get_sysresources(id: str) -> celaut_pb2.InstanceState:
         balance=to_amount(sc.get_instance_balance(id=id)),
         hibernated=bool(sc.is_local_instance_hibernated(id=id)),
     )
-    state.bibliography.extend(descriptor_file.message_bibliography([state]))
-    return state
+    return descriptor_blocks.add_bibliography(state)
 
 
 def credit_father(father_id: str, amount_mu: int, kind: str = ledger.REFUND,

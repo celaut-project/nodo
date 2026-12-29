@@ -360,6 +360,22 @@ def compact(data: bytes, cls=celaut.Signed) -> bytes:
     return stored
 
 
+def compact_blocked(blocked) -> bytes:
+    """``compact`` of a ``descriptor_blocks.BlockedMessage``, with no big text in memory."""
+    message = type(blocked.message)()
+    message.CopyFrom(blocked.message)
+    del message.bibliography[:]
+    rest = compact(message.SerializeToString(), type(message))  # The receipt, for example.
+    try:
+        stubs = _store_entries(blocked.lazy_bibliography())
+    except FormalPartsError as e:
+        raise DescriptorStoreError(
+            f"a {type(message).__name__} cannot be stored by reference: {e}") from e
+    out = type(message).FromString(rest)
+    out.bibliography.extend(stubs)
+    return out.SerializeToString()
+
+
 def compact_received(received) -> bytes:
     """``compact`` of the ``Signed`` of a ``received_signed.ReceivedSigned``, with no big
     text in memory. The result and the refusals are the same.
