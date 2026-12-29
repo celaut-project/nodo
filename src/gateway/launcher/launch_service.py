@@ -1,6 +1,6 @@
 from __future__ import annotations
 from functools import partial
-from typing import List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 import traceback
 
 from src.utils import descriptor_file, quantities
@@ -477,6 +477,48 @@ def _force_delegate(
     return instance
 
 
+class _Charge:
+    """One ``child_start`` of the father, and whether it stays."""
+
+    def __init__(self, amount_mu: int, refund_container: list, movement: list):
+        self.amount_mu = amount_mu
+        self.movement = movement  # For `bind_child_token`.
+        self.given_back = False
+        self.give_back: Optional[Callable[[], bool]] = None
+        self.refund_container: list = []  # What the attempt gets, to give it back.
+        if refund_container:  # `spend_mu` puts the function that gives it back.
+            give_back = refund_container.pop()
+
+            def tracked() -> bool:
+                done = give_back()
+                self.given_back = self.given_back or bool(done)
+                return done
+
+            self.give_back = tracked
+            self.refund_container.append(tracked)
+
+
+def _charge_father(father_id: str, amount_mu: int, start_ref: Optional[str],
+                   outcome: Optional[StartOutcome]) -> Optional[_Charge]:
+    """Take the ``child_start`` of one candidate. None if the father cannot pay it."""
+    refund_container = []
+    # The child does not exist yet, so its token is set on the row once it does
+    # (`bind_child_token`).
+    movement = []
+    if not spend_mu(
+            id=father_id,
+            amount_mu=amount_mu,
+            refund_function_container=refund_container,
+            kind=ledger.CHILD_START,
+            detail={"start_ref": start_ref} if start_ref else None,
+            movement=movement,
+    ):
+        return None
+    if outcome is not None:
+        outcome.charged(refund_container)
+    return _Charge(amount_mu, refund_container, movement)
+
+
 def launch_service(
         service: celaut.Service,
         metadata: registry_pb2.Metadata,
@@ -495,6 +537,11 @@ def launch_service(
     ``child_start`` of each candidate carries it, so that the father can tell which of
     its requests each start comes from. ``outcome`` counts the charges that this launch
     keeps (#852).
+
+    The father pays once for one request (#904). When a guest possibly ran, the charge
+    stays and no other candidate is tried. When a charge stays and no guest ran, the
+    next candidate replaces it with its own: the earlier charge goes back before that
+    one is taken, and it is taken again if that candidate leaves no charge.
     """
 
     with RecursionGuard(
@@ -764,6 +811,7 @@ def launch_service(
         launch_failures = []
         store_full = None  # A candidate that failed because a descriptor did not fit (#819).
         local_attempted = False
+        kept: Optional[_Charge] = None  # The charge that an earlier candidate left.
 
         # A service that inherits any directory from its parent (a `guest=true`
         # xattr) must run on the same node as that parent, because the shared
@@ -802,6 +850,14 @@ def launch_service(
                 own=own,
                 price=price,
         ):
+            charge = None  # The charge of this candidate.
+            replaced = None  # The earlier charge that this candidate gave back.
+            guest_ran = False  # A guest of this candidate runs, or possibly ran.
+
+            def on_guest() -> None:
+                nonlocal guest_ran
+                guest_ran = True
+
             try:
                 if require_parent_colocation and peer != 'local':
                     log.LOGGER(
@@ -867,22 +923,17 @@ def launch_service(
 
                 log.LOGGER(f'Service balancer select peer {short_key(peer)}')
 
-                refund_container = []
-                # The `child_start` of the father. The child does not exist yet, so
-                # its token is set on the row once it does (`bind_child_token`).
-                start_charge = []
+                if kept is not None:
+                    if not kept.give_back():
+                        # A new charge would be a second one.
+                        raise InstanceStillRuns(Exception(
+                            f"could not give back the charge of an earlier attempt to "
+                            f"{father_id}"))
+                    replaced, kept = kept, None
 
-                if not spend_mu(
-                        id=father_id,
-                        amount_mu=initial_mu,
-                        refund_function_container=refund_container,
-                        kind=ledger.CHILD_START,
-                        detail={"start_ref": start_ref} if start_ref else None,
-                        movement=start_charge,
-                ):
+                charge = _charge_father(father_id, initial_mu, start_ref, outcome)
+                if charge is None:
                     raise Exception('Launch service error charging ' + father_id)
-                if outcome is not None:
-                    outcome.charged(refund_container)
 
                 # The configuration of this candidate carries what the father paid. The
                 # configuration of the launch keeps the balance that the quotes ask for,
@@ -902,7 +953,7 @@ def launch_service(
                         metadata=metadata,
                         config=paid_configuration,
                         recursion_guard_token=recursion_guard_token,
-                        refund_container=refund_container,
+                        refund_container=charge.refund_container,
                         # Needed to pick which of our addresses to advertise if the
                         # instance has to be tunnelled through this node.
                         father_ip=father_ip,
@@ -924,13 +975,15 @@ def launch_service(
                         resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)),
                         father_id=father_id, father_ip=father_ip,
                         metadata=metadata, service=service, service_id=service_id,
-                        refund_container=refund_container,
+                        refund_container=charge.refund_container,
                         # The price that the amount was checked at, and the end of the
                         # hold of the offer: the instance has its price now (#821).
                         price=price, on_instance=held_offer.used,
+                        on_guest=on_guest,
                     )
+                on_guest()  # Also for a peer, and for a backend that did not call it.
                 with stops_instance_on_failure(instance.token):
-                    bind_child_token(start_charge, instance.token, service_id=service_id)
+                    bind_child_token(charge.movement, instance.token, service_id=service_id)
 
                     #  If the service was from an internal instance, allow it to connect to it's new dependency.
                     #   There is an exception for instances with the "rundev" refix. In such cases there is no container.
@@ -961,6 +1014,18 @@ def launch_service(
                            f"other candidate is tried.")
                 raise
             except Exception as e:
+               if guest_ran:
+                   # The guest possibly used what the father paid, so the charge stays.
+                   log.LOGGER(f"The start of {service_id} on {short_key(peer)} failed after "
+                              f"its guest ran: {e}. No other candidate is tried.")
+                   raise InstanceStillRuns(e) from e
+               if charge is not None and charge.give_back and not charge.given_back:
+                   kept = charge
+               elif replaced is not None:
+                   kept = _charge_father(father_id, replaced.amount_mu, start_ref, outcome)
+                   if kept is None:
+                       log.LOGGER(f"Could not take again the charge of an earlier attempt "
+                                  f"from {father_id}.")
                store_full = full_in(e) or store_full
                log.LOGGER(f"Exception launching service on peer {short_key(peer)}: {str(e)}")
                log.LOGGER(traceback.format_exc())

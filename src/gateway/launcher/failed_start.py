@@ -11,8 +11,9 @@ from src.utils import dead_instances, logger as log
 
 class InstanceStillRuns(Exception):
     """A start failed, and the launch must not try another candidate. Its instance could
-    not be stopped (one request would then have two instances), or a peer ran it or may
-    have run it (it did not say that nothing ran), and the charge stays.
+    not be stopped (one request would then have two instances), or a guest ran or may
+    have run, here or on a peer (which did not say that nothing ran), and the charge
+    stays: another candidate would charge again (#904).
 
     Its text is the text of the first error, which is what the caller must see."""
 

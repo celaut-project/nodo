@@ -98,12 +98,14 @@ class ALocalStart(_Failed):
         self.patch(launcher, "delegate_execution", side_effect=delegate)
         return seen
 
-    def test_the_next_candidate_starts_with_no_other_instance_alive(self):
+    def test_no_next_candidate_after_a_guest_that_ran(self):
         seen = self.next_candidate()
-        with self.fail_the_slots(), self.candidates("local", "peer"):
-            instance = self.launch(initial_mu=INITIAL)
-        self.assertEqual(instance.token, "on-the-peer")
-        self.assertEqual(seen, [0])
+        with self.fail_the_slots(), self.candidates("local", "peer"), \
+                self.assertRaises(failed_start.InstanceStillRuns):
+            self.launch(initial_mu=INITIAL)
+        self.assertEqual(seen, [])
+        self.assertEqual(self.alive(), [])
+        self.assert_the_charge_stays()
 
     def check_no_next_candidate(self, broken):
         seen = self.next_candidate()
