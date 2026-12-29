@@ -189,7 +189,9 @@ judged by `network_domain.same_domain`: the formals of the two kinds are equal b
 structure, and the two values have the same bytes. Condition 2 is judged by
 `transport_stack.layer_subset`: the layers of the network are a subset of the layers of
 the slot, each one compared by its formal. A tag never decides. A network that states no
-`protocol_stack` is satisfied by any slot.
+`protocol_stack` is satisfied by any slot. For a peer that no service declares (an operator
+seed, a host name, an address that another node gave), such a network gives a `tcp` slot:
+the firewall opens TCP on the addresses and ports of the peer, and no UDP.
 
 A `${VAR}` in the instance's declared `formal` is filled from the environment the instance
 was launched with before condition 1 is judged (#621): a service launched with
