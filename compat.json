@@ -284,6 +284,7 @@
     "receipts.CHECKPOINT_SECONDS",
     "reputation.ACCEPT_OFFCHAIN_PUSH",
     "reputation.ACCEPT_SUCCESSION_PUSH",
+    "reputation.DERIVED_CLAIM_WEIGHT_FACTOR",
     "reputation.FAULT_EVIDENCE_RETENTION_DAYS",
     "reputation.FAULT_TOMBSTONE_RETENTION_DAYS",
     "reputation.MAX_FAULT_REPORTS",

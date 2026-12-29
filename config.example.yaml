@@ -523,6 +523,11 @@ reputation:
   # [0, 1]. An opinion of or about an old key is read under its last key, with this much of its
   # weight. The verdict is not changed, and neither is r_local.
   SUCCESSION_WEIGHT_FACTOR: 0.5
+  # The factor on the reputation of a derived claim of synonym or of subset (#758), in [0, 1].
+  # The node built a derived claim from other claims. Its reputation is the one of the weakest
+  # of these claims (1 for a claim of the operator), with this factor. A value out of range
+  # gives 0.5.
+  DERIVED_CLAIM_WEIGHT_FACTOR: 0.5
   # A map of signature scheme to unix seconds (#730). A succession whose OLD key is of that
   # scheme, and that this node saw for the first time at or after that time, is kept and given
   # to other nodes, but it is not applied to reputation. Use it when a scheme is no longer

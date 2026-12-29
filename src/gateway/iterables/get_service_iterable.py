@@ -6,6 +6,7 @@ from protos.gateway_bee import rpc_input, rpc_output
 from src.gateway.client_gate import require_caller, simple_rpc_timeout_seconds
 from src.gateway.iterables.abstract_input_service_iterable import find_service_hash
 from src.virtualizers.architecture import UnsupportedArchitectureException
+from src.utils import receive_limits
 from src.utils.bee_client import BeeClient, Buffer, StreamControl
 from src.utils.logger import LOGGER as logger
 from src.utils.partial_service import is_partial
@@ -33,6 +34,7 @@ class GetServiceIterable:
             indices=rpc_input("GetService"),
             control=self.control,
             timeout=simple_rpc_timeout_seconds(),
+            max_inline_size=receive_limits.request_inline_bytes("GetService"),
         )
         self.context = context
 

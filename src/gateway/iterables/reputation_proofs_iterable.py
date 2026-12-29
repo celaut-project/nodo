@@ -4,6 +4,7 @@ calls and bytes over time."""
 from protos.gateway_bee import rpc_input, rpc_output
 from src.gateway.client_gate import ClientRequired, require_caller, simple_rpc_timeout_seconds
 from src.reputation_system import offchain_limits, offchain_proof
+from src.utils import receive_limits
 from src.utils.bee_client import BeeClient
 
 
@@ -27,6 +28,7 @@ class ReputationProofsIterable:
         client = BeeClient.parse_one(
             self.request_iterator, indices=rpc_input("GetReputationProofs"),
             timeout=simple_rpc_timeout_seconds(),
+            max_inline_size=receive_limits.request_inline_bytes("GetReputationProofs"),
         )
         caller = require_caller(self.context, client.client_id if client else "")
         try:

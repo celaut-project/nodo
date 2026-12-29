@@ -38,7 +38,7 @@ from src.payment_system.payment_process import (
     payment_bibliography_error,
     validate_payment_process,
 )
-from src.utils import activity_window, dead_instances, policies
+from src.utils import activity_window, dead_instances, policies, receive_limits
 from src.utils import logger as log
 from src.utils.bee_client import BeeClient, StreamControl
 from src.utils.utils import from_amount, get_only_the_ip_from_context, to_amount
@@ -140,7 +140,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         control = StreamControl()
         client_id = BeeClient.parse_one(
             request_iterator, indices=rpc_input("GetPeerInfo"), timeout=simple_rpc_timeout_seconds(),
-            control=control,
+            control=control, max_inline_size=receive_limits.request_inline_bytes("GetPeerInfo"),
         )
         require_caller(context, client_id.client_id if client_id else "")
         log.LOGGER(f'Request for instance by {context.peer()}')
@@ -493,6 +493,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
     def GenerateDepositToken(self, request_iterator, context, *kwargs):
         request = BeeClient.parse_one(
             request_iterator, indices=rpc_input("GenerateDepositToken"), timeout=simple_rpc_timeout_seconds(),
+            max_inline_size=receive_limits.request_inline_bytes("GenerateDepositToken"),
         )
         client_id = request.client_id if request else ""
         caller = require_caller(context, client_id)  # caller type = client_id or local_instance_id
@@ -562,6 +563,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
                         request_iterator, indices=rpc_input("GetMetrics"),
                         default=celaut_pb2.TokenMessage(),
                         timeout=simple_rpc_timeout_seconds(),
+                        max_inline_size=receive_limits.request_inline_bytes("GetMetrics"),
                     ).token
                 ),
                 indices=rpc_output("GetMetrics"),
@@ -579,6 +581,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         client = BeeClient.parse_one(
             request_iterator, indices=rpc_input("GetClientMetrics"),
             default=celaut_pb2.Client(), timeout=simple_rpc_timeout_seconds(),
+            max_inline_size=receive_limits.request_inline_bytes("GetClientMetrics"),
         )
         # A local instance passes ``require_caller`` without a client_id, and is not a
         # client: it has no balance to read here, and no other client's to read.
