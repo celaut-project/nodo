@@ -15,15 +15,22 @@ A guest that is hibernated when its share ends stays hibernated. The node refuse
 wake of the guest, with the reason that its share ended, and does not make the share
 again. The client of the guest can stop it.
 
+There is one exception. The node can hibernate a guest with no request: the process of
+the guest ended, or its balance could not pay a maintenance period while its process was running.
+The node then tries to start this guest again with no request. When the node finds in such
+a try that the share of the guest ended, it stops the guest immediately and gives back its
+balance.
+
 With no promise, the caller assumes that the node can end a share when an instance
 hibernates. The node is bound.
 
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ee11f4bf8d2f7ddbd7be12983703fb2801a939816c1aca980b7ae7aa69f1241f
-ended=a guest keeps running when its share ends, and the node does not stop or hibernate it for this reason; a guest that is hibernated when its share ends stays hibernated; the node refuses each wake of it with the reason that its share ended, and does not make the share again
+ended=a guest keeps running when its share ends, and the node does not stop or hibernate it for this reason; a guest that is hibernated when its share ends stays hibernated, but for the case of the key exception; the node refuses each wake of a hibernated guest with the reason that its share ended, and does not make the share again
 ends.network=a share with role=network ends when its last member stops for ever
 ends.shared=a share with role=shared ends when its exporter stops for ever
-example=a share with role=shared has an exporter and 2 guests, one running and one hibernated; the exporter stops for ever, so the share ends: the running guest keeps running, the node refuses each wake of the hibernated guest, and the node removes the directory of the share
+example=a share with role=shared has an exporter and 3 guests: one is running, one is hibernated by the request of its client, and one is hibernated because its process ended with no request; the exporter stops for ever, so the share ends: the running guest keeps running; the node refuses each wake of the guest that its client hibernated; when the node tries to start again the guest whose process ended, it stops that guest at once and gives back its balance; the node removes the directory of the share
+exception=there is one exception, for a guest that is hibernated because its process ended with no request, or because its balance could not pay a maintenance period while its process was running, and that the node tries to start again with no request: when the node finds in such a try that the share of the guest ended, it stops the guest at once and gives back its balance
 exporter=the instance whose entry has role=shared
 guest=an instance whose entry has role=guest and that its exporter started
 hibernate=a hibernation of an instance does not end a share; the directory of the share keeps its content, and the other members keep their access

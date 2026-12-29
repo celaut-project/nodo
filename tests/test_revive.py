@@ -504,7 +504,8 @@ class ShareGoneEndsTheGuestTests(unittest.TestCase):
         return patch.start()
 
     def _attach(self, token, *, exported=False, keep=False):
-        ref = ShareRef(share_id=self.SHARE, name="d", path="/d", readonly=False)
+        ref = ShareRef(share_id=self.SHARE, name="d", env="", discriminator="", path="/d",
+                       readonly=False)
         vf.attach_virtiofs_backends(
             [vf.mount_for(ref, self.base, exported=exported)], token, base_dir=self.base,
             socket_dir=self.sockets, virtiofsd_binary="x", spawn_fn=lambda cmd, log: 4242,
