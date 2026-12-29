@@ -58,6 +58,9 @@ def block_dir(monkeypatch):
     store = tempfile.mkdtemp(prefix="payment-path-store-")
     monkeypatch.setattr(descriptor_store, "store_dir", lambda: store)
     monkeypatch.setattr(descriptor_block_index, "add_file", lambda path: None)
+    # The receipt code holds the key of its first call. ``signed.sign_body`` reads the
+    # configuration, which a test before this one can change.
+    monkeypatch.setattr(execution_receipt, "_node_key", None)
     descriptor_blocks._text_ids.clear()
     descriptor_blocks._body_ids.clear()
     descriptor_block_index.use()
@@ -174,7 +177,8 @@ def test_a_stored_receipt_reads_as_the_one_in_memory():
     assert len(stored) < MB
     opened = stored_signed.open_stored(stored)
     assert opened.message() == receipt
-    assert execution_receipt.problems(opened) == execution_receipt.problems(receipt) == []
+    assert execution_receipt.problems(receipt) == []
+    assert execution_receipt.problems(opened) == []
     assert execution_receipt.receipt_digest(opened) == execution_receipt.receipt_digest(receipt)
     assert execution_receipt.read(opened)[1:2] == execution_receipt.read(receipt)[1:2]
 
