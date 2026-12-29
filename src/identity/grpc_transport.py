@@ -64,14 +64,14 @@ from src.utils.utils import format_uri, generate_uris_by_peer_id
 _CHANNEL_OPTIONS = (("grpc.ssl_target_name_override", TLS_SERVER_NAME),)
 
 #: The node does not accept and does not send compressed gRPC messages. Each server and each
-#: channel of the node has these options. Without them, gRPC decompresses a whole message before
-#: it examines the size, so a message of 0.4 MB made the receiver hold 400 MiB (grpcio 1.56.0).
+#: channel of the node has these options. Without them, gRPC examines the size of a message after
+#: it decompresses it, so a small message can make the receiver hold a very large one.
 #:
-#: * The bitset with the value 1 permits only ``identity``: a compressed call ends with
-#:   UNIMPLEMENTED.
+#: * The bitset with the value 1 permits only ``identity``: a compressed call ends with a status
+#:   that is not OK.
 #: * A channel can decompress a message before that end has an effect, if the message and the
-#:   status of a peer arrive together: 1.5 MB made a channel hold 1.5 GiB. So decompression is
-#:   off also. The channel can then give the compressed bytes to the caller, as they arrived.
+#:   status of a peer arrive together. So decompression is off also. The channel can then give the
+#:   compressed bytes to the caller, as they arrived.
 NO_COMPRESSION_OPTIONS = (
     ("grpc.compression_enabled_algorithms_bitset", 1),
     ("grpc.per_message_decompression", 0),

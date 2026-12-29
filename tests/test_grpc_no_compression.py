@@ -147,6 +147,39 @@ def _answer_compressed(context, connection, pause):
         return
 
 
+def _raw_call(port, encoding, compressed=False):
+    """One call of Echo with the header grpc-encoding. Returns the grpc-status, as bytes."""
+    data, settings, headers, end_stream, end_headers = 0, 4, 1, 0x1, 0x4
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    context.set_alpn_protocols(["h2"])
+    message = gzip.compress(b"ping") if compressed else b"ping"
+    received = b""
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as plain, \
+            context.wrap_socket(plain) as tls:
+        tls.sendall(
+            b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n" + _frame(settings, 0, 0)
+            # 0x83 and 0x86 are ":method: POST" and ":scheme: http" (RFC 7541, appendix A).
+            + _frame(headers, end_headers, 1,
+                     b"\x83\x86" + _header(b":path", b"/Echo/Echo")
+                     + _header(b":authority", b"node") + _header(b"te", b"trailers")
+                     + _header(b"content-type", b"application/grpc")
+                     + _header(b"grpc-encoding", encoding))
+            + _frame(data, end_stream, 1,
+                     bytes([compressed]) + len(message).to_bytes(4, "big") + message))
+        while True:
+            # The server of gRPC writes this field as a literal with no Huffman code:
+            # the name, one byte of length and the value.
+            _, _, value = received.partition(b"grpc-status")
+            if value and len(value) > value[0]:
+                return value[1:1 + value[0]]
+            chunk = tls.recv(65536)
+            if not chunk:
+                return None
+            received += chunk
+
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class CompressedMessageTests(unittest.TestCase):
     def assert_refused(self, call):
@@ -155,14 +188,14 @@ class CompressedMessageTests(unittest.TestCase):
         self.assertEqual(raised.exception.code(), grpc.StatusCode.UNIMPLEMENTED)
         self.assertIn("is disabled", raised.exception.details())
 
-    def test_the_onion_server_refuses_a_compressed_request(self):
+    def _onion_server(self, handler):
+        """The port of the onion server of the node, with ``handler`` beside the gateway."""
         real_server = grpc.server
         made = []
 
         def server(*args, **kwargs):
             made.append(real_server(*args, **kwargs))
-            # An echo beside the gateway: the answer shows that the request arrived.
-            made[-1].add_generic_rpc_handlers((_echo_handler(),))
+            made[-1].add_generic_rpc_handlers((handler,))
             return made[-1]
 
         with unittest.mock.patch.object(serve, "announce_onion", return_value=True), \
@@ -172,7 +205,11 @@ class CompressedMessageTests(unittest.TestCase):
             onion = serve._start_onion_server(8090)
         self.assertIsNotNone(onion)
         self.addCleanup(lambda: onion.stop(0).wait())
-        port = configure.call_args.args[1]
+        return configure.call_args.args[1]
+
+    def test_the_onion_server_refuses_a_compressed_request(self):
+        # An echo: the answer shows that the request arrived.
+        port = self._onion_server(_echo_handler())
 
         # A caller of its own: it has no option, so it can compress.
         certificate = tls_identity.certificate_and_key()[0]
@@ -184,6 +221,26 @@ class CompressedMessageTests(unittest.TestCase):
             for algorithm in (grpc.Compression.Gzip, grpc.Compression.Deflate):
                 self.assert_refused(
                     lambda: _echo(channel, _LARGE, compression=algorithm))
+
+    def test_no_method_runs_for_an_encoding_other_than_identity(self):
+        """gRPC has no client for most of these values, so the test writes the frames of
+        HTTP/2 itself. The status is not the same for all of them."""
+        calls = []
+
+        def answer(request, context):
+            calls.append(request)
+            return request
+
+        port = self._onion_server(grpc.method_handlers_generic_handler(
+            "Echo", {"Echo": grpc.unary_unary_rpc_method_handler(answer)}))
+        self.assertEqual(_raw_call(port, b"identity"), b"0")
+        self.assertEqual(calls, [b"ping"])
+        del calls[:]
+        for encoding in (b"gzip", b"deflate", b"br", b"snappy", b"zstd", b"GZIP", b""):
+            for compressed in (False, True):
+                with self.subTest(encoding=encoding, compressed=compressed):
+                    self.assertNotIn(_raw_call(port, encoding, compressed), (None, b"0"))
+        self.assertEqual(calls, [])
 
     def _channel_to_compressing_peer(self, pause):
         channel = grpc_transport.node_channel(
