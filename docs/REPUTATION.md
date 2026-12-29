@@ -977,6 +977,9 @@ step. The factor is in `[0, 1]`, so a derived claim never counts more than a cla
 needs. A claim that also has a direct source (`operator`, `opinion` or `service`) is not
 `derived`, and the factor does not apply to it.
 
+If a claim has more than one derivation, the node merges their bases into one. A cycle in that
+union reads 0.
+
 The number does not change which claims the node accepts: a derived claim is in the table
 while its basis is.
 

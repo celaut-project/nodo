@@ -297,6 +297,15 @@ class DerivedReputationTests(unittest.TestCase):
         row = dc.remove_source(self.a, self.b, dc.EQUAL, dc.OPINION, self.sql)
         self.assertEqual((row["trust"], row["reputation"]), (dc.DERIVED, 0.3))
 
+    def test_a_basis_that_keeps_another_source_scores_its_dependents_again(self):
+        self._factor(0.5)
+        self._leaf(0.6)
+        dc.add_claim(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        self._derive()
+        self.assertEqual(self._derived(), [0.5] * 3)
+        dc.remove_source(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, self.sql)
+        self.assertEqual(self._derived(), [0.3] * 3)
+
     def test_the_factor_applies_at_each_step_of_a_chain(self):
         self._factor(0.5)
         self._leaf(0.8)

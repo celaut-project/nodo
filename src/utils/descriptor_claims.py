@@ -217,8 +217,8 @@ def remove_source(remote_id: str, local_id: str, kind: str, source: str,
         removed, claim = _remove_source(remote_id, local_id, kind, source, sql)
         if removed:
             cascade([(remote_id, local_id, kind)], sql)
-        elif claim is not None and claim["trust"] == DERIVED:
-            # The claim is derived only now: its old reputation is not true any more.
+        elif claim is not None:
+            # A claim that stays can count less now, and so can the claims that need it.
             score_derived(sql)
             claim = sql.get_descriptor_claim(remote_id, local_id, kind)
         return claim
