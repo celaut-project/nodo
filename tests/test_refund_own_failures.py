@@ -13,6 +13,7 @@ from src.gateway.launcher import failed_start  # noqa: E402
 from src.utils import network as host_network  # noqa: E402
 from src.utils.node_failure import node_failure_in  # noqa: E402
 from src.virtualizers.architecture import NoUsableBackend  # noqa: E402
+from src.virtualizers.microvm import build  # noqa: E402
 from src.virtualizers.microvm import network as guest_network  # noqa: E402
 from src.virtualizers.microvm.errors import HostFailure, MicroVMError  # noqa: E402
 
@@ -93,6 +94,45 @@ class TheFailureIsTheNodes(single._Charged):
         local.execute.side_effect = execute
         self.fails("local")
         self.assert_charged(INITIAL)
+
+
+class ABuildThatFails(single._Charged):
+    def fail_the_build(self, error):
+        with patch.object(local, "build", side_effect=error), \
+                self.candidates("local"), self.assertRaises(Exception):
+            self.launch(initial_mu=INITIAL, outcome=self.outcome)
+
+    def test_for_the_node_gives_the_charge_back(self):
+        self.fail_the_build(HostFailure("no guest kernel"))
+        self.assert_charged(0)
+        self.assertEqual(self.open_charges(), [])
+
+    def test_for_the_service_keeps_the_charge(self):
+        self.fail_the_build(RuntimeError("bad read_mode"))
+        self.assert_charged(INITIAL)
+
+    def test_for_the_service_and_a_peer_that_ran_nothing(self):
+        with patch.object(self.peer, "start", side_effect=single._NothingRan("refused")), \
+                patch.object(local, "build", side_effect=RuntimeError("bad read_mode")):
+            self.fails("local", "peer")
+        self.assert_charged(INITIAL)
+        self.assertEqual(self.open_charges(), [INITIAL])
+
+
+class TheBuildSaysWhatIsTheNodes(unittest.TestCase):
+    def test_no_guest_kernel(self):
+        with patch.object(build, "KERNEL_PATHS", {}), self.assertRaises(HostFailure):
+            build._validate_guest_assets("linux/arm64")
+
+    def test_a_bad_security_configuration(self):
+        with patch.object(build, "DEVICE_NODES_POLICY", "maybe"), \
+                self.assertRaises(HostFailure):
+            build._build_security_context("ab")
+
+    def test_no_image_tool(self):
+        with patch.object(build.subprocess, "run", side_effect=FileNotFoundError), \
+                self.assertRaises(HostFailure):
+            build._mkfs_erofs(None, None)
 
 
 class TheSourcesSayThatTheyAreTheNodes(unittest.TestCase):

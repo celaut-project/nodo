@@ -434,7 +434,9 @@ Two rules apply, and the node rejects the start and charges nothing if one fails
 **A start that fails.** The charge stays, unless the failure is known to be the node's own
 (#923). Then the node gives the charge back, one time, when no candidate starts the service.
 Those failures are: no free port, no free guest address, a host network that cannot give
-the guest a tap, and a missing hypervisor or emulator. If another candidate also failed and
+the guest a tap, a missing hypervisor or emulator, and a build that cannot run on this node
+(no guest kernel or initramfs, a bad security configuration, a missing image tool). A build
+that fails for another reason keeps the charge. If another candidate also failed and
 kept the charge, or if a guest ran or possibly ran, the charge stays.
 
 `EstimatedCost.cost` is what the start spends: the builds, with no balance (#636, 9). A
