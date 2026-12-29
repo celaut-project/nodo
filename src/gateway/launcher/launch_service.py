@@ -3,7 +3,7 @@ from functools import partial
 from typing import Callable, List, Optional, Tuple
 import traceback
 
-from src.utils import descriptor_file, quantities
+from src.utils import descriptor_blocks, descriptor_file, quantities
 from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
 from src.gateway.nothing_ran import StartOutcome
@@ -466,7 +466,7 @@ def _force_delegate(
         if "rundev" not in father_id and sc.internal_instance_exists(id=father_id):
             try:
                 if not allow_connection_to_instance(vmachine_id=father_id, instance=instance.instance,
-                                                    bibliography=instance.bibliography):
+                                                    bibliography=descriptor_blocks.read_bibliography(instance)):
                     log.LOGGER(
                         f"Firewall allow_connection_to_instance failed for parent instance {father_id}"
                     )
@@ -1009,7 +1009,7 @@ def launch_service(
                             if not allow_connection_to_instance(
                                 vmachine_id=father_id,
                                 instance=instance.instance,
-                                bibliography=instance.bibliography,
+                                bibliography=descriptor_blocks.read_bibliography(instance),
                             ):
                                 log.LOGGER(
                                     f"Firewall allow_connection_to_instance failed for parent instance {father_id}"

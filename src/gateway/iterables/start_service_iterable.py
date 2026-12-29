@@ -8,7 +8,7 @@ from src.gateway.iterables.abstract_input_service_iterable import AbstractInputS
 from src.gateway.launcher.failed_start import stops_instance_on_failure
 from src.gateway.launcher.launch_service import launch_service
 from src.manager.manager import stop_instance
-from src.utils import dead_instances, logger as log
+from src.utils import dead_instances, descriptor_blocks, logger as log
 from src.utils.network_policy import NetworkPolicyRejection
 from protos.gateway_bee import rpc_output
 from src.utils.bee_client import BeeClient, Buffer
@@ -129,7 +129,7 @@ class StartServiceIterable(AbstractInputServiceIterable):
             try:
                 with stops_instance_on_failure(instance.token):
                     SQLConnection().finish_start_ref(
-                        caller, reference, instance.SerializeToString(), instance.token)
+                        caller, reference, descriptor_blocks.to_store(instance), instance.token)
             except Exception as e:
                 SQLConnection().fail_start_ref(caller, reference, str(e))
                 raise
