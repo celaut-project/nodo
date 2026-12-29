@@ -31,6 +31,7 @@ class PackedInitSettingsTests(unittest.TestCase):
         packer.service = pack_pb2.Service()
         packer.full_descriptors = {}
         packer.root_filesystem = None
+        packer.nested_blocks = descriptor_blocks.NestedBlocks()
         packer.metadata = registry_pb2.Metadata()
         packer.json = {"entrypoint": "/data", **service_json}
         packer.aux_id = "aux"

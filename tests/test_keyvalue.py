@@ -5,6 +5,7 @@ The wire format and the service id are tested in ``tests/test_keyvalue_wire.py``
 """
 import json
 import unittest
+from unittest.mock import patch
 
 from tests.config_bootstrap import load_example_config
 
@@ -19,6 +20,7 @@ from src.packers.service_json import (  # noqa: E402
     populate_environment_workloads,
 )
 from src.utils import descriptor_file, keyvalue, quantities, rates  # noqa: E402
+from src.utils import descriptor_blocks  # noqa: E402
 from src.utils.benchmark import parse_benchmark  # noqa: E402
 
 PACKER_IMPORT_ERROR = None
@@ -199,7 +201,7 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
     def test_the_order_an_author_types_keys_in_does_not_reach_the_bytes(self):
         def parsed(mapping):
             return parse_service_spec(
-                {"container": {"resources": {"at_init": {"benchmark": mapping}}}}
+                {"container": {"resources": {"at_init": {"benchmark": mapping}}}}, descriptor_blocks.NestedBlocks()
             )
 
         forward = parsed({"flt_ops_per_sec": 1, "int_ops_per_sec": 2, "sha256_hashes_per_sec": 3})
@@ -208,7 +210,7 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
         self.assertEqual(len(forward.container.resources.benchmarks), 3)
 
     def test_camel_case_field_names_are_found_too(self):
-        service = parse_service_spec({"container": {"environmentVariables": {"A": {"parts": [{"text": "cA=="}]}}}})
+        service = parse_service_spec({"container": {"environmentVariables": {"A": {"parts": [{"text": "cA=="}]}}}}, descriptor_blocks.NestedBlocks())
         self.assertEqual(keyvalue.get(service.container.environment_variables, "A").parts[0].text, b"p")
 
     def test_the_protobuf_list_shape_is_accepted_and_sorted(self):
@@ -216,7 +218,7 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
         # names of benchmarks; the scores are in container.resources.benchmarks.
         service = parse_service_spec({"container": {"resources": {"at_init": {"benchmark": [
             {"key": "sha256_hashes_per_sec", "value": "2"}, {"key": "int_ops_per_sec", "value": "1"},
-        ]}}}})
+        ]}}}}, descriptor_blocks.NestedBlocks())
         self.assertEqual(
             [e.key for e in quantities.at_init_of(service.container.resources).benchmark],
             ["int_ops_per_sec", "sha256_hashes_per_sec"],
@@ -229,7 +231,7 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
 
     def test_an_empty_value_written_explicitly_is_kept(self):
         service = parse_service_spec(
-            {"container": {"resources": {"at_init": {"benchmark": {"int_ops_per_sec": 0}}}}})
+            {"container": {"resources": {"at_init": {"benchmark": {"int_ops_per_sec": 0}}}}}, descriptor_blocks.NestedBlocks())
         score = service.container.resources.benchmarks[0]
         self.assertTrue(score.HasField("value"))
         self.assertEqual(score.value, 0)
@@ -242,7 +244,7 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "repeats key.*a"):
             parse_service_spec({"container": {"resources": {"at_init": {"benchmark": [
                 {"key": "a", "value": "1"}, {"key": "a", "value": "2"},
-            ]}}}})
+            ]}}}}, descriptor_blocks.NestedBlocks())
 
     def test_an_object_that_repeated_a_key_in_the_file_is_refused(self):
         text = ('{"container": {"resources": {"at_init": {"benchmark": '
@@ -250,15 +252,15 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
         document = json.loads(text, object_pairs_hook=keyvalue.json_object_hook)
         with self.assertRaisesRegex(
                 ValueError, r"container\.resources\.at_init\.benchmark repeats key.*int_ops_per_sec"):
-            parse_service_spec(document)
+            parse_service_spec(document, descriptor_blocks.NestedBlocks())
         # Read without the hook, the loader cannot know -- which is why the packer uses it.
-        parse_service_spec(json.loads(text))
+        parse_service_spec(json.loads(text), descriptor_blocks.NestedBlocks())
 
     def test_a_value_the_protobuf_parser_rejects_is_still_an_error(self):
         with self.assertRaises(ValueError):
             parse_service_spec({"container": {"resources": {"at_most": {
                 "benchmark": {"int_ops_per_sec": "not a number"},
-            }}}})
+            }}}}, descriptor_blocks.NestedBlocks())
 
     @staticmethod
     def _workload(at_init):
@@ -268,9 +270,11 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
 
     def test_a_workload_group_resources_object(self):
         service = pack_pb2.Service()
-        populate_environment_workloads(service.possible_environment_workload, self._workload({
-            "benchmark": {"sha256_hashes_per_sec": 1, "int_ops_per_sec": 2},
-        }))
+        # This test reads the texts of the dependency: with no block, they are inline.
+        with patch.object(descriptor_blocks, "MIN_BLOCK_TEXT", 1 << 40):
+            populate_environment_workloads(service.possible_environment_workload, self._workload({
+                "benchmark": {"sha256_hashes_per_sec": 1, "int_ops_per_sec": 2},
+            }), descriptor_blocks.NestedBlocks())
         workload = service.possible_environment_workload[0].any_of[0].workloads[0]
         nested = workload.dependency.service
         self.assertEqual(
@@ -284,7 +288,8 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "repeats key.*a"):
             populate_environment_workloads(
-                pack_pb2.Service().possible_environment_workload, self._workload(resources)
+                pack_pb2.Service().possible_environment_workload, self._workload(resources),
+                descriptor_blocks.NestedBlocks()
             )
 
     def test_benchmark_refuses_a_repeated_key(self):
