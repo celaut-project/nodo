@@ -47,7 +47,7 @@ from src.virtualizers.microvm.cgroups import (
     ensure_vm_cgroup,
     leave_delegated_base,
 )
-from src.virtualizers.microvm.errors import MicroVMError
+from src.virtualizers.microvm.errors import HostFailure, MicroVMError
 from src.virtualizers.microvm.members import CH
 from src.virtualizers.microvm.process import generate_vmachine_id
 from src.virtualizers.microvm.runtime_state import (
@@ -89,13 +89,13 @@ def _resolve_ch_binary() -> str:
     if CH_BINARY_PATH:
         if os.path.isfile(CH_BINARY_PATH) and os.access(CH_BINARY_PATH, os.X_OK):
             return CH_BINARY_PATH
-        raise MicroVMError(
+        raise HostFailure(
             f"Configured cloud-hypervisor binary is invalid or not executable: {CH_BINARY_PATH}"
         )
 
     resolved = shutil.which("cloud-hypervisor")
     if not resolved:
-        raise MicroVMError(
+        raise HostFailure(
             "cloud-hypervisor binary not found. Set virtualizers.ch.BINARY_PATH or install it in PATH."
         )
     return resolved

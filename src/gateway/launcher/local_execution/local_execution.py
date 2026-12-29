@@ -18,6 +18,7 @@ from src.utils import activity_window, dead_instances, env_record, keyvalue
 from src.utils.shared_filesystems import exported_dirs
 from src.utils.instance_names import extract_instance_name
 from src.utils.utils import from_amount
+from src.utils.node_failure import node_failure_in
 from src.utils.cost_functions.execution_cost import launch_price_bp, system_scarcity
 from src.utils.cost_functions.price_bound import current_bound
 from src.utils.cost_functions import offer_honor, start_quote
@@ -252,15 +253,12 @@ def local_execution(
             service_id=service_id,
         )  # If the service is not built, build it.
     except Exception as e:
-        try:
-            log.LOGGER('Error building the service: ' + str(e))
-            log.LOGGER(traceback.format_exc())
-            refund_container.pop()()  # Give the charge back.
-        except IndexError:
-            log.LOGGER('Error refunding the charge.')
-        finally:
-            log.LOGGER(str(e))
-            raise e
+        log.LOGGER('Error building the service: ' + str(e))
+        log.LOGGER(traceback.format_exc())
+        # The service can make its own build fail, so the charge stays (#923).
+        if node_failure_in(e):
+            _refund(refund_container)
+        raise
     log.LOGGER(f"Service build ready for execution: service_id={service_id}")
 
     father_is_local_vmachine = bool(father_id) and sc.internal_instance_exists(id=father_id)

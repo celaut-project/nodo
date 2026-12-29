@@ -26,7 +26,7 @@ from protos import registry_pb2
 from src.utils import notice
 from src.utils.arch_guard import host_arch_tag
 from src.virtualizers.architecture import (
-    UnsupportedArchitectureException,
+    NoUsableBackend,
     get_arch_tag,
 )
 from src.virtualizers.qemu.config import emulation_ready
@@ -61,4 +61,4 @@ def select_virtualizer(
     if emulation_ready(service_arch):
         return QEMU
 
-    raise UnsupportedArchitectureException(arch=service_arch)
+    raise NoUsableBackend(arch=service_arch)

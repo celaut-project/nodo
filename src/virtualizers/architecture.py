@@ -3,6 +3,7 @@ from typing import Optional
 from protos import celaut_pb2
 from src.utils.architecture_match import canonical_of_service
 from src.utils.architectures import SUPPORTED_ARCHITECTURES
+from src.utils.node_failure import NodeFailure
 
 # The canonical tags of the architectures that this node can run.
 _SUPPORTED = {arch_list[0] for arch_list in SUPPORTED_ARCHITECTURES}
@@ -36,3 +37,7 @@ class UnsupportedArchitectureException(Exception):
             f"Supported architectures: {canonical_list}."
         )
         super().__init__(self.message)
+
+
+class NoUsableBackend(UnsupportedArchitectureException, NodeFailure):
+    """This node declares that it runs the architecture, and it cannot start it now."""

@@ -38,6 +38,7 @@ from src.virtualizers.architecture import get_arch_tag, UnsupportedArchitectureE
 # Image floors and the sizing they feed. Shared with the pricing side, so a quote is
 # computed from the same numbers the image is formatted at (see `limits`).
 from src.virtualizers.microvm import limits, paths
+from src.virtualizers.microvm.errors import HostFailure
 # What a built bundle can hold, declared where it is read back rather than where
 # it is written: both launch paths need it and neither should import this module.
 from src.virtualizers.microvm.bundle_formats import (
@@ -194,23 +195,23 @@ def _validate_guest_assets(arch: str) -> tuple[str, str]:
 
     if not kernel_path:
         available = ", ".join(sorted(KERNEL_PATHS.keys())) or "none"
-        raise FileNotFoundError(
+        raise HostFailure(
             f"No kernel path configured for arch '{arch}'. "
             f"Available KERNEL_PATHS: {available}."
         )
     if not os.path.isfile(kernel_path):
-        raise FileNotFoundError(
+        raise HostFailure(
             f"Cloud Hypervisor kernel not found at '{kernel_path}'."
         )
 
     if not initramfs_path:
         available = ", ".join(sorted(INITRAMFS_PATHS.keys())) or "none"
-        raise FileNotFoundError(
+        raise HostFailure(
             f"No initramfs path configured for arch '{arch}'. "
             f"Available INITRAMFS_PATHS: {available}."
         )
     if not os.path.isfile(initramfs_path):
-        raise FileNotFoundError(
+        raise HostFailure(
             f"Cloud Hypervisor initramfs not found at '{initramfs_path}'."
         )
 
@@ -388,6 +389,15 @@ def _is_service_trusted_for_device_nodes(service_id: str) -> bool:
 
 
 def _build_security_context(service_id: str) -> _BuildSecurityContext:
+    """The security configuration of this node. The service decides nothing here, so a
+    failure is the node's own (#923)."""
+    try:
+        return _security_context(service_id)
+    except Exception as e:
+        raise HostFailure(str(e)) from e
+
+
+def _security_context(service_id: str) -> _BuildSecurityContext:
     policy = DEVICE_NODES_POLICY or "deny"
     if policy not in {"deny", "allowlist"}:
         raise RuntimeError(
@@ -1021,7 +1031,7 @@ def _run_mkfs_ext4(
         )
         return None
     except FileNotFoundError as e:
-        raise RuntimeError("mkfs.ext4 not found in PATH.") from e
+        raise HostFailure("mkfs.ext4 not found in PATH.") from e
     except subprocess.CalledProcessError as e:
         stderr = e.stderr.strip() if e.stderr else ""
         stdout = e.stdout.strip() if e.stdout else ""
@@ -1067,13 +1077,16 @@ def _mkfs_ext4(
 
 def _ext4_counts(image_path: Path) -> Tuple[int, int, int]:
     """(blocks, free blocks, free inodes) of an ext4 image, as its superblock says."""
-    output = subprocess.run(
-        ["dumpe2fs", "-h", str(image_path)],
-        check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    ).stdout
+    try:
+        output = subprocess.run(
+            ["dumpe2fs", "-h", str(image_path)],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        ).stdout
+    except FileNotFoundError as e:
+        raise HostFailure("dumpe2fs not found in PATH.") from e
     fields = dict(line.split(":", 1) for line in output.splitlines() if ":" in line)
     return int(fields["Block count"]), int(fields["Free blocks"]), int(fields["Free inodes"])
 
@@ -1204,6 +1217,8 @@ def _write_owners_ext4(image_path: Path, entries: List[Tuple[str, int, int, int]
             stderr=subprocess.PIPE,
             text=True,
         )
+    except FileNotFoundError as e:
+        raise HostFailure("debugfs not found in PATH.") from e
     finally:
         os.unlink(script.name)
     # debugfs exits 0 when a command inside the script fails; its errors are the
@@ -1276,7 +1291,7 @@ def _mksquashfs(
             text=True,
         )
     except FileNotFoundError as e:
-        raise RuntimeError(
+        raise HostFailure(
             "mksquashfs not found in PATH. A read_mode=ro service needs "
             "squashfs-tools (or erofs-utils for mkfs.erofs)."
         ) from e
@@ -1326,7 +1341,7 @@ def _mkfs_erofs(rootfs_dir: Path, image_path: Path) -> int:
             text=True,
         )
     except FileNotFoundError as e:
-        raise RuntimeError(
+        raise HostFailure(
             "mkfs.erofs not found in PATH. A read_mode=ro service needs "
             "erofs-utils (or squashfs-tools for mksquashfs)."
         ) from e
@@ -1358,7 +1373,7 @@ def _select_read_only_format() -> str:
     if _owners_are_deferred():
         # Only squashfs can take the owners of a tree staged without root.
         if ROOTFS_READ_ONLY_FORMAT not in ("auto", "", ROOTFS_FORMAT_SQUASHFS):
-            raise RuntimeError(
+            raise HostFailure(
                 f"virtualizers.ch.ROOTFS_READ_ONLY_FORMAT is '{ROOTFS_READ_ONLY_FORMAT}', "
                 "but this node does not run as root and only squashfs can carry the "
                 "declared owners of a tree staged without root. Use 'auto' or "
@@ -1366,14 +1381,14 @@ def _select_read_only_format() -> str:
             )
         if shutil.which(_READ_ONLY_BUILDERS[ROOTFS_FORMAT_SQUASHFS][0]):
             return ROOTFS_FORMAT_SQUASHFS
-        raise RuntimeError(
+        raise HostFailure(
             "This service declares read_mode=ro and this node does not run as root, "
             "which needs mksquashfs (squashfs-tools) to build the read-only rootfs."
         )
 
     if ROOTFS_READ_ONLY_FORMAT not in ("auto", ""):
         if ROOTFS_READ_ONLY_FORMAT not in _READ_ONLY_BUILDERS:
-            raise RuntimeError(
+            raise HostFailure(
                 f"Unsupported virtualizers.ch.ROOTFS_READ_ONLY_FORMAT "
                 f"'{ROOTFS_READ_ONLY_FORMAT}'. Supported values are 'auto', "
                 + ", ".join(f"'{name}'" for name in READ_ONLY_FORMAT_PREFERENCE)
@@ -1386,7 +1401,7 @@ def _select_read_only_format() -> str:
         if shutil.which(binary):
             return fmt
 
-    raise RuntimeError(
+    raise HostFailure(
         "This service declares read_mode=ro, and neither tool that can build a "
         "read-only rootfs is in PATH: mkfs.erofs (erofs-utils) or mksquashfs "
         "(squashfs-tools). Install one of them, or pin the other with "
@@ -1553,7 +1568,7 @@ def build(
             f"[SECURITY][{service_id}] WARNING: PATH_CONFINEMENT is disabled."
         )
     if ROOTFS_BUILD_SANDBOX != "none":
-        raise RuntimeError(
+        raise HostFailure(
             f"Unsupported ROOTFS_BUILD_SANDBOX mode '{ROOTFS_BUILD_SANDBOX}'. "
             "Currently supported value is 'none'."
         )

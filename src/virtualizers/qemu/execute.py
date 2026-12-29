@@ -41,7 +41,7 @@ from src.database.sql_connection import SQLConnection
 from src.manager.modify_resources import modify_sysreq
 from src.utils import descriptor_file, logger as log, notice
 from src.utils.config import ConfigManager
-from src.virtualizers.architecture import UnsupportedArchitectureException
+from src.virtualizers.architecture import NoUsableBackend, UnsupportedArchitectureException
 from src.virtualizers.microvm import bundle as microvm_bundle
 from src.virtualizers.microvm import launch_spec, limits, network, paths, rootfs, serial
 from src.virtualizers.microvm.host import ensure_private_dir
@@ -56,7 +56,7 @@ from src.virtualizers.microvm.cgroups import (
     ensure_vm_cgroup,
     leave_delegated_base,
 )
-from src.virtualizers.microvm.errors import MicroVMError
+from src.virtualizers.microvm.errors import HostFailure, MicroVMError
 from src.virtualizers.microvm.members import QEMU as QEMU_HYPERVISOR
 from src.virtualizers.microvm.process import generate_vmachine_id
 from src.virtualizers.microvm.runtime_state import (
@@ -471,7 +471,7 @@ def execute(
         arch = microvm_bundle.resolve_service_arch(service_id=service_id, service=service)
         qemu_binary = qemu_system_binary(arch)
         if not qemu_binary:
-            raise UnsupportedArchitectureException(arch=arch)
+            raise NoUsableBackend(arch=arch)
         log.LOGGER(f"[QEMU][{vmachine_id}] emulator resolved: {qemu_binary} (arch={arch})")
 
         # Kernel/initramfs: a QEMU override first, else the bundle's own assets.
@@ -483,9 +483,9 @@ def execute(
         rootfs_read_only = is_read_only_format(rootfs_format)
         rootfs_path = runtime_dir / ROOTFS_IMAGE_NAMES[rootfs_format]
         if not os.path.isfile(kernel_path):
-            raise MicroVMError(f"QEMU guest kernel not found for {arch}: {kernel_path}")
+            raise HostFailure(f"QEMU guest kernel not found for {arch}: {kernel_path}")
         if not os.path.isfile(initramfs_path):
-            raise MicroVMError(f"QEMU guest initramfs not found for {arch}: {initramfs_path}")
+            raise HostFailure(f"QEMU guest initramfs not found for {arch}: {initramfs_path}")
         log.LOGGER(
             f"[QEMU][{vmachine_id}] bundle loaded: arch={arch}, rootfs={bundle['rootfs_path']}, "
             f"kernel={kernel_path}, initramfs={initramfs_path}"

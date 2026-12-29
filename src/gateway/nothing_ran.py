@@ -38,6 +38,10 @@ class StartOutcome:
 
         refund_container.append(counted)
 
+    def gave_back(self) -> None:
+        """A charge that ``charged`` counted went back, not through its function."""
+        self._kept -= 1
+
     def nothing_ran(self) -> bool:
         return not self._ran and not self._kept
 
