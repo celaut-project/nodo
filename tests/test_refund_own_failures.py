@@ -51,13 +51,12 @@ class TheFailureIsTheNodes(single._Charged):
         self.assert_given_back()
 
     def test_no_free_port(self):
+        """The port of a father on the network of this node, before the guest."""
         with patch.object(local, "get_free_port",
-                          side_effect=host_network.NodeFailure("No free port found")), \
-                patch.object(local.utils, "get_network_name", return_value="lo"), \
-                patch.object(local, "descends_from_dev_client", create=True), \
-                patch.object(local.env_manager, "get", side_effect=lambda key, default=None: (
-                    False if key == "network.CONSIDER_DEV_AS_INTERNAL" else default)):
+                          side_effect=host_network.NodeFailure("No free port")) as port, \
+                patch.object(local.utils, "get_network_name", return_value="lo"):
             self.assertTrue(self.fail_local(None).nothing_ran())
+        port.assert_called()
         local.execute.assert_not_called()
         self.assert_given_back()
 
