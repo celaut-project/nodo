@@ -25,7 +25,7 @@ A guest starts with **no egress at all** and earns destinations one at a time:
   pinned to the head of the forward chain.
 - A guest can use only its own address (see
   [Source address of a guest](#source-address-of-a-guest)).
-- A guest gets IPv4 only. IPv6 is off on the guest bridge, so the host reads no IPv6
+- A guest gets IPv4 only. IPv6 is off on the guest bridge and on each tap, so the host reads no IPv6
   from a guest. All IPv6 that comes in there is also dropped on
   the forward hook by one global rule (`policy.guest_ipv6_drop_rule`): a guest can
   set its own IPv6 address, and no per-VM rule matches it. With iptables, this rule
@@ -39,7 +39,7 @@ applies them.
 
 | Table | Chain | Hook / priority | Contents |
 |---|---|---|---|
-| `inet nodo` | `source` | filter prerouting, **-300** | source address check of each guest |
+| `inet nodo` | `source` | filter prerouting, **-300** | source address check and tap drop of each guest |
 | `inet nodo` | `input` | filter, **-5** | the gateway port accept |
 | `inet nodo` | `forward` | filter, **-5** | guest egress policy, published-port pass-through, guest IPv6 drop |
 | `ip nodo` | `prerouting` | nat, -100 | published-port DNAT |
@@ -59,6 +59,7 @@ Every rule carries a comment that identifies what it is and who it belongs to:
 
 ```
 nodo;vm=<vmachine_id>;source;192.168.200.57
+nodo;vm=<vmachine_id>;tap;tape9d71f5ee7
 nodo;vm=<vmachine_id>;block_all
 nodo;vm=<vmachine_id>;allow;192.168.200.1:58614/tcp
 nodo;vm=<vmachine_id>;dnat;tcp;57545
@@ -92,12 +93,21 @@ before the hypervisor starts, for cloud-hypervisor and qemu:
 | The tap port is `locked on`, `learning off`, with one static FDB entry | each frame with a different source MAC |
 | `source` rule: MAC of the guest and a different source address → drop | IPv4 from an address of a different guest, or of no guest |
 | Permanent neighbour entry: address of the guest → its MAC | ARP that would move the address to a different guest |
-| `net.ipv6.conf.nodo-br-ch.disable_ipv6=1` | IPv6 from the guest to the host |
+| `tap` rule: each IP packet that the host reads on the tap → drop | IPv4 in a frame to a link-local group address |
+| `disable_ipv6=1` on the bridge and on the tap | IPv6 from the guest to the host, router advertisements too |
+| `arp_ignore=8` on the tap | ARP answers of the host on the tap |
+
+A bridge does not switch a frame to a link-local group address
+(`01:80:c2:00:00:0X`). It gives the frame to the host on the tap itself, before the
+port lock, and with any source MAC. Such a frame is not on `nodo-br-ch`, so a rule or
+a sysctl of the bridge does not apply to it. The last three rows of the table are for
+these frames. `rp_filter` does not replace the `tap` rule: the kernel uses the larger
+of the value of `all` and of the tap, so `all.rp_filter=2` makes each tap loose.
 
 The bridge has a fixed MAC. Without one, it takes the MAC of one of its taps, and
 each change removes its neighbour entries.
 
-The stop of an instance removes its tap, rule and neighbour entry. All of this is in
+The stop of an instance removes its tap, rules and neighbour entry. All of this is in
 the kernel, so it stays while the node restarts.
 
 The port lock needs Linux 5.18 or later. On an older kernel, the start of an

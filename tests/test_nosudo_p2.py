@@ -40,7 +40,7 @@ class TapOwnerTests(unittest.TestCase):
 
         with mock.patch.object(network, "run", side_effect=fake_run), mock.patch.object(
             network.os, "geteuid", return_value=995
-        ), mock.patch.object(firewall, "backend"):
+        ), mock.patch.object(firewall, "backend"), mock.patch.object(network, "write_sysctl"):
             tap = network.create_tap("vm-1", "192.168.200.10", "02:00:00:00:00:0a")
 
         self.assertIn(["ip", "tuntap", "add", "dev", tap, "mode", "tap", "user", "995"], calls)

@@ -287,7 +287,7 @@ def preflight() -> ipaddress.IPv4Network:
     _report_firewalld_zone()
     ensure_masquerade(network)
     ensure_guest_ipv6_drop()
-    disable_bridge_ipv6()
+    disable_ipv6(NETWORK_BRIDGE_NAME)
 
     return network
 
@@ -438,15 +438,15 @@ def ensure_guest_ipv6_drop() -> None:
         raise MicroVMError(f"Could not ensure the guest IPv6 drop: {e}") from e
 
 
-def disable_bridge_ipv6() -> None:
-    """Do not let the host read IPv6 from the guest bridge (#939).
+def disable_ipv6(interface: str) -> None:
+    """Do not let the host read IPv6 on the guest bridge or on a tap (#939).
 
     nodo gives a guest IPv4 only, and it knows a guest by its IPv4 address. A guest
     that sets an IPv6 address could reach the host without that identity. With IPv6
-    off on the bridge, the kernel drops each IPv6 packet that arrives there.
+    off on an interface, the kernel drops each IPv6 packet that arrives there.
     """
     if os.path.isdir("/proc/sys/net/ipv6"):
-        write_sysctl(f"net.ipv6.conf.{NETWORK_BRIDGE_NAME}.disable_ipv6", "1")
+        write_sysctl(f"net.ipv6.conf.{interface}.disable_ipv6", "1")
 
 
 def create_tap(vmachine_id: str, vm_ip: str, mac: str) -> str:
@@ -459,7 +459,10 @@ def create_tap(vmachine_id: str, vm_ip: str, mac: str) -> str:
       which is ``mac``;
     * an nft or iptables rule drops IPv4 from ``mac`` with a different address;
     * the neighbour entry of ``vm_ip`` is permanent, so the ARP of a different
-      guest cannot change where the host sends the packets for this one.
+      guest cannot change where the host sends the packets for this one;
+    * the host takes nothing on the tap itself. The bridge gives it the frames to a
+      link-local group address there, past the port lock (see
+      ``policy.tap_drop_rule``): no IP, no IPv6 and no ARP answer on the tap.
 
     The state is in the kernel, so it stays while the node restarts. It raises, and
     removes the tap, when the host cannot do one of these (a port lock needs Linux
@@ -493,6 +496,10 @@ def create_tap(vmachine_id: str, vm_ip: str, mac: str) -> str:
         run(["ip", "neigh", "replace", vm_ip, "lladdr", mac,
              "dev", NETWORK_BRIDGE_NAME, "nud", "permanent"])
         backend().ensure(fw_policy.source_check_rule(vmachine_id, vm_ip, mac, NETWORK_BRIDGE_NAME))
+        backend().ensure(fw_policy.tap_drop_rule(vmachine_id, tap_name))
+        disable_ipv6(tap_name)
+        # 8 is "answer no ARP request". The IP rule does not see ARP.
+        write_sysctl(f"net.ipv4.conf.{tap_name}.arp_ignore", "8")
         run(["ip", "link", "set", tap_name, "up"])
     except Exception:
         delete_tap(tap_name, vm_ip)

@@ -190,6 +190,25 @@ def source_check_rule(vmachine_id: str, vm_ip: str, mac: str, bridge: str) -> Ru
     )
 
 
+def tap_drop_rule(vmachine_id: str, tap: str) -> Rule:
+    """Drop each packet that the host reads on the tap itself, not on the bridge (#939).
+
+    A bridge gives the frames to a link-local group address (01:80:c2:00:00:0X) to
+    the host on the port, before the port lock and with any source MAC. No rule for
+    the bridge matches them. The host reads all other frames of a guest on the
+    bridge, so this rule takes nothing that a guest needs.
+    """
+    name = str(tap or "").strip()
+    if not name:
+        raise RuleError("The tap drop needs a tap name.")
+    return Rule(
+        chain=Chain.SOURCE,
+        comment=_comment(vmachine_id, f"tap;{name}"),
+        verdict=Verdict.DROP,
+        in_interface=name,
+    )
+
+
 def guest_ipv6_drop_rule(bridge: str) -> Rule:
     """Drop all IPv6 that a guest sends through the host.
 

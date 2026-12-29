@@ -27,12 +27,17 @@ PORT = 50051
 
 SERVER = f"""
 import socket, threading
-six = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
-six.bind(("::", {PORT}))
-def datagrams():
-    while True:
-        print("ipv6", six.recvfrom(100)[0].decode(), flush=True)
-threading.Thread(target=datagrams, daemon=True).start()
+def datagrams(family, address, name):
+    server = socket.socket(family, socket.SOCK_DGRAM)
+    if family == socket.AF_INET6:
+        server.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+    server.bind((address, {PORT}))
+    def read():
+        while True:
+            print(name, server.recvfrom(100)[0].decode(), flush=True)
+    threading.Thread(target=read, daemon=True).start()
+datagrams(socket.AF_INET6, "::", "ipv6")
+datagrams(socket.AF_INET, "0.0.0.0", "ipv4")
 server = socket.socket()
 server.bind(("0.0.0.0", {PORT}))
 server.listen()
@@ -53,6 +58,77 @@ try:
     print(client.recv(100).decode())
 except OSError:
     print("")
+"""
+
+
+#: The link-local group addresses that a bridge gives to the host on the port itself,
+#: before the port lock. 01 (pause) is the one that the kernel drops.
+LINK_LOCAL_MACS = tuple(f"01:80:c2:00:00:0{n}" for n in "023456789abcdef")
+
+#: Send from a guest a frame of each kind to each of those addresses. The source MAC
+#: is not the one of the guest: the port lock does not apply to these frames.
+FRAMES = r"""
+import socket, struct, sys
+
+def checksum(data):
+    data += b"\x00" * (len(data) % 2)
+    total = sum(struct.unpack("!%dH" % (len(data) // 2), data))
+    while total >> 16:
+        total = (total & 0xffff) + (total >> 16)
+    return struct.pack("!H", ~total & 0xffff)
+
+def udp(pseudo, payload):
+    datagram = struct.pack("!HHHH", 4000, PORT, 8 + len(payload), 0) + payload
+    return datagram[:6] + checksum(pseudo + datagram) + datagram[8:]
+
+def udp4(source, destination, payload):
+    addresses = socket.inet_aton(source) + socket.inet_aton(destination)
+    body = udp(addresses + struct.pack("!BBH", 0, 17, 8 + len(payload)), payload)
+    header = struct.pack("!BBHHHBBH", 0x45, 0, 20 + len(body), 1, 0, 64, 17, 0) + addresses
+    return 0x0800, header[:10] + checksum(header) + header[12:] + body
+
+def ipv6(next_header, body):
+    source = socket.inet_pton(socket.AF_INET6, "fe80::bad")
+    destination = socket.inet_pton(socket.AF_INET6, "ff02::1")
+    pseudo = source + destination + struct.pack("!I3xB", len(body), next_header)
+    return source + destination, pseudo, struct.pack("!IHBB", 6 << 28, len(body), next_header, 255)
+
+def udp6(payload):
+    addresses, pseudo, header = ipv6(17, b"\x00" * (8 + len(payload)))
+    return 0x86dd, header + addresses + udp(pseudo, payload)
+
+def router_advertisement():
+    body = struct.pack("!BBHBBHII", 134, 0, 0, 64, 0, 1800, 0, 0)
+    addresses, pseudo, header = ipv6(58, body)
+    return 0x86dd, header + addresses + body[:2] + checksum(pseudo + body) + body[4:]
+
+def arp_request(mac, source, target):
+    return 0x0806, (struct.pack("!HHBBH", 1, 0x0800, 6, 4, 1) + mac + socket.inet_aton(source)
+                    + b"\x00" * 6 + socket.inet_aton(target))
+
+PORT, free_ip, gateway = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+mac = bytes.fromhex("020000000bad")
+link = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0806))
+link.bind(("eth0", 0x0806))
+link.settimeout(1)
+for destination in sys.argv[4:]:
+    for ethertype, packet in (
+        udp4(free_ip, gateway, b"unicast"),
+        udp4(free_ip, "224.0.0.1", b"multicast"),
+        udp4("0.0.0.0", "255.255.255.255", b"broadcast"),
+        udp6(b"ipv6"),
+        router_advertisement(),
+        arp_request(mac, free_ip, gateway),
+    ):
+        link.send(bytes.fromhex(destination.replace(":", "")) + mac
+                  + struct.pack("!H", ethertype) + packet)
+try:
+    while True:
+        if link.recv(100)[20:22] == b"\x00\x02":
+            print("arp reply")
+            break
+except OSError:
+    pass
 """
 
 
@@ -134,7 +210,7 @@ class Scenarios:
         network.ensure_guest_bridge()
         network.ensure_guest_l2_isolation()
         self.host.run(["sysctl", "-w", "net.ipv4.ip_forward=1"])
-        network.disable_bridge_ipv6()
+        network.disable_ipv6(BRIDGE)
         self.backend.ensure(policy.masquerade_rule(SUBNET.with_prefixlen))
         self.backend.ensure_first(policy.forward_related_established_rule())
 
@@ -243,6 +319,30 @@ class Scenarios:
                        f".sendto(b'from-host', ('::1', {PORT}))"])
         self.assertEqual(self.server.stdout.readline().strip(), "ipv6 from-host")
 
+    def test_link_local_frames_of_a_guest_reach_nothing(self):
+        """The bridge gives these frames to the host on the tap, not on the bridge."""
+        # The loosest reverse path filter: the check must not depend on it.
+        self.host.run(["sysctl", "-w", "net.ipv4.conf.all.rp_filter=0",
+                       f"net.ipv4.conf.{self.tap_b}.rp_filter=0"])
+        reply = self.b.run([sys.executable, "-c", FRAMES,
+                            PORT, FREE_IP, GATEWAY, *LINK_LOCAL_MACS]).stdout
+        with self.subTest("ARP"):
+            self.assertEqual(reply, "")
+        with self.subTest("router advertisement"):
+            self.assertEqual(self.host.run(["ip", "-6", "route", "show", "default"]).stdout, "")
+        # Each server prints a datagram when it gets one. The host sends one after,
+        # so the first line of each shows which of the two it got.
+        for family, address in (("AF_INET", "127.0.0.1"), ("AF_INET6", "::1")):
+            self.host.run([sys.executable, "-c",
+                           f"import socket; socket.socket(socket.{family}, socket.SOCK_DGRAM)"
+                           f".sendto(b'from-host', ('{address}', {PORT}))"])
+        with self.subTest("datagrams"):
+            self.assertEqual(
+                sorted(self.server.stdout.readline().strip() for _ in range(2)),
+                ["ipv4 from-host", "ipv6 from-host"],
+            )
+        self.assert_guests_keep_their_own_traffic()
+
     def test_a_restart_of_the_node_keeps_the_check(self):
         self._node_start()
         self.take_address(FREE_IP)
@@ -257,10 +357,11 @@ class Scenarios:
         self.backend.delete_by_comment_prefix(policy.vm_comment_prefix("b"))
         self.assertEqual(self.host.run(["ip", "neigh", "show", B_IP]).stdout, "")
         self.assertEqual(self.host_mac_of(A_IP), A_MAC)
-        chain = policy.source_check_rule("a", A_IP, A_MAC, BRIDGE).chain
-        self.assertEqual(
-            [rule.comment for rule in self.backend.list_rules(chain)],
-            [policy.source_check_rule("a", A_IP, A_MAC, BRIDGE).comment],
+        expected = (policy.source_check_rule("a", A_IP, A_MAC, BRIDGE),
+                    policy.tap_drop_rule("a", self.tap_a))
+        self.assertCountEqual(
+            [rule.comment for rule in self.backend.list_rules(expected[0].chain)],
+            [rule.comment for rule in expected],
         )
 
 
