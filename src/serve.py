@@ -62,6 +62,18 @@ def _sweep_leaked_probes() -> None:
         log.LOGGER(f"Could not sweep leaked reachability-probe namespaces: {e}")
 
 
+def _live_instance_ids():
+    """The ids of the instances that this node has, or None if it cannot read them."""
+    try:
+        from src.database.sql_connection import SQLConnection
+        from src.virtualizers.microvm.runtime_state import list_runtime_states
+
+        return set(SQLConnection().get_all_internal_containers_ids()) | set(list_runtime_states())
+    except Exception as e:
+        log.LOGGER(f"Could not read the instances of this node: {e}")
+        return None
+
+
 def _ensure_guest_bridge() -> None:
     """Bring up the guest bridge now, rather than on the first instance launch.
 
@@ -409,7 +421,7 @@ def serve():
     # those are now duplicates at best, and a stale DNAT pointing a published
     # port at a dead VM at worst.
     try:
-        swept = sweep_compat_tables(log=log.LOGGER)
+        swept = sweep_compat_tables(live_ids=_live_instance_ids(), log=log.LOGGER)
         if swept:
             log.LOGGER(f"Removed {swept} firewall rule(s) left by a pre-nftables nodo.")
     except Exception as e:

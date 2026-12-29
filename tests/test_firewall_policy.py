@@ -247,7 +247,8 @@ class MasqueradeTests(unittest.TestCase):
 class PortForwardTests(unittest.TestCase):
     def setUp(self):
         self.rules = policy.port_forward_rules(
-            vmachine_id=VM, vm_ip=VM_IP, protocol="tcp", external_port=59629, internal_port=5000
+            vmachine_id=VM, vm_ip=VM_IP, protocol="tcp", external_port=59629, internal_port=5000,
+            bridge="br0",
         )
 
     def test_publishes_a_port_with_the_two_rules_that_make_it_work(self):
@@ -258,13 +259,25 @@ class PortForwardTests(unittest.TestCase):
         translation, inbound, replies = self.rules
         self.assertIs(translation.verdict, Verdict.DNAT)
         self.assertEqual(translation.dnat_to, f"{VM_IP}:5000")
-        self.assertEqual(inbound.ct_states, ("NEW", "ESTABLISHED", "RELATED"))
+        self.assertEqual(inbound.ct_states, ("DNAT",))
         self.assertEqual(replies.ct_states, ("ESTABLISHED", "RELATED"))
 
-    def test_appends_rather_than_inserting(self):
-        # These are not policy exceptions racing the blanket drop; they belong
-        # after it, exactly as the `-A` they replaced.
-        self.assertFalse(any(rule.at_head for rule in self.rules))
+    def test_the_inbound_accept_is_first_and_takes_nothing_from_a_guest(self):
+        # First: a foreign REJECT in FORWARD must not come before it. It is then above
+        # the drop of each older guest, so it must not match a packet of a guest.
+        translation, inbound, replies = self.rules
+        self.assertEqual([translation.at_head, inbound.at_head, replies.at_head],
+                         [False, True, False])
+        self.assertEqual(
+            iptables(inbound),
+            f"! -i br0 -p tcp -d {VM_IP} --dport 5000 -m conntrack --ctstate DNAT "
+            f"-j ACCEPT -m comment --comment nodo;vm={VM};dnat_in;tcp;5000",
+        )
+        self.assertEqual(
+            _render_nft(inbound),
+            f'iifname != "br0" ip daddr {VM_IP} tcp dport 5000 ct status dnat accept '
+            f'comment "nodo;vm={VM};dnat_in;tcp;5000"',
+        )
 
     def test_renders_the_translation_identically_in_both_backends(self):
         translation = self.rules[0]
@@ -284,7 +297,7 @@ class PortForwardTests(unittest.TestCase):
             self.assertTrue(rule.comment.startswith(prefix), rule.comment)
 
     def test_two_published_ports_do_not_collide(self):
-        other = policy.port_forward_rules(VM, VM_IP, "tcp", 59630, 5001)
+        other = policy.port_forward_rules(VM, VM_IP, "tcp", 59630, 5001, "br0")
         self.assertEqual(
             len({rule.comment for rule in self.rules} | {rule.comment for rule in other}), 6
         )
@@ -297,7 +310,7 @@ class CommentTests(unittest.TestCase):
             policy.block_all_rules(VM, VM_IP)
             + [policy.allow_connection_rule(VM, VM_IP, "255.255.255.255", 65535, "udp")]
             + [policy.allow_all_egress_rule(VM, VM_IP)]
-            + policy.port_forward_rules(VM, VM_IP, "udp", 65535, 65535)
+            + policy.port_forward_rules(VM, VM_IP, "udp", 65535, 65535, "br0")
         )
         for rule in rules:
             with self.subTest(comment=rule.comment):

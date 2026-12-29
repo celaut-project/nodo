@@ -475,7 +475,11 @@ class _StoreText(formal_parts.Content):
         os.stat(self._path)
 
     def chunks(self) -> Iterator[bytes]:
-        with open(self._path, "rb") as f:
+        try:
+            f = open(self._path, "rb")
+        except FileNotFoundError as e:
+            raise MissingDescriptor(f"the file {self._path} is not there") from e
+        with f:
             f.seek(self._offset)
             left = self.size
             while left:

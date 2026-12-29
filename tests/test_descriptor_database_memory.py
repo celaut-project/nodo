@@ -137,6 +137,20 @@ class ExpandedTests(_Database):
         with self.assertRaises(descriptor_store.MissingDescriptor):
             descriptor_store.expanded_chunks(stored)
 
+    def test_a_file_that_goes_away_is_a_missing_descriptor(self):
+        data = _claim(100_000)
+        digest = claim_box.signed_digest(celaut.Signed.FromString(data)).hex()
+        self.sql.store_claim_signed(digest, data)
+        real = descriptor_store.expanded_chunks
+
+        def then_remove(stored, *args):
+            chunks = real(stored, *args)
+            shutil.rmtree(descriptor_store.store_dir())
+            return chunks
+
+        with patch.object(descriptor_store, "expanded_chunks", then_remove):
+            self.assertIsNone(self.sql.get_claim_signed(digest))
+
     def test_a_claim_is_read_as_before(self):
         data = _claim(200_000)
         signed_message = celaut.Signed.FromString(data)

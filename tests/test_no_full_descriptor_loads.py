@@ -21,8 +21,6 @@ FORBIDDEN = {"load_service_from_disk", "read_service_from_disk"}
 COUNTED = FORBIDDEN | {"message_bibliography", "expand", "_expand", "wrap", "message"}
 
 FULL_LOADS = {
-    ("commands/invite.py", "message"): 1,
-    ("commands/statement.py", "expand"): 1,
     # What stays needs the whole message in memory in its caller:
     # - descendant_receipt, the kept pages (_expand_page) and get_fault_evidence: the
     #   caller puts the message in a FaultEvidence, which holds its Signed messages.
@@ -30,14 +28,10 @@ FULL_LOADS = {
     #   message is sent from memory.
     ("database/sql_connection.py", "_expand"): 6,
     ("database/sql_connection.py", "expand"): 1,
-    ("gateway/client_pow.py", "message_bibliography"): 1,
     ("identity/signed.py", "message_bibliography"): 1,
-    ("manager/balance_statement.py", "wrap"): 1,
     ("manager/chat.py", "wrap"): 1,
-    ("payment_system/payment_process.py", "message_bibliography"): 1,
     ("tunneling/rpc_tunnel.py", "message_bibliography"): 1,
     ("utils/bee_client.py", "message_bibliography"): 3,
-    ("utils/cost_functions/signed_offer.py", "wrap"): 1,
     ("utils/descriptor_blocks.py", "message_bibliography"): 1,
     ("utils/descriptor_store.py", "expand"): 1,
     ("utils/descriptor_store.py", "message"): 1,

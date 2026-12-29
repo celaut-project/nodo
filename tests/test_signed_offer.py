@@ -58,6 +58,18 @@ def _honored(node, offer, resources=None, now=NOW, service_id=SERVICE):
             resources=resources or _resources(), arch=None, service=None, now=now)
 
 
+def _seal(*args):
+    """The ``Signed`` of ``signed_offer.seal``, as its reader gets it."""
+    sealed = signed_offer.seal(*args)
+    return None if sealed is None else sealed.message()
+
+
+def _sign(*args, **kwargs):
+    """The ``Signed`` of ``offer_honor.sign``, as its reader gets it."""
+    sealed = offer_honor.sign(*args, **kwargs)
+    return None if sealed is None else sealed.message()
+
+
 class TheOfferCarriesItsLoad(unittest.TestCase):
     def test_the_offer_has_the_quantised_load_it_is_priced_at(self):
         offer = _offer(BUSY)
@@ -92,7 +104,7 @@ class TheSignature(unittest.TestCase):
 
     def sealed(self, until=NOW + 60):
         with self.node:
-            signed = signed_offer.seal(self.offer, until, SERVICE)
+            signed = _seal(self.offer, until, SERVICE)
         self.assertIsNotNone(signed)
         return signed
 
@@ -145,11 +157,11 @@ class TheSignature(unittest.TestCase):
     def test_a_node_with_no_identity_signs_no_offer(self):
         from src.identity import node_identity
         with patch.object(node_identity, "get_identity_mnemonic", return_value=None):
-            self.assertIsNone(signed_offer.seal(self.offer, NOW + 60, SERVICE))
+            self.assertIsNone(_seal(self.offer, NOW + 60, SERVICE))
 
     def test_an_offer_with_no_time_keeps_no_load(self):
         with self.node:
-            content = signed_offer.content(signed_offer.seal(self.offer, 0, SERVICE))
+            content = signed_offer.content(_seal(self.offer, 0, SERVICE))
         self.assertEqual((content.valid_until, signed_offer.scarcity_of(content)), (0, {}))
 
 
@@ -157,12 +169,12 @@ class SigningTheOffer(unittest.TestCase):
     def test_the_validity_comes_from_the_setting(self):
         node = _Signer()
         with node, _config(**{"network__OFFER_VALIDITY_SECONDS": 30}):
-            signed = offer_honor.sign(_offer(BUSY), SERVICE, now=NOW)
+            signed = _sign(_offer(BUSY), SERVICE, now=NOW)
         self.assertEqual(signed_offer.verify(signed, node.peer_id).valid_until, NOW + 30)
 
     def test_zero_makes_no_promise(self):
         with _Signer(), _config(**{"network__OFFER_VALIDITY_SECONDS": 0}):
-            signed = offer_honor.sign(_offer(BUSY), SERVICE, now=NOW)
+            signed = _sign(_offer(BUSY), SERVICE, now=NOW)
         content = signed_offer.content(signed)
         self.assertEqual((content.valid_until, signed_offer.scarcity_of(content)), (0, {}))
 
@@ -170,7 +182,7 @@ class SigningTheOffer(unittest.TestCase):
         offer = _offer(BUSY)
         before = offer.SerializeToString()
         with _Signer(), _config():
-            offer_honor.sign(offer, SERVICE, now=NOW)
+            _sign(offer, SERVICE, now=NOW)
         self.assertEqual(offer.SerializeToString(), before)
 
 
@@ -181,7 +193,7 @@ class KeepingThePrice(unittest.TestCase):
     def setUp(self):
         self.node = _Signer()
         with self.node, _config():
-            self.offer = offer_honor.sign(_offer(BUSY), SERVICE, now=NOW)
+            self.offer = _sign(_offer(BUSY), SERVICE, now=NOW)
 
     def test_a_valid_offer_prices_the_start_at_its_load_and_bound(self):
         scarcity, bound = _honored(self.node, self.offer)
@@ -198,7 +210,7 @@ class KeepingThePrice(unittest.TestCase):
     def test_no_offer_or_one_with_no_time_is_ignored(self):
         self.assertIsNone(_honored(self.node, None))
         with self.node:
-            no_time = signed_offer.seal(_offer(BUSY), 0, SERVICE)
+            no_time = _seal(_offer(BUSY), 0, SERVICE)
         self.assertIsNone(_honored(self.node, no_time))
 
     def test_a_past_offer_is_ignored(self):
@@ -261,7 +273,7 @@ class SendingTheOffer(unittest.TestCase):
     def setUp(self):
         self.peer = _Signer()
         with self.peer, _config():
-            self.offer = offer_honor.sign(_offer(BUSY), SERVICE, now=NOW)
+            self.offer = _sign(_offer(BUSY), SERVICE, now=NOW)
 
     def run_delegation(self, peer_quote, now=NOW):
         module = delegation
@@ -303,7 +315,7 @@ class SendingTheOffer(unittest.TestCase):
 
     def test_an_offer_with_no_promise_does_not_go(self):
         with self.peer:
-            no_promise = signed_offer.seal(_offer(BUSY), 0, SERVICE)
+            no_promise = _seal(_offer(BUSY), 0, SERVICE)
         sent = self.run_delegation(no_promise)
         self.assertFalse(sent.HasField("offer"))
 
@@ -313,7 +325,7 @@ class SendingTheOffer(unittest.TestCase):
 
     def test_an_offer_of_another_node_does_not_go(self):
         with _Signer():
-            other = signed_offer.seal(signed_offer.content(self.offer),
+            other = _seal(signed_offer.content(self.offer),
                                       signed_offer.content(self.offer).valid_until, SERVICE)
         self.assertFalse(self.run_delegation(other).HasField("offer"))
 

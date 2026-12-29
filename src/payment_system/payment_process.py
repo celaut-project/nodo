@@ -26,7 +26,7 @@ from src.utils import keyvalue
 from src.utils import logger as _l
 from src.identity.grpc_transport import peer_channel
 from src.identity.tls_identity import CertificateError
-from src.utils import descriptor_file, formal_parts
+from src.utils import descriptor_blocks, formal_parts
 from src.utils.formal_parts import FormalPartsError
 from src.utils.utils import to_amount
 from src.utils.monetary import format_mu
@@ -174,22 +174,22 @@ def _ledger_tag(ledger, bibliography=None) -> Optional[str]:
     return own_payment_ledger(ledger, bibliography)
 
 
-def payment_message(deposit_token: str, amount_mu: int, contract: celaut_pb2.Contract) -> celaut_pb2.Payment:
-    """The `Payment` that a payer sends to `Payable`, with its own bibliography.
+def payment_message(deposit_token: str, amount_mu: int, contract: celaut_pb2.Contract):
+    """The `Payment` that a payer sends to `Payable`, with its own bibliography. It is the
+    message, or its ``descriptor_blocks.BlockedMessage``: the texts of the documents are not
+    in memory.
 
     ``contract`` is in catalog form (this node built it from its files). The function does
     not change it. The `Payment` holds a copy with references into
     ``Payment.bibliography``. This node chooses the order of that list. A payee does not
     read the order, and does not use its own files to read a reference.
     """
-    payment = celaut_pb2.Payment(
+    # The copy in the message is a new object: the indices are written into it only.
+    return descriptor_blocks.add_bibliography(celaut_pb2.Payment(
         amount=to_amount(amount_mu),
         deposit_token=deposit_token,
         contract=contract,
-    )
-    # The copy in `payment` is a new object: the call writes the indices into it only.
-    payment.bibliography.extend(descriptor_file.message_bibliography([payment]))
-    return payment
+    ))
 
 
 def payment_bibliography_error(payment: celaut_pb2.Payment) -> Optional[str]:

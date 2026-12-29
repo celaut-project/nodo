@@ -163,9 +163,9 @@ class _Node(unittest.TestCase):
         finally:
             self.load = before
         if node is None:
-            return offer_honor.sign(price, service_id, now=now)
+            return offer_honor.sign(price, service_id, now=now).message()
         with node:
-            return offer_honor.sign(price, service_id, now=now)
+            return offer_honor.sign(price, service_id, now=now).message()
 
     def launch(self, offer=None, initial_mu=None, service_id=SERVICE_ID, service=None, **kwargs):
         configuration = celaut.Configuration()
@@ -310,7 +310,7 @@ class AnOfferIsForOneStart(_Node):
             question.configuration = celaut.Configuration(offer=accepted)
             question.service_hash, question.metadata = SERVICE_ID, _metadata()
             question.client_id, question.context = FATHER, None
-            return list(question.generate())[0]
+            return list(question.generate())[0].message()
 
         module = estimated_cost_iterable
         self.patch(module, "read_service_outline", return_value=_service())

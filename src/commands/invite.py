@@ -16,7 +16,7 @@ def invite_command(argv) -> bool:
 
     try:
         announcement = generate_full_node_peer_info()
-        raw = build_invite(None if announcement is None else announcement.message())
+        raw = build_invite(announcement)
     except InviteError as e:
         print(f"Cannot build the invitation: {e}")
         return False

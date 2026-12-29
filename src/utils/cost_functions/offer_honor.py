@@ -55,7 +55,7 @@ def validity_seconds() -> int:
 
 
 def sign(offer: celaut_pb2.EstimatedCost, service_id: Optional[str],
-         now: Optional[float] = None) -> Optional[celaut_pb2.Signed]:
+         now: Optional[float] = None):
     """``offer`` for the service ``service_id``, signed by this node, which keeps its price
     for ``validity_seconds``. With no
     validity the signed offer promises nothing. None with no identity key."""

@@ -237,13 +237,11 @@ def _receipt_view(blob, peer_id: str) -> Optional[Dict[str, Any]]:
     """What a stored receipt says, and whether it is a valid one of ``peer_id``."""
     if not blob:
         return None
-    from protos import celaut_pb2
     from src.identity import execution_receipt
-    from src.utils import descriptor_store
+    from src.utils import stored_signed
 
-    receipt = celaut_pb2.Signed()
     try:
-        receipt.ParseFromString(descriptor_store.expand(blob))
+        receipt = stored_signed.open_stored(blob)
     except Exception:
         receipt = None
     view = execution_receipt.read(receipt) if receipt is not None else None

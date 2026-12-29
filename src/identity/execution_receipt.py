@@ -39,6 +39,7 @@ from protos import registry_pb2
 from src.identity import signed as signed_mod
 from src.identity.node_identity import normalize_public_key_hex
 from src.utils.integer_text import integer_of
+from src.utils.received_signed import ReceivedSigned
 
 KIND_START = "start"
 KIND_CHECKPOINT = "checkpoint"
@@ -222,6 +223,9 @@ def receipt_digest(receipt: celaut_pb2.Signed) -> str:
     """Blake2b-256 of the signed bytes (``Signed.body``), lowercase hex: one receipt, one
     digest. The ledger writes it in the cause of a movement, so the signed chain of the
     account commits to the receipt."""
+    if isinstance(receipt, ReceivedSigned):
+        with receipt.body_bytes() as raw:
+            return hashlib.blake2b(raw, digest_size=32).hexdigest()
     return _blake2b_256(bytes(receipt.body)).hex()
 
 
@@ -535,10 +539,10 @@ class Receipt(NamedTuple):
     degraded_reason: str
 
 
-def _type_of(body: celaut_pb2.Signed.Body) -> Optional[str]:
+def _type_of(body: celaut_pb2.Signed.Body, bibliography) -> Optional[str]:
     from src.identity import schemas
     for type_name in _CLASSES:
-        if schemas.is_schema_of(body.context, type_name, body.bibliography):
+        if schemas.is_schema_of(body.context, type_name, bibliography):
             return type_name
     return None
 
@@ -554,11 +558,18 @@ def read(receipt: celaut_pb2.Signed) -> Optional[Receipt]:
     """The fields of ``receipt``, with no check of the signature. None if it is not a
     receipt: the body does not parse, or its context is not the schema of one of the
     three receipts that this node knows."""
-    try:
-        body = celaut_pb2.Signed.Body.FromString(bytes(receipt.body))
-    except Exception:
-        return None
-    type_name = _type_of(body)
+    if isinstance(receipt, ReceivedSigned):
+        parsed = receipt.parsed()
+        if parsed is None:
+            return None
+        body, bibliography = parsed.body, parsed.bibliography
+    else:
+        try:
+            body = celaut_pb2.Signed.Body.FromString(bytes(receipt.body))
+        except Exception:
+            return None
+        bibliography = body.bibliography
+    type_name = _type_of(body, bibliography)
     if type_name is None:
         return None
     try:

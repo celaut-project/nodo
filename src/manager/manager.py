@@ -1675,6 +1675,8 @@ def _stop_instance(token: str, credit: bool, reason: str) -> Optional[int]:
     # Block the parent's access to the ports of the removed service.
     if sc.internal_instance_exists(id=father_id):  # Check if the father is an internal instance.
         try:
+            if serialized_instance is None:  # ``stored_instance`` reads it as empty.
+                raise ValueError("The instance has no stored definition.")
             stored = descriptor_store.stored_instance(serialized_instance)
             instance = stored.instance
             protocols_by_port: Dict[int, Optional[TransportProtocol]] = {}

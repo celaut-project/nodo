@@ -85,6 +85,21 @@ class SweepTests(unittest.TestCase):
         removed = sweep_compat_tables(NftBackend(run=run))
         self.assertEqual(removed, 2)
 
+    def test_a_drop_stays_only_for_an_instance_that_the_node_has(self):
+        def run(command):
+            command = list(command)
+            self.calls.append(command)
+            if "-S" in command and command[-1] == "FORWARD":
+                return _proc(0, "".join(
+                    f'-A FORWARD -s 10.0.0.2 -j DROP -m comment --comment "nodo;vm={vm};block_all"\n'
+                    for vm in ("live", "gone")))
+            return _proc(0)
+
+        for live_ids, removed in (({"live"}, ["nodo;vm=gone;block_all"]), (None, [])):
+            self.calls = []
+            sweep_compat_tables(NftBackend(run=run), live_ids=live_ids)
+            self.assertEqual([c[-1] for c in self.calls if "-D" in c], removed)
+
     def test_the_prefix_is_the_one_nodo_actually_writes(self):
         self.assertEqual(LEGACY_COMMENT_ROOT, "nodo;")
 
