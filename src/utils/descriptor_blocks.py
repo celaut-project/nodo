@@ -609,6 +609,28 @@ class SignedBlocks:
             shutil.rmtree(directory, ignore_errors=True)
         return celaut.Signed(body=body, signature=self.signature)
 
+    def inline_file(self) -> Dir:
+        """The ``Signed`` with its texts inline, in a file of a new directory: the bytes of
+        ``message().SerializeToString()``. It reads the texts in pieces. It is for a send
+        with no transport form. The caller removes the folder of the file."""
+        _, directory = self._made()
+        folder = generate_random_dir()
+        try:
+            def body() -> Iterator[bytes]:
+                return read_multiblock_directory(directory, ignore_blocks=True)
+
+            path = os.path.join(folder, "signed")
+            with open(path, "wb") as f:
+                f.write(b"\x0a" + encode_bytes(sum(map(len, body()))))  # Signed.body
+                f.writelines(body())
+                f.write(celaut.Signed(signature=self.signature).SerializeToString())
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+        return Dir(dir=path, _type=celaut.Signed)
+
 
 def sign_blocks(content, signer: bytes, context,
                 sign: Callable[[object], bytes]) -> SignedBlocks:
@@ -804,18 +826,21 @@ def wire(items):
 def _each(items: Iterable) -> Iterator:
     for item in items:
         made = to_wire(item)
-        if made is None:
-            if isinstance(item, SignedBlocks):
-                # The rule of each message: with no transport form, it goes inline.
-                # ``message`` makes the body again, on disk, so it raises if the cache
-                # directory cannot be written: the send then fails.
-                item = item.message()
+        if made is not None:
+            folder = str(made.dir)
+        elif isinstance(item, SignedBlocks):
+            # The rule of each message: with no transport form, it goes inline.
+            # ``inline_file`` makes the body again, on disk, so it raises if the cache
+            # directory cannot be written: the send then fails.
+            made = item.inline_file()
+            folder = os.path.dirname(str(made.dir))
+        else:
             yield item
             continue
         try:
             yield made
         finally:
-            shutil.rmtree(str(made.dir), ignore_errors=True)
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 # The tag of ``Descriptor.Part.text`` (field 1, bytes): a block with this tag is a text.

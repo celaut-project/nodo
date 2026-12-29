@@ -41,7 +41,6 @@ FULL_LOADS = {
     ("tunneling/rpc_tunnel.py", "message_bibliography"): 1,
     ("utils/bee_client.py", "message_bibliography"): 3,
     ("utils/cost_functions/signed_offer.py", "wrap"): 1,
-    ("utils/descriptor_blocks.py", "message"): 1,
     ("utils/descriptor_blocks.py", "message_bibliography"): 1,
     ("utils/descriptor_store.py", "expand"): 1,
     ("utils/descriptor_store.py", "message"): 1,
