@@ -437,6 +437,50 @@ class ResumeRowTests(unittest.TestCase):
             maintain.revive_suspended_instances(now=0.0)
         self.assertIsNotNone(self.sc.get_suspended_local_instances()[0]["revive_failing_for_s"])
 
+    def _reap(self, refusal):
+        """A pass of the manager on an instance whose revives fail for longer than the
+        grace. Returns the calls of ``stop_instance``."""
+        with mock.patch.object(maintain, "sc", self.sc), \
+                mock.patch.object(maintain, "firewalld_refusal", return_value=refusal), \
+                mock.patch.object(maintain.dead_instances, "revive_failure_grace_seconds",
+                                  return_value=100), \
+                mock.patch.object(maintain, "_can_pay_a_tick", return_value=True), \
+                mock.patch.object(maintain, "system_scarcity", return_value={}), \
+                mock.patch.object(maintain, "stop_instance", return_value=0) as stop:
+            maintain.reap_expired_suspensions()
+        return stop.call_args_list
+
+    def _failing_for_300_s(self):
+        self.sc.suspend_local_instance("a", dead_instances.PROCESS_LOST)
+        SQLConnection._connection.execute(
+            "UPDATE local_instances SET revive_failing_since = "
+            "datetime('now', '-300 seconds') WHERE id = 'a'")
+
+    def _failing_for(self):
+        return self.sc.get_suspended_local_instances()[0]["revive_failing_for_s"]
+
+    def test_the_grace_does_not_run_while_firewalld_refuses(self):
+        self._failing_for_300_s()
+        self.assertEqual(self._reap("why"), [])
+        self.assertIsNone(self._failing_for())
+        # The time refused does not count when the refusal is gone.
+        self.assertEqual(self._reap(None), [])
+
+    def test_the_grace_runs_without_a_refusal(self):
+        self._failing_for_300_s()
+        self.assertEqual(len(self._reap(None)), 1)
+
+    def test_a_refused_revive_is_not_counted(self):
+        self._failing_for_300_s()
+        maintain._revive_not_before.clear()
+        with mock.patch.object(maintain, "sc", self.sc), \
+                mock.patch.object(maintain, "firewalld_refusal", return_value="why"), \
+                mock.patch.object(maintain, "_can_pay_a_tick", return_value=True), \
+                mock.patch.object(maintain, "system_scarcity", return_value={}), \
+                mock.patch.object(maintain, "revive_instance", side_effect=RuntimeError("why")):
+            maintain.revive_suspended_instances(now=0.0)
+        self.assertIsNone(self._failing_for())
+
     def test_resuming_a_running_or_dead_instance_does_nothing(self):
         self.assertFalse(self.sc.resume_local_instance("a"))
         self.sc.suspend_local_instance("a")

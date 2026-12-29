@@ -135,16 +135,17 @@ except OSError:
 class _Namespace:
     """A process that holds a network namespace, inside the user namespace of the test."""
 
-    def __init__(self, outer=None):
+    def __init__(self, outer=None, mounts=False):
         enter = outer.enter if outer else []
-        new = ["unshare", "-n"] if outer else ["unshare", "-rn"]
+        new = ["unshare", "-n"] if outer else ["unshare", "-rnm" if mounts else "-rn"]
         self.process = subprocess.Popen(
             [*enter, *new, "sh", "-c", "echo ready; exec sleep 300"],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
         )
         self.ready = self.process.stdout.readline().strip() == "ready"
         self.pid = self.process.pid
-        self.enter = ["nsenter", "-U", "-n", "--preserve-credentials", "-t", str(self.pid)]
+        self.enter = ["nsenter", "-U", "-n", *(["-m"] if mounts else []),
+                      "--preserve-credentials", "-t", str(self.pid)]
 
     def run(self, command, check=True, **_):
         # nsenter fails if the namespace is gone: a command never goes to the host.

@@ -32,7 +32,9 @@ from src.database.sql_connection import SQLConnection
 from src.utils import logger as log
 from src.utils import descriptor_file, network_domain
 from src.utils.config import ConfigManager
-from src.utils.firewall import policy as fw_policy
+from src.utils.firewall import firewalld_conflict, policy as fw_policy
+from src.utils.firewall.errors import FirewallUnavailable
+from src.utils.privileges import can_admin_network
 from src.virtualizers.firewall import (
     TransportProtocol,
     allow_all_egress as vm_allow_all_egress,
@@ -40,7 +42,7 @@ from src.virtualizers.firewall import (
     allow_host_connection as vm_allow_host_connection,
     block_all as vm_block_all,
 )
-from src.virtualizers.microvm import serial
+from src.virtualizers.microvm import firewall as vm_firewall, serial
 from src.virtualizers.microvm.errors import HostFailure, MicroVMError
 from src.virtualizers.microvm.host import ensure_command_available, run, write_sysctl
 from src.virtualizers.microvm.runtime_state import list_runtime_states
@@ -257,6 +259,33 @@ def ensure_guest_bridge() -> ipaddress.IPv4Network:
     return network
 
 
+def firewalld_refusal() -> Optional[str]:
+    """Why this host starts no instance because of firewalld (#941), or None.
+
+    Asked before each start, a revive and a wake. It writes the reason to the log and
+    to the operator notice that ``nodo info`` shows, and removes the notice when the
+    reason is gone. None for a process that cannot change the firewall: it cannot
+    start a guest, and it cannot tell which backend the node uses.
+    """
+    if not can_admin_network():
+        return None
+    try:
+        backend = vm_firewall.backend()
+    except FirewallUnavailable:
+        return None  # No backend at all: the preflight fails with that.
+    reason = firewalld_conflict.refusal(backend)
+    try:
+        if reason is None:
+            ConfigManager().clear_firewalld_refusal_notice()
+        else:
+            log.LOGGER(f"[FW] {reason}")
+            ConfigManager().emit_firewalld_refusal_notice(
+                "nodo does not start instances: firewalld and the iptables backend", reason)
+    except Exception as e:
+        log.LOGGER(f"[FW] Could not settle the firewalld notice: {e}")
+    return reason
+
+
 def preflight() -> ipaddress.IPv4Network:
     """Everything the host must be doing before a guest can be given a tap.
 
@@ -284,6 +313,10 @@ def _preflight() -> ipaddress.IPv4Network:
         raise MicroVMError(
             "No netfilter tool found in PATH: install nftables (preferred) or iptables."
         )
+
+    reason = firewalld_refusal()
+    if reason:
+        raise MicroVMError(reason)
 
     network = ensure_guest_bridge()
 

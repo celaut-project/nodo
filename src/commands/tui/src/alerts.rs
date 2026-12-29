@@ -49,6 +49,9 @@ impl Alerts {
         if let Some(alert) = plaintext_gateway_port_alert(config, config_document) {
             found.push(alert);
         }
+        if let Some(alert) = firewalld_refusal_alert(config) {
+            found.push(alert);
+        }
         if let Some(alert) = guest_forwarding_alert(config) {
             found.push(alert);
         }
@@ -99,6 +102,9 @@ pub const GATEWAY_PLAINTEXT_NOTICE_FILE: &str = ".gateway_plaintext_notice";
 /// Guests cannot reach each other because firewalld has no zone for the bridge,
 /// matching `FORWARD_NOTICE_FILE` in `src/utils/config.py`.
 pub const FORWARD_NOTICE_FILE: &str = ".forward_notice";
+/// Why no instance starts on a host with firewalld, matching
+/// `FIREWALLD_REFUSAL_NOTICE_FILE` in `src/utils/config.py`.
+pub const FIREWALLD_REFUSAL_NOTICE_FILE: &str = ".firewalld_refusal_notice";
 
 /// The port a pending plaintext notice is about, matching
 /// `GATEWAY_PLAINTEXT_NOTICE_PORT_FILE` in `src/utils/config.py` (issue #438).
@@ -326,6 +332,23 @@ fn plaintext_gateway_port_alert(
              it: {}",
             notice_instruction(config, GATEWAY_PLAINTEXT_NOTICE_FILE, &pending)
         ),
+    })
+}
+
+/// No instance starts: firewalld runs and nodo uses iptables. Mirrors
+/// `firewalld_refusal_alert` in `src/utils/operator_alerts.py`.
+fn firewalld_refusal_alert(config: &Path) -> Option<OperatorAlert> {
+    let notice = notice_files(config, FIREWALLD_REFUSAL_NOTICE_FILE)[0].clone();
+    fs::read_to_string(notice)
+        .ok()
+        .filter(|text| !text.trim().is_empty())?;
+
+    Some(OperatorAlert {
+        key: "firewalld_refuses_instances",
+        summary: "nodo does not start instances: its firewall backend is iptables and \
+                  firewalld runs (or its state is unknown). Install nft and restart the \
+                  node, or stop firewalld."
+            .to_string(),
     })
 }
 
@@ -768,6 +791,13 @@ mod tests {
         assert!(
             python.contains(&format!("FORWARD_NOTICE_FILE = \"{FORWARD_NOTICE_FILE}\"")),
             "the TUI looks for {FORWARD_NOTICE_FILE}, which src/utils/config.py does not write"
+        );
+        assert!(
+            python.contains(&format!(
+                "FIREWALLD_REFUSAL_NOTICE_FILE = \"{FIREWALLD_REFUSAL_NOTICE_FILE}\""
+            )),
+            "the TUI looks for {FIREWALLD_REFUSAL_NOTICE_FILE}, which src/utils/config.py \
+             does not write"
         );
     }
 

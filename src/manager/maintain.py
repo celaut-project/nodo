@@ -47,6 +47,7 @@ from src.utils.omit_filesystem import OmitSession, omit_session
 from src.utils.service_content import read_service_content
 from src.utils.config import ConfigManager
 from src.utils.java_dependency import JavaDependencyMissing, log_java_dependency_warning
+from src.virtualizers.microvm.network import firewalld_refusal
 from src.virtualizers.microvm.shares import resolved_disk_bytes
 from src.virtualizers.interface import (
     janitor_cleanup_orphans as vm_janitor_cleanup_orphans,
@@ -681,7 +682,11 @@ def revive_suspended_instances(now: Optional[float] = None) -> int:
                 log.LOGGER(f"Instance {token} is running again.")
         except Exception as e:
             try:
-                sc.note_failed_revive(token)
+                # A refusal because of firewalld (#941) does not count in the grace.
+                if firewalld_refusal():
+                    sc.clear_failed_revive(token)
+                else:
+                    sc.note_failed_revive(token)
             except Exception as db_error:
                 log.LOGGER(f"Could not record the failed revive of {token}: {db_error}")
             _revive_failures[token] = _revive_failures.get(token, 0) + 1
@@ -2308,13 +2313,15 @@ def reap_expired_suspensions() -> int:
     no room for it) would otherwise hold its disk, address and name, and its father's
     deposit, for ever. It is stopped with a refund. One that holds something, but not
     enough for a tick, is still out of balance -- it would be suspended again on the next
-    tick -- and goes too. Returns the number it deleted.
+    tick -- and goes too. While the node starts no instance because of firewalld (#941),
+    the grace of the failed revives does not run. Returns the number it deleted.
     """
     deleted = 0
     try:
         grace = dead_instances.suspended_grace_seconds()
         failing_grace = dead_instances.revive_failure_grace_seconds()
         scarcity = None
+        refused = None
         for row in sc.get_suspended_local_instances():
             # A hibernated instance (#498) pays for its disk, so it has no grace to end.
             # One that could not pay has: it goes the way of any instance out of balance.
@@ -2323,6 +2330,13 @@ def reap_expired_suspensions() -> int:
             if row.get("suspended_reason") == dead_instances.HIBERNATED_OUT_OF_BALANCE:
                 row = dict(row, suspended_reason=dead_instances.OUT_OF_BALANCE)
             failing_for = row.get("revive_failing_for_s")
+            if failing_for is not None:
+                # Forgotten, so the time refused does not count later either (#941).
+                if refused is None:
+                    refused = firewalld_refusal() is not None
+                if refused:
+                    sc.clear_failed_revive(row["id"])
+                    failing_for = None
             if failing_for is not None and int(failing_for) >= failing_grace:
                 reason = row.get("suspended_reason") or dead_instances.PROCESS_LOST
                 log.LOGGER(f"Suspended instance {row['id']} ({reason}) has failed to start "

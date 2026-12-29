@@ -117,7 +117,33 @@ entries: stop the instances and start them again.
 Because the neighbour entry is permanent, only a ping answer shows that a guest is
 ready.
 
-### Linux older than 5.18
+### firewalld with the iptables backend
+
+nodo uses the `iptables` backend only on a host where `nft` is not usable. Its rules
+that isolate the guests are then in the tables of iptables, and a reload, a start or
+a restart of firewalld can remove them. So the node **starts no instance** while
+firewalld runs, and also when `firewall-cmd --state` fails. This applies to a launch,
+to the restart of a suspended instance and to the wake of a hibernated one. A peer can
+still run a service that this node refuses. The caller, the log, `nodo doctor` and
+`nodo info` give the reason.
+
+To fix it, do one of these:
+
+- Install `nft` (the package `nftables`) and restart the node.
+- Stop firewalld: `sudo systemctl disable --now firewalld`.
+
+The check is at the start of an instance. If you start firewalld while instances
+run, it can remove their rules, and nodo does not put them back. Stop the instances
+first.
+
+A suspended instance that the node refuses to start for this reason stays suspended
+and keeps its disk. `instances.REVIVE_FAILURE_GRACE_SECONDS` does not run for it: the
+node does not stop it, and the time of the refusal does not count later. It pays
+nothing while it is suspended. It still holds its disk and its address, until you
+remove the cause or stop it. A hibernated instance also stays as it is, and continues
+to pay for its disk.
+
+## Linux older than 5.18
 
 The node does not support these kernels. The only part that needs Linux 5.18 is the
 `locked` flag of the tap port. To support an older kernel, make this change:

@@ -106,6 +106,12 @@ def _ensure_guest_bridge() -> None:
         _report_firewalld_zone()
     except Exception as e:
         log.LOGGER(f"Could not read firewalld's verdict on the guest bridge: {e}")
+    try:
+        from src.virtualizers.microvm.network import firewalld_refusal
+
+        firewalld_refusal()
+    except Exception as e:
+        log.LOGGER(f"Could not tell whether firewalld stops the starts of instances: {e}")
 
 
 def _open_gateway_port(port: int) -> None:
