@@ -685,6 +685,17 @@ def _formal_pairs(formal: bytes, whose: str) -> Dict[str, str]:
         raise NetworkRequestRejected(f"{whose} formal is not a key=value body: {e}") from None
 
 
+# The most characters of the name of a network that a refusal message shows. A name is
+# the text of the service that declares it, so it has no limit of its own.
+_NAME_IN_MESSAGE = 128
+
+
+def _names_in_message(network: celaut.Service.Network, bibliography=None) -> List[str]:
+    """``names_of``, with each long name cut."""
+    return [name if len(name) <= _NAME_IN_MESSAGE else name[:_NAME_IN_MESSAGE] + "..."
+            for name in names_of(network, bibliography)]
+
+
 def request_fits_declaration(
     declared: celaut.Service.Network,
     requested: celaut.Service.Network,
@@ -726,8 +737,8 @@ def request_fits_declaration(
     if not network_domain.same_formal(declared.domain.descriptor, declared_bibliography,
                                       requested.domain.descriptor, None):
         return (
-            f"the kind of the domain {names_of(requested)} is not the declared kind of "
-            f"{names_of(declared)}. "
+            f"the kind of the domain {_names_in_message(requested)} is not the declared "
+            f"kind of {_names_in_message(declared, declared_bibliography)}. "
             "A ResolveNetwork request completes a domain the caller declared; it does "
             "not name a different one."
         )
@@ -787,28 +798,28 @@ def check_network_request(
     if not declared_networks:
         raise NetworkRequestRejected(
             "the calling instance's service declares no network, so there is nothing "
-            f"for a request about {names_of(requested)} to fit inside."
+            f"for a request about {_names_in_message(requested)} to fit inside."
         )
 
+    bibliography = getattr(declared_networks, "bibliography", None)
     fitting = []
     reasons = []
     for index, declared in enumerate(declared_networks, start=1):
         try:
-            reason = request_fits_declaration(
-                declared, requested, getattr(declared_networks, "bibliography", None))
+            reason = request_fits_declaration(declared, requested, bibliography)
         except NetworkRequestRejected as e:
             # A formal that cannot be read grants nothing. Another declaration can fit.
             reason = str(e)
         if reason is None:
             fitting.append(declared)
         else:
-            reasons.append(f"  #{index} {names_of(declared)}: {reason}")
+            reasons.append(f"  #{index} {_names_in_message(declared, bibliography)}: {reason}")
 
     if fitting:
         return fitting
 
     raise NetworkRequestRejected(
-        f"the request for {names_of(requested)} does not fit any network the "
+        f"the request for {_names_in_message(requested)} does not fit any network the "
         "calling instance's service declares:\n" + "\n".join(reasons)
     )
 
