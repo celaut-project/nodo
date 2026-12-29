@@ -32,6 +32,7 @@ from src.packers.service_json import (  # noqa: E402
     populate_environment_workloads,
 )
 from src.utils import keyvalue, benchmark, quantities  # noqa: E402
+from src.utils import descriptor_blocks  # noqa: E402
 from src.utils.cost_functions import resource_availability as ra  # noqa: E402
 from src.utils.cost_functions.architecture_resources import ask_of as ar_ask  # noqa: E402
 from src.utils.cost_functions import workload_admission as wa  # noqa: E402
@@ -289,12 +290,14 @@ class NestedServiceJsonTests(unittest.TestCase):
 
     def _workloads(self, resources):
         service = pack_pb2.Service()
-        populate_environment_workloads(
-            service.possible_environment_workload,
-            [{"any_of": [{"workloads": [{"count": 1, "dependency": {
-                "service": {"container": {"resources": {"at_init": resources}}},
-            }}]}]}],
-        )
+        with patch.object(descriptor_blocks, "MIN_BLOCK_TEXT", 1 << 40):  # Inline texts.
+            populate_environment_workloads(
+                service.possible_environment_workload,
+                [{"any_of": [{"workloads": [{"count": 1, "dependency": {
+                    "service": {"container": {"resources": {"at_init": resources}}},
+                }}]}]}],
+                descriptor_blocks.NestedBlocks(),
+            )
         workload = service.possible_environment_workload[0].any_of[0].workloads[0]
         # The resources are quantities; read them back as the local range.
         nested = workload.dependency.service
@@ -320,7 +323,7 @@ class NestedServiceJsonTests(unittest.TestCase):
         # A score is a minimum: it is in at_init (resources.benchmarks).
         service = parse_service_spec({"container": {"resources": {
             "at_init": {"benchmark": {"mem_bandwidth_1gib_bytes_per_sec": 1000}},
-        }}})
+        }}}, descriptor_blocks.NestedBlocks())
         self.assertEqual(
             keyvalue.to_dict(quantities.at_init_of(service.container.resources).benchmark),
             {"mem_bandwidth_1gib_bytes_per_sec": 1000},
@@ -332,12 +335,12 @@ class NestedServiceJsonTests(unittest.TestCase):
         resources = {"at_most": {"benchmark": {"mem_bandwidth_1gib_bytes_per_sec": 1000}}}
         packs = {
             "embedded service": lambda: parse_service_spec(
-                {"container": {"resources": resources}}),
+                {"container": {"resources": resources}}, descriptor_blocks.NestedBlocks()),
             "workload group": lambda: populate_environment_workloads(
                 pack_pb2.Service().possible_environment_workload,
                 [{"any_of": [{"workloads": [{"count": 1, "dependency": {
                     "service": {"container": {"resources": resources}}},
-                }]}]}]),
+                }]}]}], descriptor_blocks.NestedBlocks()),
         }
         for name, pack in packs.items():
             with self.subTest(name):

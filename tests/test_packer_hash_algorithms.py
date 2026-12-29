@@ -29,6 +29,7 @@ from bee_rpc.utils import modify_env
 import src.packers.zip_with_dockerfile as packer
 from src.packers.zip_with_dockerfile import ZipContainerPacker
 from protos import pack_pb2
+from src.utils import descriptor_blocks
 from protos import registry_pb2
 
 from protos import celaut_pb2 as celaut
@@ -102,6 +103,7 @@ class PackerRecordsRealDigestsTests(unittest.TestCase):
         spec.tag = "demo"
         spec.full_descriptors = {}
         spec.root_filesystem = None
+        spec.nested_blocks = descriptor_blocks.NestedBlocks()
         spec.service = pack_pb2.Service()
         spec.service.container.init.entry_path.append("app.py")
         spec.filesystem_block = packer._install_as_block(

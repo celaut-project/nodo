@@ -36,7 +36,6 @@ FULL_LOADS = {
     ("manager/chat.py", "wrap"): 1,
     ("manager/manager.py", "message_bibliography"): 1,
     ("manager/networks.py", "message_bibliography"): 1,
-    ("packers/service_json.py", "message_bibliography"): 1,
     ("payment_system/payment_process.py", "message_bibliography"): 1,
     ("tunneling/rpc_tunnel.py", "message_bibliography"): 1,
     ("utils/bee_client.py", "message_bibliography"): 3,

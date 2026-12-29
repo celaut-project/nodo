@@ -40,8 +40,8 @@ What goes as blocks (to_wire), and where BeeClient calls it (wire):
 
 - A Signed that this node signs with ``sign_blocks`` (its announcement). To sign, keep and
   send it, the node does not read a text of a block into its own memory. ``message``
-  (``nodo offer``, ``nodo invite``, and a send with no transport form) does. The other
-  Signed messages have the body in memory.
+  (``nodo offer``, ``nodo invite``) does. A send with no transport form uses
+  ``inline_file``. The other Signed messages have the body in memory.
 - A Signed. Signed.body is a bytes field that holds a serialized Body. If the body has block
   pointers, the body is a block that holds blocks (a multiblock). The packer does the same
   for Service.container.filesystem. The signature goes before the body in the stream.
@@ -393,6 +393,40 @@ def _blocked(messages, blocks: List[bytes], extras: Sequence = ()) -> tuple:
         if block_id not in blocks:
             blocks.append(block_id)
     return entries, len(wanted)
+
+
+class NestedBlocks:
+    """The blocks of the services that a packer puts in a workload, each with its own
+    bibliography: ``blocks`` has the ids and ``pointers`` the number of block pointers."""
+
+    def __init__(self):
+        self.blocks: List[bytes] = []
+        self.pointers = 0
+
+    def bibliography(self, message) -> None:
+        """Write the bibliography of ``message`` (``blocked_bibliography``), which has
+        none."""
+        entries, pointers = _blocked([message], self.blocks)
+        message.bibliography.extend(entries)
+        self.pointers += pointers
+
+    def add(self, other: "NestedBlocks") -> None:
+        """``other`` has the blocks of a message that is now inside this one."""
+        self.blocks += [block for block in other.blocks if block not in self.blocks]
+        self.pointers += other.pointers
+
+    def expanded(self, message) -> Iterator[bytes]:
+        """The bytes of ``message`` with its texts, in pieces."""
+        if not self.pointers:
+            yield message.SerializeToString()
+            return
+        made = _multiblock(message, self.blocks, self.pointers)
+        if made is None:
+            raise OSError("A text of a dependency has the bytes of a block pointer.")
+        try:
+            yield from read_multiblock_directory(made[1], ignore_blocks=True)
+        finally:
+            shutil.rmtree(made[1], ignore_errors=True)
 
 
 def _multiblock(message, blocks: List[bytes], pointers: int):

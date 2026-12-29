@@ -177,6 +177,7 @@ class ThePackerStoresTheTreeAfterTheBibliography(unittest.TestCase):
         packer.blocks = []
         packer.service = pack_pb2.Service()
         packer.root_filesystem = None
+        packer.nested_blocks = descriptor_blocks.NestedBlocks()
         packer.filesystem_tag = None
         packer.metadata = registry_pb2.Metadata()
         packer.json = {"entrypoint": "/data", "read_only_filesystem": True,
