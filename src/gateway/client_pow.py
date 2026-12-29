@@ -226,8 +226,8 @@ def current_difficulty(existing_clients: int, free_clients: int, per_step: int) 
     """How much work the next client costs, given how many this node already has.
 
     0 while the node has fewer than ``free_clients`` clients. After that it is 1, plus
-    one for each ``per_step`` more clients, without a ceiling -- there is no number of
-    clients at which the node stops charging more. A negative ``free_clients`` or a
+    one for each ``per_step`` more clients. This function has no ceiling; a challenge
+    above ``MAX_DIFFICULTY`` is refused, so the node then gives no new client. A negative ``free_clients`` or a
     ``per_step`` below 1 has no meaning and is refused.
     """
     if free_clients < 0:
