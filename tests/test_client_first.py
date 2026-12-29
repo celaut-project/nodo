@@ -4,6 +4,9 @@ The node checks the ``Client`` before it reads the rest of the request. A caller
 identified makes the node keep at most ``receive_limits.SMALL_MESSAGE_BYTES`` in memory, and
 nothing on disk.
 """
+import shutil
+import tempfile
+import os
 import unittest
 import uuid
 from unittest.mock import Mock, patch
@@ -12,6 +15,7 @@ IMPORT_ERROR = None
 try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
+    from bee_rpc.utils import Enviroment, modify_env
     from bee_rpc import buffer_pb2
     from bee_rpc import client as bee
     from mnemonic import Mnemonic
@@ -37,6 +41,15 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 RPCS = {} if IMPORT_ERROR else {**GATEWAY_RPCS, **SUCCESSION_RPCS}
 CALLER = "client-that-the-node-knows"
+
+
+def _own_cache_dir(case):
+    """bee-rpc writes some of the test messages to its cache: give the test its own."""
+    saved = Enviroment.cache_dir
+    root = tempfile.mkdtemp(prefix="client-first-")
+    case.addCleanup(shutil.rmtree, root, True)
+    case.addCleanup(lambda: setattr(Enviroment, "cache_dir", saved))
+    modify_env(cache_dir=root + os.sep)
 
 
 def _client_index(rpc):
@@ -83,6 +96,9 @@ class _Context:
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class NothingIsSavedForAnUnidentifiedCallerTests(unittest.TestCase):
 
+    def setUp(self):
+        _own_cache_dir(self)
+
     def _refused(self, iterable_class, messages):
         service = celaut.Service(bibliography=[celaut.Descriptor(
             parts=[celaut.Descriptor.Part(text=b"a service" * 100000)])])
@@ -118,6 +134,7 @@ class _Gate(unittest.TestCase):
     """The node knows the client ``CALLER`` only, and no local instance."""
 
     def setUp(self):
+        _own_cache_dir(self)
         for target, name, value in (
                 (client_gate, "get_internal_service_id_by_uri", lambda uri: ""),
                 (client_gate, "verify_client_id", lambda client_id: client_id == CALLER),
@@ -273,6 +290,9 @@ class SenderTests(unittest.TestCase):
     # No method of BeeClient: a service calls it.
     NOT_SENT = ("ModifyServiceSystemResources",)
 
+    def setUp(self):
+        _own_cache_dir(self)
+
     def _first_index(self, rpc):
         sent = []
 
@@ -321,6 +341,9 @@ def _request(**settings):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ServiceTunnelTests(unittest.TestCase):
 
+    def setUp(self):
+        _own_cache_dir(self)
+
     def test_the_real_request_with_each_setting_fits_and_the_payload_follows(self):
         for request in (_request(), _request(instance_ref="ab" * 32, receipts=True, remaining_hops=8)):
             messages = request_messages(_wire([request, b"payload", b"more"]))
@@ -362,6 +385,9 @@ class ServiceTunnelTests(unittest.TestCase):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class GenerateClientTests(unittest.TestCase):
     """The node checks the Client, then it makes the client, and only then reads the binding."""
+
+    def setUp(self):
+        _own_cache_dir(self)
 
     def _call(self, buffers, answer=None, difficulty=0):
         from src.manager import manager
