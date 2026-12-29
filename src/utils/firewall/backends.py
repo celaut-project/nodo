@@ -573,6 +573,8 @@ def _render_nft(rule: Rule) -> str:
     if rule.destination:
         operator = "!= " if rule.destination_is_negated else ""
         parts.append(f"ip daddr {operator}{rule.destination}")
+    if rule.destination_is_local:
+        parts.append("fib daddr type local")
     if rule.protocol and (rule.dport is not None or rule.sport is not None):
         if rule.dport is not None:
             parts.append(f"{rule.protocol} dport {rule.dport}")
@@ -769,6 +771,8 @@ def _render_iptables(rule: Rule) -> List[str]:
             args += ["!", "-d", rule.destination]
         else:
             args += ["-d", rule.destination]
+    if rule.destination_is_local:
+        args += ["-m", "addrtype", "--dst-type", "LOCAL"]
     if rule.dport is not None:
         args += ["--dport", str(rule.dport)]
     if rule.sport is not None:
