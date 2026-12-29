@@ -237,5 +237,96 @@ class VerifierTests(unittest.TestCase):
             self.assertEqual(len(dc._WAITING), 1)
 
 
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class DerivedReputationTests(unittest.TestCase):
+    """A derived claim counts the weakest claim of its basis times the factor."""
+
+    setUp = VerifierTests.setUp
+
+    def _factor(self, value):
+        patch = mock.patch.object(dc, "derived_factor", return_value=value)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def _derive(self):
+        return dc.verify_derivation(
+            _pair(self.first, self.second), _derivation((self.one, self.two)),
+            self.bibliography, {self.b, self.l2}, self.sql)
+
+    def _leaf(self, score):
+        dc.add_claim(self.l1, self.l2, dc.EQUAL, dc.OPINION, reputation=score, sql=self.sql)
+
+    def _derived(self):
+        return [self.sql.get_descriptor_claim(self.a, self.b, kind)["reputation"]
+                for kind in dc.KINDS]
+
+    def test_weakest_basis_times_the_factor(self):
+        self._factor(0.5)
+        self._leaf(0.8)
+        self.assertEqual(self._derive(), dc.VERIFIED)
+        self.assertEqual(self._derived(), [0.4] * 3)
+
+    def test_it_follows_the_score_of_the_basis(self):
+        self._factor(0.5)
+        self._leaf(0.8)
+        self._derive()
+        self._leaf(0.6)
+        self.assertEqual(self._derived(), [0.3] * 3)
+
+    def test_a_root_basis_counts_one(self):
+        self._factor(0.5)
+        dc.add_claim(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        self._derive()
+        self.assertEqual(self._derived(), [0.5] * 3)
+
+    def test_never_above_the_basis(self):
+        for factor in (0.0, 0.5, 1.0):
+            with mock.patch.object(dc, "derived_factor", return_value=factor):
+                self._leaf(0.8)
+                self._derive()
+                dc.score_derived(self.sql)
+                self.assertTrue(all(value <= 0.8 for value in self._derived()), factor)
+
+    def test_a_claim_that_loses_its_direct_source_is_scored_again(self):
+        self._factor(0.5)
+        self._leaf(0.6)
+        self._derive()
+        dc.add_claim(self.a, self.b, dc.EQUAL, dc.OPINION, reputation=0.9, sql=self.sql)
+        row = self.sql.get_descriptor_claim(self.a, self.b, dc.EQUAL)
+        self.assertEqual((row["trust"], row["reputation"]), (dc.REPUTATION, 0.9))
+        row = dc.remove_source(self.a, self.b, dc.EQUAL, dc.OPINION, self.sql)
+        self.assertEqual((row["trust"], row["reputation"]), (dc.DERIVED, 0.3))
+
+    def test_a_basis_that_keeps_another_source_scores_its_dependents_again(self):
+        self._factor(0.5)
+        self._leaf(0.6)
+        dc.add_claim(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        self._derive()
+        self.assertEqual(self._derived(), [0.5] * 3)
+        dc.remove_source(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, self.sql)
+        self.assertEqual(self._derived(), [0.3] * 3)
+
+    def test_the_factor_applies_at_each_step_of_a_chain(self):
+        self._factor(0.5)
+        self._leaf(0.8)
+        self._derive()
+        # C is D with A replaced by B: its basis is the derived claim of A and B.
+        third, fourth = _descriptor(b"over=", 2), _descriptor(b"over=", 3)
+        bibliography = [self.one, self.two, self.first, self.second]
+        local = _id(fourth, bibliography)
+        self.assertEqual(dc.verify_derivation(
+            _pair(third, fourth), _derivation((self.first, self.second)), bibliography,
+            {local, self.b}, self.sql), dc.VERIFIED)
+        row = self.sql.get_descriptor_claim(_id(third, bibliography), local, dc.EQUAL)
+        self.assertEqual(row["reputation"], 0.2)
+
+    def test_the_setting(self):
+        for value, expected in ((None, 0.5), (0.2, 0.2), (1, 1.0), (0, 0.0), (1.5, 0.5),
+                                (-0.1, 0.5), (float("nan"), 0.5), ("x", 0.5)):
+            with mock.patch.object(dc, "ConfigManager") as config:
+                config.return_value.get.return_value = value
+                self.assertEqual(dc.derived_factor(), expected, value)
+
+
 if __name__ == "__main__":
     unittest.main()

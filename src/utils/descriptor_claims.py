@@ -19,7 +19,11 @@ Rules:
   wait in memory. The node verifies it again after each new claim;
 * the basis of a derived claim is a list of claims. If the node removes one of them, it
   removes the derived claims that need it (``cascade``). Then it verifies again the
-  derivations that it built, because another claim can give the same basis.
+  derivations that it built, because another claim can give the same basis;
+* the ``reputation`` of a claim whose ``trust`` is ``derived`` is the one of the weakest
+  claim of its basis times ``reputation.DERIVED_CLAIM_WEIGHT_FACTOR`` (``score_derived``).
+  A ``root`` claim of a basis counts 1. So a derived claim never counts more than a claim
+  that it needs.
 """
 from __future__ import annotations
 
@@ -34,6 +38,7 @@ from google.protobuf.message import DecodeError
 from protos import celaut_pb2
 from src.database.sql_connection import SQLConnection
 from src.utils import formal_parts
+from src.utils.config import ConfigManager
 
 EQUAL = "equal"
 REMOTE_SUBSET = "remote_subset"
@@ -70,6 +75,21 @@ _HASH = re.compile(r"[0-9a-f]{64}")
 
 # One writer at a time: the check of a merge and the write must not be split.
 _LOCK = threading.RLock()
+
+
+DEFAULT_DERIVED_FACTOR = 0.5
+
+
+def derived_factor() -> float:
+    """The factor in [0, 1] on the reputation of a derived claim
+    (``reputation.DERIVED_CLAIM_WEIGHT_FACTOR``). A value that is not in [0, 1] gives the
+    default, so a derived claim never counts more than its basis."""
+    value = ConfigManager().get("reputation.DERIVED_CLAIM_WEIGHT_FACTOR", DEFAULT_DERIVED_FACTOR)
+    try:
+        value = float(DEFAULT_DERIVED_FACTOR if value is None else value)
+    except (TypeError, ValueError):
+        return DEFAULT_DERIVED_FACTOR
+    return value if 0.0 <= value <= 1.0 else DEFAULT_DERIVED_FACTOR
 
 
 class ClaimRefused(ValueError):
@@ -197,6 +217,10 @@ def remove_source(remote_id: str, local_id: str, kind: str, source: str,
         removed, claim = _remove_source(remote_id, local_id, kind, source, sql)
         if removed:
             cascade([(remote_id, local_id, kind)], sql)
+        elif claim is not None:
+            # A claim that stays can count less now, and so can the claims that need it.
+            score_derived(sql)
+            claim = sql.get_descriptor_claim(remote_id, local_id, kind)
         return claim
 
 
@@ -261,6 +285,56 @@ def cascade(removed: Sequence[Tuple[str, str, str]],
         # After the retry: an entry with another basis is not lost to the limits.
         _trim(_WAITING)
     return gone
+
+
+def score_derived(sql: Optional[SQLConnection] = None) -> None:
+    """Write the ``reputation`` of each claim whose ``trust`` is ``derived``: the lowest
+    one of the claims of its basis, times ``derived_factor``. A ``root`` claim of a basis
+    counts 1, and a claim with no reputation counts 0. A derived claim of a basis counts
+    with its own result, so the factor applies at each step. Claims that have only each
+    other as a basis (a cycle) get 0."""
+    sql = sql or SQLConnection()
+    with _LOCK:
+        values: Dict[tuple, float] = {}
+        derived: Dict[tuple, dict] = {}
+        for row in sql.list_descriptor_claims():
+            key = (row["remote_id"], row["local_id"], row["kind"])
+            if row["trust"] == DERIVED:
+                derived[key] = row
+            else:
+                values[key] = 1.0 if row["trust"] == ROOT else float(row["reputation"] or 0.0)
+        if not derived:
+            return
+        basis: Dict[tuple, set] = {}
+        for row in sql.list_descriptor_claim_basis():
+            claim = (row["claim_remote_id"], row["claim_local_id"], row["claim_kind"])
+            if claim in derived:
+                basis.setdefault(claim, set()).add(
+                    (row["pair_remote_id"], row["pair_local_id"], row["pair_kind"]))
+        # A claim is ready when each derived claim of its basis has its result.
+        missing = {key: sum(pair in derived for pair in basis.get(key, ())) for key in derived}
+        needed_by: Dict[tuple, list] = {}
+        for key in derived:
+            for pair in basis.get(key, ()):
+                needed_by.setdefault(pair, []).append(key)
+        ready = [key for key, count in missing.items() if not count]
+        factor = derived_factor()
+        while ready:
+            key = ready.pop()
+            values[key] = factor * min(
+                (values.get(pair, 0.0) for pair in basis.get(key, ())), default=0.0)
+            for claim in needed_by.get(key, ()):
+                missing[claim] -= 1
+                if not missing[claim]:
+                    ready.append(claim)
+        changed = False
+        for key, row in derived.items():
+            value = values.get(key, 0.0)
+            if row["reputation"] != value:
+                sql.update_descriptor_claim(*key, DERIVED, value)
+                changed = True
+        if changed:
+            forget_cached_claims()
 
 
 def claims_of_remote(remote_id: str, sql: Optional[SQLConnection] = None) -> List[dict]:
@@ -491,6 +565,8 @@ def retry_waiting(sql: Optional[SQLConnection] = None) -> int:
                     _keep_built(key, value)
                     passed += 1
                     progress = True
+        # Each write of a claim ends here, so the derived claims follow their basis.
+        score_derived(sql)
     return passed
 
 
