@@ -68,7 +68,8 @@ def _max_hops(value):
 
 
 def _hops(message):
-    return rg.received_hops(message)
+    from src.utils import descriptor_blocks
+    return rg.received_hops(descriptor_blocks.inline(message))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -470,7 +471,9 @@ class EnvelopeTests(unittest.TestCase):
                 metadata=registry_pb2.Metadata(), send_only_hashes=True,
                 client_id="c", recursion_guard_token="tok-1",
             ))
-        guards = [m for m in sent if isinstance(m, celaut.RecursionGuard)]
+        from src.utils import descriptor_blocks
+        guards = [m for m in map(descriptor_blocks.inline, sent)
+                  if isinstance(m, celaut.RecursionGuard)]
         self.assertEqual([(m.token, _hops(m)) for m in guards], [("tok-1", 8)])
         # Without a token nothing is sent, as before #456.
         sent = list(utils_mod.service_extended(

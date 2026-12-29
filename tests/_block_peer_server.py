@@ -40,7 +40,7 @@ from src.gateway import client_gate, client_pow, gateway as gateway_module
 from src.gateway.client_gate import parse_with_client, parse_with_client_skipping
 from src.gateway.iterables import list_peers_iterable
 from src.manager import networks, pow_networks
-from src.utils import descriptor_block_index, network_domain
+from src.utils import descriptor_block_index, descriptor_blocks, network_domain
 from src.utils.bee_client import BeeClient
 from tests.test_gossip import signed_peer
 
@@ -74,7 +74,7 @@ def serve_one_pow_peer() -> None:
         resolution = resolve(network, *args, **kwargs)
         print("RECEIVED grant", *opened, flush=True)
         print("RECEIVED ResolveNetwork",
-              hashlib.sha256(resolution.SerializeToString()).hexdigest(), flush=True)
+              hashlib.sha256(b"".join(descriptor_blocks.pieces(resolution))).hexdigest(), flush=True)
         return resolution
 
     gateway_module.resolve_network_for_peer = resolve_network_for_peer

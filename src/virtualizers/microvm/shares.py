@@ -29,7 +29,7 @@ from src.manager.shares import (
     authorize_shares,
     rundev_host_dirs,
 )
-from src.utils import logger as log
+from src.utils import descriptor_blocks, logger as log
 from src.utils import keyvalue
 from src.utils.config import ConfigManager
 from src.virtualizers.microvm.errors import MicroVMError
@@ -176,7 +176,7 @@ def materialize_shares(
         # Called only if the share has no description yet.
         records={
             ref.share_id: lambda share=ref.network_share:
-                share.to_request().SerializeToString()
+                descriptor_blocks.pieces(share.to_request())
             for ref in in_network if ref.network_share is not None
         },
     )

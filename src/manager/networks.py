@@ -15,7 +15,8 @@ from src.identity.node_identity import (
     parse_component_formal,
 )
 from src.identity.transport_stack import layer_subset
-from src.utils import descriptor_file, descriptor_store, env_record, integer_text, network_domain
+from src.utils import (descriptor_blocks, descriptor_file, descriptor_store, env_record,
+                       integer_text, network_domain)
 from src.utils.formal_parts import parts_of
 from src.utils.network_domain import names_of
 from src.manager.network_templates import Missing, find_placeholders, has_placeholders, substitute
@@ -913,10 +914,11 @@ def grant_resolved_network(
     is logged, not raised, because this runs after the RPC has already committed to
     answering the guest, and there is no retry the guest could usefully perform.
     """
-    names = names_of(resolution.network, resolution.bibliography)
+    bibliography = descriptor_file.bibliography_of(resolution)
+    names = names_of(resolution.network, bibliography)
     tag = names[0] if names else "<unnamed>"
 
-    if network_domain.is_all_addresses(resolution.network, resolution.bibliography):
+    if network_domain.is_all_addresses(resolution.network, bibliography):
         if not allow_all_egress(vmachine_id=vmachine_id):
             LOGGER(
                 f"[NETWORKS] ResolveNetwork grant for {vmachine_id}: failed to allow "
@@ -927,7 +929,7 @@ def grant_resolved_network(
     applied = 0
     for instance in resolution.peer_instances:
         if allow_connection_to_instance(vmachine_id=vmachine_id, instance=instance,
-                                        bibliography=resolution.bibliography):
+                                        bibliography=bibliography):
             applied += 1
 
     if applied:
@@ -1111,8 +1113,11 @@ def resolve_network_for_peer(
         network=network,
         peer_instances=peer_instances,
     )
-    resolution.bibliography.extend(
-        descriptor_file.message_bibliography([resolution], extras=extras))
+    # The answer gets a bibliography, which rewrites its references: the grant reads a copy
+    # in catalog form.
+    granted = celaut.ConfigurationFile.NetworkResolution()
+    granted.CopyFrom(resolution)
+    granted = descriptor_file.in_catalog_form(granted, extras)
 
     # #404: a request that reached here having been checked against a declaration
     # (``declared is not None``) is not just answered, it is granted -- the same
@@ -1121,9 +1126,9 @@ def resolve_network_for_peer(
     # None``, e.g. another node asking as a peer) has no VM here to open anything
     # on, so it keeps the informational-only answer it always had.
     if declared is not None and requester_id is not None:
-        grant_resolved_network(vmachine_id=requester_id, resolution=resolution)
+        grant_resolved_network(vmachine_id=requester_id, resolution=granted)
 
-    return resolution
+    return descriptor_blocks.add_bibliography(resolution, extras)
 
 
 def match_networks(parent: celaut.Service.Network, child: celaut.Service.Network,
