@@ -239,7 +239,7 @@ command, e.g.:
 > Rejecting chains, outside nodo's own ruleset:
 >   - inet firewalld / filter_INPUT (hook input, priority 10): contains a reject rule
 > This host runs firewalld. Open the port with:
->   sudo firewall-cmd --add-port=58443/tcp && sudo firewall-cmd --permanent --add-port=58443/tcp
+>   sudo firewall-cmd --permanent --add-port=58443/tcp && sudo firewall-cmd --reload
 
 Where no front-end is running there is nothing to name — the ruleset may be a
 hand-written `nft` file or a config-management template — so it states the property

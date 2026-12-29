@@ -52,19 +52,18 @@ def _firewalld(port: int, run: Runner) -> Optional[Frontend]:
     # (docs/FIREWALL.md, and what the installer sets up) needs the port there too,
     # or the guests are the ones left out.
     zone = _guest_zone(run)
-    command = _without_reload(f"--add-port={port}/tcp")
-    if zone:
-        command += " && " + _without_reload(f"--zone={zone} --add-port={port}/tcp")
-    return Frontend(name="firewalld", command=command)
-
-
-def _without_reload(change: str) -> str:
-    """``change`` in the running firewalld and in its permanent configuration.
-
-    Not ``--reload``: with the iptables backend, a reload removes the rules of
-    nodo, the drops of the guests that run too (#941).
-    """
-    return f"sudo firewall-cmd {change} && sudo firewall-cmd --permanent {change}"
+    guests = (
+        f"sudo firewall-cmd --permanent --zone={zone} --add-port={port}/tcp && "
+        if zone
+        else ""
+    )
+    return Frontend(
+        name="firewalld",
+        command=(
+            f"sudo firewall-cmd --permanent --add-port={port}/tcp && {guests}"
+            "sudo firewall-cmd --reload"
+        ),
+    )
 
 
 _ZONE_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
@@ -136,10 +135,13 @@ def _firewalld_scoped(port: int, subnet: str, run: Runner) -> Optional[Frontend]
     # zone that holds their bridge when it has one -- in the default zone it would
     # never match a packet arriving on a bridge that zone does not handle.
     zone = _guest_zone(run)
-    in_zone = f"--zone={zone} " if zone else ""
+    in_zone = f" --zone={zone}" if zone else ""
     return Frontend(
         name="firewalld",
-        command=_without_reload(f"{in_zone}--add-rich-rule='{rule}'"),
+        command=(
+            f"sudo firewall-cmd --permanent{in_zone} --add-rich-rule='{rule}' && "
+            "sudo firewall-cmd --reload"
+        ),
     )
 
 

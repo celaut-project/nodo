@@ -283,6 +283,33 @@ def plaintext_gateway_port_alert(config_manager=None) -> Optional[OperatorAlert]
     )
 
 
+def firewalld_refusal_alert(config_manager=None) -> Optional[OperatorAlert]:
+    """No instance starts: firewalld runs and nodo uses iptables (#941).
+
+    The notice on disk is the signal, written and removed by ``firewalld_refusal`` in
+    ``src/virtualizers/microvm/network.py``. Same cheapness contract as the others.
+    """
+    from src.utils.config import FIREWALLD_REFUSAL_NOTICE_FILE, ConfigManager
+
+    manager = config_manager or ConfigManager()
+    try:
+        notice_dir = os.path.dirname(os.path.realpath(manager.config_path)) or "."
+        pending = _read_text(os.path.join(notice_dir, FIREWALLD_REFUSAL_NOTICE_FILE))
+    except Exception:
+        return None
+    if not pending:
+        return None
+    return OperatorAlert(
+        key="firewalld_refuses_instances",
+        summary=(
+            "nodo does not start instances: its firewall backend is iptables and "
+            "firewalld runs (or its state is unknown). Install nft and restart the "
+            "node, or stop firewalld."
+        ),
+        detail=pending,
+    )
+
+
 def guest_forwarding_alert(config_manager=None) -> Optional[OperatorAlert]:
     """firewalld rejects guest-to-guest or guest-to-Internet traffic nodo allowed.
 
@@ -428,6 +455,7 @@ def collect(config_manager=None, serving: Optional[bool] = None) -> List[Operato
     for alert in (
         gateway_port_alert(config_manager, serving),
         plaintext_gateway_port_alert(config_manager),
+        firewalld_refusal_alert(config_manager),
         guest_forwarding_alert(config_manager),
         java_alert(),
     ):

@@ -94,16 +94,12 @@ class CommandTests(unittest.TestCase):
         self.assertIn("--add-port=52285/tcp", text)
         self.assertIn("--add-port=52286/tcp", text)
         self.assertIn("--add-forward", text)
-        self.assertIn("then sudo firewall-cmd --reload; else", commands[-1])
-        self.assertIn("sudo iptables -S FORWARD", commands[-1])
-        # install.sh runs the line in sh -c '...'.
-        self.assertNotIn("'", fwd.one_line(fwd.setup_commands(BRIDGE, [52285], sudo=False)))
+        self.assertEqual(commands[-1], "sudo firewall-cmd --reload")
 
     def test_the_one_line_form_chains_every_command(self):
         commands = fwd.zone_commands(BRIDGE, [52285])
         line = fwd.one_line(commands)
-        # The guarded reload has one " && " of its own.
-        self.assertEqual(line.count(" && "), len(commands) - 1 + commands[-1].count(" && "))
+        self.assertEqual(line.count(" && "), len(commands) - 1)
         self.assertNotIn("\n", line)
 
 

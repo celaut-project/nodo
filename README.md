@@ -65,6 +65,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/celaut-pr
 <summary>Linux installation notes</summary>
 
 - **Requirements**: `git`, `curl`, `sudo`, `iptables`, `bc`.
+- **Firewall**: with firewalld, `nft` must be usable. A node that uses `iptables` starts no instance while firewalld runs. See [firewalld with the iptables backend](docs/FIREWALL.md#firewalld-with-the-iptables-backend).
 
 - **Kernel**: Linux 5.18 or later. On an older kernel, no instance starts. To use an older
   kernel, see [what is necessary](docs/FIREWALL.md#linux-older-than-518).

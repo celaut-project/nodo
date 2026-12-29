@@ -49,17 +49,9 @@ def main(argv) -> int:
     env = ConfigManager(os.path.join(root, "config.yaml"))
     bridge = str(env.get("virtualizers.ch.NETWORK_BRIDGE_NAME", "nodo-br-ch"))
     verdict = fwd.assess(bridge)
-    if not verdict.running:
+    if not verdict.running or (verdict.conclusive and not verdict.blocked):
         return 0
     ports = _ports(env)
-    if verdict.conclusive and not verdict.blocked:
-        # Not in "print" mode: a user that is not root may not read the permanent
-        # configuration.
-        try:
-            if mode == "print" or not fwd.reload_is_pending(bridge, ports):
-                return 0
-        except Exception:
-            return 0
 
     if mode == "print":
         # Without sudo: install.sh runs the line in one 'sudo sh -c', so every root
@@ -82,7 +74,6 @@ def main(argv) -> int:
         # configuration. The commands below skip what is there, so re-running is safe.
         print(f"firewalld setup did not finish: {e}", file=sys.stderr, flush=True)
         print("Run these yourself (safe to re-run):", file=sys.stderr, flush=True)
-        print(fwd.RELOAD_WARNING, file=sys.stderr, flush=True)
         for command in fwd.setup_commands(bridge, ports):
             print(f"  {command}", file=sys.stderr, flush=True)
         return 0

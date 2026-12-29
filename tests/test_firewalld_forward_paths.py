@@ -64,8 +64,6 @@ class FakeFirewalld:
     def __call__(self, command):
         command = list(command)
         self.calls.append(command)
-        if command[0] == "iptables":
-            return _proc(0, "-P FORWARD ACCEPT\n")  # No guest runs.
         if command[:2] == ["ip", "-4"]:
             return _proc(0, self.routes)
         args = [a for a in command[1:] if a != "--permanent"]
@@ -286,8 +284,8 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(
             fake.policies["nodo-egress"], {"in": ["nodo"], "out": ["ANY"], "target": "ACCEPT"}
         )
-        self.assertIn(["firewall-cmd", "--reload"], fake.calls)
-        self.assertEqual(done[-1], "reloaded firewalld")
+        self.assertEqual(fake.calls[-1], ["firewall-cmd", "--reload"])
+        self.assertTrue(done)
         with mock.patch.object(fwd.shutil, "which", return_value="/usr/bin/firewall-cmd"):
             self.assertFalse(fwd.assess(BRIDGE, run=fake).blocked)
 
@@ -297,18 +295,6 @@ class ApplyTests(unittest.TestCase):
         fake.calls.clear()
         self.assertEqual(fwd.apply(BRIDGE, [59192], run=fake), [])
         self.assertEqual(fake.writes(), [])
-
-    def test_apply_does_not_reload_when_forward_cannot_be_read(self):
-        fake = FakeFirewalld()
-
-        def run(command):
-            if command[0] == "iptables":
-                return _proc(4, "", "Permission denied")
-            return fake(command)
-
-        done = fwd.apply(BRIDGE, [59192], run=run)
-        self.assertNotIn(["firewall-cmd", "--reload"], fake.calls)
-        self.assertIn("did not run", done[-1])
 
     def test_apply_completes_the_docs_zone_without_recreating_it(self):
         fake = FakeFirewalld(

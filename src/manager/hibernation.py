@@ -114,7 +114,8 @@ def check_shares_for_wake(token: str) -> None:
 def wake_instance(token: str, sysreq: registry_pb2.Sysresources) -> bool:
     """Start a hibernated instance again on its own disk, with the resources of ``sysreq``.
 
-    Raises `HibernationRefused`, before any change, for a guest whose share ended.
+    Raises `HibernationRefused`, before any change, for a guest whose share ended, and on a
+    host where no instance can start because of firewalld (#941).
 
     The same admission as any growth (the service pool and the host limits, in
     `modify_sysreq`) and as a revive. If any of it fails the row is zeroed again and the
@@ -124,6 +125,11 @@ def wake_instance(token: str, sysreq: registry_pb2.Sysresources) -> bool:
         if not sc.is_local_instance_hibernated(id=token):
             return False
         check_shares_for_wake(token)
+        from src.virtualizers.microvm.network import firewalld_refusal
+
+        reason = firewalld_refusal()
+        if reason:
+            raise HibernationRefused(reason)
         wanted = registry_pb2.Sysresources()
         for field in ("mem_limit", "cpu_period", "cpu_quota"):
             if sysreq.HasField(field):

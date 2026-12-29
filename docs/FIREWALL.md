@@ -117,7 +117,29 @@ entries: stop the instances and start them again.
 Because the neighbour entry is permanent, only a ping answer shows that a guest is
 ready.
 
-### Linux older than 5.18
+### firewalld with the iptables backend
+
+nodo uses the `iptables` backend only on a host where `nft` is not usable. Its rules
+that isolate the guests are then in the tables of iptables, and a reload, a start or
+a restart of firewalld can remove them. So the node **starts no instance** while
+firewalld runs, and also when `firewall-cmd --state` fails. This applies to a launch,
+to the restart of a suspended instance and to the wake of a hibernated one. A peer can
+still run a service that this node refuses. The caller, the log, `nodo doctor` and
+`nodo info` give the reason.
+
+To fix it, do one of these:
+
+- Install `nft` (the package `nftables`) and restart the node.
+- Stop firewalld: `sudo systemctl disable --now firewalld`.
+
+The check is at the start of an instance. If you start firewalld while instances
+run, it can remove their rules, and nodo does not put them back. Stop the instances
+first.
+
+A suspended instance that cannot start for longer than
+`instances.REVIVE_FAILURE_GRACE_SECONDS` is stopped with a refund.
+
+## Linux older than 5.18
 
 The node does not support these kernels. The only part that needs Linux 5.18 is the
 `locked` flag of the tap port. To support an older kernel, make this change:
@@ -287,8 +309,7 @@ be present **and** report itself active (`firewall-cmd --state` says `running`,
 `ufw status` says `active`), because an installed-but-stopped firewalld is not what
 rejected the packet.
 
-- **firewalld:** `sudo firewall-cmd --add-port=<port>/tcp && sudo firewall-cmd --permanent --add-port=<port>/tcp`.
-  It has no `--reload` (see [Reload of firewalld](#reload-of-firewalld)).
+- **firewalld:** `sudo firewall-cmd --permanent --add-port=<port>/tcp && sudo firewall-cmd --reload`.
   When the guest bridge is in a zone of its own (below), the command also opens the
   port in that zone (`--zone=<zone>`), and the guest-only plaintext port's rule goes
   only there: the default zone never sees a packet from a bridge it does not handle.
@@ -387,24 +408,6 @@ firewall-cmd --reload
 commands join the list of steps that need it), and skips what is already there.
 `NODO_SKIP_FIREWALLD=1` makes it leave firewalld alone. Policies need firewalld 0.9
 or later, `--add-forward` 1.0 or later.
-
-### Reload of firewalld
-
-With the `iptables` backend of nodo (a host where `nft` is not usable), the drops
-of the guests are rules of `FORWARD`. `firewall-cmd --reload` removes them when
-firewalld also uses `iptables` (`FirewallBackend=iptables`), or has direct rules.
-A guest that runs then has no block, and the zone and policy above accept its
-traffic. A start or restart of firewalld does the same. **Stop all instances
-before.** nodo does not put the rules back.
-
-For this reason, the commands that open a port change the running configuration
-and the permanent one, with no reload. A new zone needs a reload. `install.sh`, and
-the commands that nodo prints for the zone, do not reload while `FORWARD` holds a
-drop of a guest or cannot be listed, and they tell you. Stop all instances and run
-them again. The `firewall-cmd --reload` of the list above has no such check.
-
-With the nftables backend of nodo, its drops are in its own tables, and a reload
-does not remove them.
 
 **The policy does not open the Internet to every guest.** It only stops firewalld
 from rejecting what nodo already allowed. nodo's per-VM `block_all` drops a guest's

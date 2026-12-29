@@ -987,11 +987,25 @@ def _doctor_network_checks():
         )
         return
 
+    _doctor_firewalld_refusal()
     _doctor_guest_gateway_reachability()
     _doctor_guest_plaintext_gateway_reachability()
     between = _doctor_guest_to_guest_forwarding()
     egress = _doctor_guest_egress()
     _doctor_firewalld_verdict(between, egress)
+
+
+def _doctor_firewalld_refusal():
+    """Say that no instance starts when firewalld runs and nodo uses iptables (#941)."""
+    try:
+        from src.virtualizers.microvm.network import firewalld_refusal
+
+        reason = firewalld_refusal()
+    except Exception as e:
+        print(f"[WARN] Could not check firewalld against the firewall backend: {e}", flush=True)
+        return
+    if reason:
+        print(f"\n[FAIL] {reason}", flush=True)
 
 
 def _doctor_guest_gateway_reachability():
@@ -1497,7 +1511,6 @@ def _doctor_firewalld_verdict(between, egress):
     )
     for command in commands:
         print(f"    {command}", flush=True)
-    print(f"  {fwd.RELOAD_WARNING}", flush=True)
     try:
         env_manager.emit_forward_notice(
             fwd.notice_title(bridge, verdict),
