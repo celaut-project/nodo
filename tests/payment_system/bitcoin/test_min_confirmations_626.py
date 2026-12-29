@@ -554,7 +554,7 @@ class GatewayTests(unittest.TestCase):
 
         payment = payment_process.payment_message(TOKEN, 1000, _declaration(1))
         with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=stand_in(payment)), \
-                mock.patch.object(gateway, "require_caller"), \
+                mock.patch("src.gateway.client_gate.require_caller"), \
                 mock.patch.object(gateway, "validate_payment_process", side_effect=error):
             with self.assertRaises(_Aborted):
                 list(gateway.Gateway.Payable(mock.MagicMock(), iter(()), context))

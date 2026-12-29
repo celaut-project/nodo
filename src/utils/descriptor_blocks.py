@@ -73,13 +73,14 @@ receiver holds.
   (IntroducePeer, Payable, LocateShare, ResolveNetwork and GetResourceAvailability). That
   function reads the request on a worker thread, so the handler thread can send the skip
   requests while it reads. A caller that uses ``block_skip`` stops each block that the peer
-  holds. The handler stops reading when it has the payload and the Client, because
-  ``block_skip`` keeps the request open until the response ends. A caller without
-  ``block_skip`` sends each block in full. The receiver gets the same bytes in both cases.
-- GenerateClient, in both directions. The caller that sends a Client uses ``block_skip``
-  and holds the blocks of the PoWRequired answer, so the answer is small. The handler stops
-  reading when it holds the Client (it waits a short time for a binding that is on its way).
-  A caller without a Client keeps the old form, with no ``block_skip``.
+  holds. The Client is the first message, and the handler checks it before it reads the
+  payload. The handler stops reading when it has the payload, because ``block_skip`` keeps
+  the request open until the response ends. A caller without ``block_skip`` sends each
+  block in full. The receiver gets the same bytes in both cases.
+- GenerateClient, in both directions. The caller sends the Client, then the binding, which
+  is an empty Signed if there is none. The caller uses ``block_skip`` and holds the blocks
+  of the PoWRequired answer, so the answer is small. The handler reads the binding only
+  after it made the client.
 - ResolveNetwork, in both directions. The answer has the documents of the network and of the
   protocols of the peers. A caller with no ``client_id`` (a guest) has no ``block_skip``, and
   it gets each block in full.

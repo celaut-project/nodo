@@ -234,8 +234,7 @@ class GetServiceBlockSkipEndToEndTests(unittest.TestCase):
         """The last requests of the caller can arrive when the whole service is sent. The
         handler then adds the lengths of the skipped blocks, for the log."""
         iterable = GetServiceIterable(iter(()), None)
-        iterable.parser_iterator = iter([
-            celaut.Client(client_id="test-fixture"), celaut.Hash(type=b"x", value=b"y")])
+        request = iter([celaut.Hash(type=b"x", value=b"y")])
         iterable.control.observe(skip_buffer("aa" * 32))
 
         def length(block_id):
@@ -244,9 +243,10 @@ class GetServiceBlockSkipEndToEndTests(unittest.TestCase):
 
         with patch.multiple(
                 get_service_iterable, find_service_hash=lambda message: ("cc" * 32, None),
-                require_caller=lambda *args: None, is_partial=lambda service: False,
+                read_caller=lambda *args: (None, request), is_partial=lambda service: False,
                 read_metadata_from_disk=lambda service_hash: None,
-                service_extended=lambda **kwargs: iter(()), get_expanded_block_length=length):
+                service_extended=lambda **kwargs: iter(()), get_expanded_block_length=length), \
+                patch.object(get_service_iterable.BeeClient, "parse", return_value=request):
             self.assertEqual(list(iterable), [])
         self.assertTrue(iterable.control.should_skip("bb" * 32))
 

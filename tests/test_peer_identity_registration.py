@@ -410,10 +410,9 @@ class AssociateClientTests(_PeerFixture, unittest.TestCase):
         manager.add_peer_instance(self._peer([("1.2.3.4", 9999)]))
         seed = uuid4().hex
 
+        binding = signed.wrap_with(celaut_pb2.Client(client_seed=seed), self._private_key)
         created = manager.generate_client_or_pow_required(
-            client_seed=seed,
-            binding=signed.wrap_with(celaut_pb2.Client(client_seed=seed), self._private_key),
-        )
+            client_seed=seed, read_binding=lambda: binding)
 
         self.assertEqual(manager.sc.get_peer_local_client_id(peer_id=self.pubkey), created.client_id)
 

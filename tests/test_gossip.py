@@ -337,7 +337,7 @@ def test_live_grpc_multiple_messages_cap_empty_policy_and_auth(monkeypatch, tmp_
     def require(context, client):
         if client != "allowed":
             context.abort(grpc.StatusCode.UNAUTHENTICATED, "client required")
-    monkeypatch.setattr(server, "require_caller", require)
+    monkeypatch.setattr("src.gateway.client_gate.require_caller", require)
     grpc_server = grpc.server(ThreadPoolExecutor(max_workers=2))
     rpc.add_GatewayServicer_to_server(Gateway(), grpc_server)
     port = grpc_server.add_insecure_port("127.0.0.1:0")
@@ -468,7 +468,7 @@ class TestTransitiveRegistration(_PeerFixture):
         self.conn.execute("INSERT INTO clients (id, balance_mu) VALUES ('d-client', '0')")
         self.conn.execute("UPDATE peer SET local_client_id = 'b-client' WHERE id = ?", (signer_of(b),))
         self.conn.commit()
-        monkeypatch.setattr(gateway_module, "require_caller", lambda context, client_id: client_id)
+        monkeypatch.setattr("src.gateway.client_gate.require_caller", lambda context, client_id: client_id)
         for claim, client in ((c, "b-client"), (d, "d-client")):
             monkeypatch.setattr(gateway_module, "parse_with_client_skipping",
                                 stand_in(claim, client))

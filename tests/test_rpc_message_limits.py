@@ -3,6 +3,7 @@
 A direction whose types cannot carry a document has a small limit. A larger message is
 refused while it arrives: the node does not read the rest of the stream.
 """
+import itertools
 import unittest
 from unittest.mock import Mock, patch
 
@@ -96,24 +97,34 @@ class RequestTests(unittest.TestCase):
         for rpc in sorted(receive_limits._SMALL_REQUESTS):
             with self.subTest(rpc=rpc):
                 taken = []
-                index = min(RPCS[rpc].input)
+                inputs = dict((RPCS.get(rpc) or succession_bee.SUCCESSION_RPCS[rpc]).input)
+                client = next((i for i, t in inputs.items() if t is celaut.Client), None)
+                payloads = [i for i in inputs if i != client]
+                stream = _endless(min(payloads or inputs), taken)
+                if client is not None and payloads:
+                    # The Client is the first message, and the node identifies the caller.
+                    stream = itertools.chain(bee.serialize_to_buffer(
+                        message_iterator=[celaut.Client(client_id="c")], indices=inputs), stream)
                 # StopService and ModifyDeposit put their own text before the error.
-                with self.assertRaisesRegex(Exception, "more than 65536 bytes"):
-                    list(self._handler(rpc)(_endless(index, taken), Mock()))
+                with patch.object(client_gate, "require_caller", return_value="c"), \
+                        self.assertRaisesRegex(Exception, "more than 65536 bytes"):
+                    list(self._handler(rpc)(stream, Mock()))
                 self.assertLess(len(taken), MOST_BUFFERS)
 
     def test_a_normal_request_is_read(self):
-        sent = [celaut.TokenMessage(token="t" * 64), celaut.Client(client_id="c" * 64)]
+        sent = [celaut.Client(client_id="c" * 64), celaut.TokenMessage(token="t" * 64)]
         buffers = bee.serialize_to_buffer(message_iterator=sent,
                                           indices=rpc_input("StopService"))
-        request, client_id = client_gate.parse_with_client(buffers, method="StopService")
-        self.assertEqual((request.token, client_id), ("t" * 64, "c" * 64))
+        with patch.object(client_gate, "require_caller", return_value="c" * 64):
+            request, caller = client_gate.parse_with_client(buffers, Mock(), method="StopService")
+        self.assertEqual((request.token, caller.client_id), ("t" * 64, "c" * 64))
 
     def test_a_request_that_can_carry_documents_keeps_the_large_limit(self):
         sent = celaut.Signed(body=b"x" * (2 * receive_limits.SMALL_MESSAGE_BYTES))
         buffers = bee.serialize_to_buffer(message_iterator=[sent],
                                           indices=rpc_input("IntroducePeer"))
-        got, _ = client_gate.parse_with_client(buffers, method="IntroducePeer")
+        with patch.object(client_gate, "require_caller", return_value="c"):
+            got, _ = client_gate.parse_with_client(buffers, Mock(), method="IntroducePeer")
         self.assertEqual(got, sent)
 
 

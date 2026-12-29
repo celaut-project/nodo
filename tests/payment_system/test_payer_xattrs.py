@@ -88,7 +88,7 @@ class PayableXattrsTests(unittest.TestCase):
     def _payable(self, payment):
         from src.gateway import gateway
         with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=stand_in(payment)), \
-                mock.patch.object(gateway, "require_caller"), \
+                mock.patch("src.gateway.client_gate.require_caller"), \
                 mock.patch.object(gateway, "validate_payment_process",
                                   return_value=True) as validate:
             list(gateway.Gateway.Payable(mock.MagicMock(), iter(()), mock.MagicMock()))

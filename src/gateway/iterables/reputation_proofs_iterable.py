@@ -1,10 +1,9 @@
 """GetReputationProofs (#652), behind the same caller gate as ListPeers, and the limits of
 ``offchain_limits`` on top of it: a call is bounded in proofs and bytes, and a client in
 calls and bytes over time."""
-from protos.gateway_bee import rpc_input, rpc_output
-from src.gateway.client_gate import ClientRequired, require_caller, simple_rpc_timeout_seconds
+from protos.gateway_bee import rpc_output
+from src.gateway.client_gate import ClientRequired, read_caller
 from src.reputation_system import offchain_limits, offchain_proof
-from src.utils import receive_limits
 from src.utils.bee_client import BeeClient
 
 
@@ -25,12 +24,8 @@ class ReputationProofsIterable:
             offchain_limits.charge_pull(caller, self.sent_bytes)
 
     def __iter__(self):
-        client = BeeClient.parse_one(
-            self.request_iterator, indices=rpc_input("GetReputationProofs"),
-            timeout=simple_rpc_timeout_seconds(),
-            max_inline_size=receive_limits.request_inline_bytes("GetReputationProofs"),
-        )
-        caller = require_caller(self.context, client.client_id if client else "")
+        identified, _ = read_caller(self.request_iterator, self.context, "GetReputationProofs")
+        caller = identified.id
         try:
             max_bytes = offchain_limits.admit_pull(caller)
         except offchain_limits.Refused as e:

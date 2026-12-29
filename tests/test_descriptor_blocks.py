@@ -15,6 +15,7 @@ import threading
 import grpc
 import pytest
 from bee_rpc import block_builder, buffer_pb2
+from bee_rpc import client as bee
 from bee_rpc.client import Dir, parse_from_buffer, serialize_to_buffer
 from bee_rpc.control import StreamControl, skip_buffer
 from bee_rpc.reader import read_multiblock_directory
@@ -606,29 +607,22 @@ def test_generate_client_without_block_skip_gets_the_same_answer_and_the_binding
     expected = client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000)
     binding = _binding("a" * 32)
     client = pb.Client(client_seed="a" * 32)
-    # The old form: no block_skip, so the request ends with a half-close.
+    # No block_skip, so the request ends with a half-close.
     assert _call_generate_client(channel, [client]) == expected
     assert _wait_for(remote, "GenerateClient") == "a" * 32 + " -"
     remote.digests.clear()
     assert _call_generate_client(channel, [client, binding]) == expected
-    after = _wait_for(remote, "GenerateClient")
-    remote.digests.clear()
-    assert _call_generate_client(channel, [binding, client]) == expected
-    before = _wait_for(remote, "GenerateClient")
     digest = hashlib.sha256(binding.SerializeToString()).hexdigest()
-    assert after == before == "a" * 32 + " " + digest
+    assert _wait_for(remote, "GenerateClient") == "a" * 32 + " " + digest
 
 
-def test_generate_client_reads_the_binding_before_and_after_the_client_with_block_skip(remote, channel):
+def test_generate_client_reads_the_binding_after_the_client_with_block_skip(remote, channel):
     channel, counter = channel
     binding = _binding("b" * 32)
     client = pb.Client(client_seed="b" * 32)
     digest = hashlib.sha256(binding.SerializeToString()).hexdigest()
-    for requests in ([binding, client], [client, binding]):
-        remote.digests.clear()
-        # The messages go at once, so the binding is in the grace time.
-        assert _call_generate_client(channel, requests, block_skip=True) is not None
-        assert _wait_for(remote, "GenerateClient") == "b" * 32 + " " + digest
+    assert _call_generate_client(channel, [client, binding], block_skip=True) is not None
+    assert _wait_for(remote, "GenerateClient") == "b" * 32 + " " + digest
 
 
 def test_generate_client_without_a_client_reaches_the_manager_with_no_seed(remote, channel):
@@ -642,7 +636,9 @@ def test_generate_client_ends_when_the_caller_keeps_the_request_open(remote, cha
     import time
     channel, counter = channel
     started = time.monotonic()
-    answer = _call_generate_client(channel, pb.Client(client_seed="c" * 32), block_skip=True)
+    # With no binding, the sender puts an empty Signed, so that the peer does not wait.
+    answer = _call_generate_client(
+        channel, [pb.Client(client_seed="c" * 32), pb.Signed()], block_skip=True)
     assert answer is not None
     assert time.monotonic() - started < 10
 
@@ -784,7 +780,7 @@ def test_introduce_peer_from_a_caller_without_block_skip_sends_each_block_in_ful
     signed = the_peers()[0]
     ack = BeeClient.call_one(
         method=celaut_pb2_grpc.GatewayStub(channel).IntroducePeer,
-        input=[signed, pb.Client(client_id="a" * 32)],
+        input=[pb.Client(client_id="a" * 32), signed],
         indices_serializer=rpc_input("IntroducePeer"),
         indices_parser=rpc_output("IntroducePeer"),
         timeout=120,
@@ -801,15 +797,17 @@ def test_introduce_peer_without_a_client_is_refused_as_before(remote, channel):
     assert "IntroducePeer" not in remote.digests
 
 
-def test_parse_with_client_skipping_returns_what_it_has_when_the_request_ends():
-    from src.gateway.client_gate import parse_with_client_skipping
-    signed = the_peers()[0]
-    handler = parse_with_client_skipping(iter(_stream(signed)), method="IntroducePeer")
+def test_parse_with_client_skipping_returns_what_it_has_when_the_request_ends(monkeypatch):
+    from src.gateway import client_gate
+    monkeypatch.setattr(client_gate, "require_caller", lambda context, client: client)
+    request = list(bee.serialize_to_buffer(
+        message_iterator=[pb.Client(client_id="a" * 32)], indices=dict(rpc_input("IntroducePeer"))))
+    handler = client_gate.parse_with_client_skipping(iter(request), None, method="IntroducePeer")
     with pytest.raises(StopIteration) as stop:
         while True:
             next(handler)
-    payload, client_id = stop.value.value
-    assert payload == signed and client_id == ""
+    payload, caller = stop.value.value
+    assert payload is None and caller.client_id == "a" * 32
 
 
 def test_service_message_is_a_report_and_sends_nothing():

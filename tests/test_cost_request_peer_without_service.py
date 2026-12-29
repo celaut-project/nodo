@@ -46,6 +46,10 @@ def test_the_caller_gets_the_reason_and_not_the_deadline(tmp_path):
         def GetServiceEstimatedCost(self, request_iterator, context, **kwargs):
             yield from Probe(request_iterator, context)
 
+    from src.gateway import client_gate
+    # This process is only for this test (in_own_process).
+    client_gate.require_caller = lambda context, client_id="": client_id
+
     certificate_and_key.cache_clear()
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=2))
     celaut_pb2_grpc.add_GatewayServicer_to_server(PeerWithoutService(), server)

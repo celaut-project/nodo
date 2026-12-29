@@ -12,6 +12,7 @@ IMPORT_ERROR = None
 try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
+    from src.gateway.client_gate import Caller
     from protos import celaut_pb2
     from src.utils import quantities
     from tests.bibliography_helper import with_bibliography
@@ -363,7 +364,7 @@ class GatewayTests(HibernationTestCase):
                 mock.patch.object(hibernation, "hibernate_instance",
                                   side_effect=lambda token, reason=None: order.append("stopped")):
             context = mock.Mock(peer=lambda: "ipv4:10.0.0.9:5555")
-            with mock.patch.object(gateway, "parse_with_client", return_value=(request, "")), \
+            with mock.patch.object(gateway, "parse_with_client", return_value=(request, Caller("", ""))), \
                     mock.patch.object(gateway, "spend_mu", return_value=True):
                 for reply in gateway.Gateway.ModifyServiceSystemResources(mock.Mock(), iter(()), context):
                     order.append("answered")
@@ -384,7 +385,7 @@ class GatewayTests(HibernationTestCase):
         with mock.patch.object(hibernation, "check_can_hibernate",
                                side_effect=hibernation.HibernationRefused("shared filesystem")), \
                 mock.patch.object(hibernation, "hibernate_instance") as hibernate, \
-                mock.patch.object(gateway, "parse_with_client", return_value=(request, "")), \
+                mock.patch.object(gateway, "parse_with_client", return_value=(request, Caller("", ""))), \
                 mock.patch.object(gateway, "spend_mu", side_effect=charge):
             with self.assertRaises(Exception):
                 list(gateway.Gateway.ModifyServiceSystemResources(mock.Mock(), iter(()), context))
@@ -403,7 +404,7 @@ class GatewayTests(HibernationTestCase):
 
         context = mock.Mock(peer=lambda: "ipv4:10.0.0.9:5555")
         with mock.patch.object(hibernation, "wake_instance", return_value=False), \
-                mock.patch.object(gateway, "parse_with_client", return_value=(request, "")), \
+                mock.patch.object(gateway, "parse_with_client", return_value=(request, Caller("", ""))), \
                 mock.patch.object(gateway, "spend_mu", side_effect=charge):
             with self.assertRaises(Exception):
                 list(gateway.Gateway.ModifyServiceSystemResources(mock.Mock(), iter(()), context))

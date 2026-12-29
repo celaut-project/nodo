@@ -127,10 +127,18 @@ stops the node at start. Empty: the default.
 
 A node holds the other messages in memory. None of these limits is configurable:
 
+The `Client` is the first message of each request that has one. The node checks it before it
+reads the rest of the request. A local instance is identified by its address and needs no
+`Client`. The node saves nothing for a caller that is not identified.
+
 | Message | Limit |
 | --- | --- |
 | The request of `StopService`, `ModifyDeposit`, `GetPeerInfo`, `ListPeers`, `GetReputationProofs`, `GetObject`, `GenerateDepositToken`, `GetService`, `GetMetrics`, `GetClientMetrics` and of a succession `Get` | 64 KiB |
 | The answer of `StopService`, `ModifyDeposit`, `PushReputationProof`, `LocateShare`, `IntroducePeer`, `AssociateClient`, `GenerateDepositToken`, `Payable`, `GetClientMetrics` and of a succession `Push`, and the hash of a `GetService` answer | 64 KiB |
+| The `Client` of a request, and the request of a `StopService`, `ModifyDeposit` or `ModifyServiceSystemResources` caller that is not identified | 64 KiB |
+| The `Client` of `GenerateClient` | 64 KiB |
+| The binding of `GenerateClient`, which the node reads after it made the client | 1 MiB |
+| The first message of `ServiceTunnel` (`TunnelRequest` or `TunnelAddress`) | 4 MiB |
 | All other messages, which can carry documents | 256 MiB |
 
 ## `dependencies` — local runtimes

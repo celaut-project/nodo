@@ -7,7 +7,7 @@ file that the caller names.
 import grpc
 
 from protos.gateway_bee import rpc_output
-from src.gateway.client_gate import ClientRequired, parse_with_client, require_caller
+from src.gateway.client_gate import ClientRequired, parse_with_client
 from src.reputation_system import claim_publication, offchain_limits
 from src.utils.bee_client import BeeClient
 
@@ -18,8 +18,8 @@ class GetObjectIterable:
         self.context = context
 
     def __iter__(self):
-        wanted, client_id = parse_with_client(self.request_iterator, method="GetObject")
-        caller = require_caller(self.context, client_id)
+        wanted, identified = parse_with_client(self.request_iterator, self.context, method="GetObject")
+        caller = identified.id
         try:
             max_bytes = offchain_limits.admit_object(caller)
         except offchain_limits.Refused as e:

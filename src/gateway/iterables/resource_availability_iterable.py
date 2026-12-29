@@ -2,7 +2,7 @@ from typing import Generator
 
 from protos import celaut_pb2
 from src.gateway.client_gate import (
-    parse_with_client_skipping, require_caller, require_valid_bibliography,
+    parse_with_client_skipping, require_valid_bibliography,
 )
 from src.utils import activity_window, descriptor_file
 from src.utils.bee_client import BeeClient, Buffer
@@ -62,10 +62,9 @@ class GetResourceAvailabilityIterable:
             #
             # The documents of the descriptors are blocks. The reader asks the sender to
             # skip the blocks that this node holds.
-            request, client_id = yield from parse_with_client_skipping(
-                self.request_iterator, method="GetResourceAvailability"
+            request, _ = yield from parse_with_client_skipping(
+                self.request_iterator, self.context, method="GetResourceAvailability"
             )
-            require_caller(self.context, client_id)
             request = request or celaut_pb2.ResourceAvailabilityRequest()
             require_valid_bibliography(self.context, request)
             # Devices (#536) are not attached by this node yet: a request that asks for

@@ -11,6 +11,7 @@ IMPORT_ERROR = None
 try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
+    from src.gateway.client_gate import Caller
 
     import grpc
 
@@ -45,10 +46,10 @@ class GetBalanceStatementGatewayTests(unittest.TestCase):
         self.gateway = gateway_module.Gateway()
         self.request = celaut_pb2.BalanceStatementRequest(token="child", from_seq=3, to_seq=9)
         patcher = patch.object(
-            gateway_module, "parse_with_client", return_value=(self.request, "client-1"))
+            gateway_module, "parse_with_client", return_value=(self.request, Caller("client-1", "client-1")))
         patcher.start()
         self.addCleanup(patcher.stop)
-        patcher = patch.object(gateway_module, "require_caller", return_value="client-1")
+        patcher = patch("src.gateway.client_gate.require_caller", return_value="client-1")
         self.require_caller = patcher.start()
         self.addCleanup(patcher.stop)
 

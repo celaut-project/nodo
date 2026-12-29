@@ -54,13 +54,16 @@ class TheStatusOfAStartService(unittest.TestCase):
         self.addCleanup(self.channel.close)
         for name, value in (
             ("find_service_hash", lambda _hash: (_hash.value.hex(), True)),
-            ("require_caller", lambda context, client_id: client_id),
             ("block_receive", unittest.mock.MagicMock()),
             ("add_wanted", lambda *a, **k: None),
         ):
             patcher = patch.object(abstract, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        patcher = patch("src.gateway.client_gate.require_caller",
+                        lambda context, client_id: client_id)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def error(self, launch):
         """The error of a start whose ``launch_service`` is ``launch``."""

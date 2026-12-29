@@ -24,6 +24,7 @@ IMPORT_ERROR = None
 try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
+    from src.gateway.client_gate import Caller
 
     from protos import celaut_pb2, pack_pb2
     from src.utils import descriptor_file, quantities
@@ -1012,7 +1013,7 @@ class CallerTableTests(unittest.TestCase):
                                       side_effect=lambda *a, **k: called.append("plain")), \
                     mock.patch.object(gateway.stopping, "request_hibernation",
                                       side_effect=lambda *a, **k: called.append("with_notice")), \
-                    mock.patch.object(gateway, "parse_with_client", return_value=(request, "")), \
+                    mock.patch.object(gateway, "parse_with_client", return_value=(request, Caller("", ""))), \
                     mock.patch.object(gateway, "require_father"), \
                     mock.patch.object(gateway, "get_internal_service_id_by_uri", return_value="a"), \
                     mock.patch.object(gateway, "get_only_the_ip_from_context", return_value="1.1.1.1"), \

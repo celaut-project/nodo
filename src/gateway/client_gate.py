@@ -24,6 +24,11 @@ Two exemptions, and nothing else:
 - ``GenerateClient`` itself, which is how a caller gets a ``client_id`` in the first
   place and is therefore never gated by this module.
 
+The ``Client`` is the first message of a request. :func:`read_caller` reads it and checks
+it before the node reads the rest. Before the check passes, the node holds at most
+``receive_limits.SMALL_MESSAGE_BYTES`` of a message in memory, and it writes nothing to
+disk. The node saves no received object for a caller that is not identified.
+
 Everything else needs a ``client_id`` this node already minted (its tag verifies,
 ``client_pow.verify_client_id``, issue #727), and is then subject to
 the shared rate limiter below -- one sliding window per ``client_id``, across every
@@ -34,14 +39,15 @@ import concurrent.futures
 import threading
 import time
 from collections import OrderedDict, deque
-from typing import Deque, Dict, Optional, Union
+from typing import Deque, Dict, Iterator, NamedTuple, Optional, Union
 
 import grpc
 from bee_rpc.control import StreamControl
 from google.protobuf.message import Message
 
 from protos import celaut_pb2
-from protos.gateway_bee import rpc_input
+from protos.gateway_bee import GATEWAY_RPCS, rpc_input
+from protos.succession_bee import SUCCESSION_RPCS
 from src.database.sql_connection import SQLConnection
 from src.gateway.client_pow import verify_client_id
 from src.manager.manager import get_internal_service_id_by_uri
@@ -225,15 +231,15 @@ def deposit_account(caller: str, client_id: str = "") -> str:
     raise ClientRequired("A deposit token pays into a client or into the caller itself.")
 
 
-def require_father(context, token: str, client_id: str = "") -> None:
+def require_father(caller: "Caller", token: str) -> None:
     """Refuse a call on the instance ``token`` unless its father is the caller, when the
     father is a client (issue #597).
 
     ``StopService`` and ``ModifyDeposit`` end or move the money of an instance. While the
     father is a client, that client is who may ask: the token alone is no longer enough,
     and the ``client_id`` sent has to be the father's, not merely a valid one -- a client
-    holding another client's token must not stop its instance. The ``client_id`` goes
-    through ``require_caller``, so it also pays the shared rate limit.
+    holding another client's token must not stop its instance. :func:`read_caller`
+    identified the caller, and that call paid the shared rate limit.
 
     A node that delegated the child here is a client: it minted a ``client_id`` on this
     node first (``get_client_id_on_other_peer``) and started the child with it, so this
@@ -241,8 +247,8 @@ def require_father(context, token: str, client_id: str = "") -> None:
 
     When the father is not a client -- another instance of this node -- no ``client_id``
     stands behind the instance, the token is the only credential this node can check,
-    and the call passes as it did before. So does a token this node does not know: the
-    call itself answers that.
+    and the call passes. So does a token this node does not know: the call itself answers
+    that.
 
     ``token`` is the id the father holds: a local instance's token, or the alias of a
     delegated one (``SQLConnection.father_of``).
@@ -250,10 +256,85 @@ def require_father(context, token: str, client_id: str = "") -> None:
     father_id = sc.father_of(token)
     if not father_id or not verify_client_id(father_id) or not sc.client_exists(client_id=father_id):
         return
-    if require_caller(context, client_id) != father_id:
+    if caller.refusal is not None:
+        raise caller.refusal
+    if caller.id != father_id:
         raise ClientRequired(
             "The father of this instance is a client, and this call must come from it."
         )
+
+
+class Caller(NamedTuple):
+    """Who sent a request, as :func:`read_caller` found it before it read the rest."""
+    # The local instance at the address of the caller, or its client_id. "": not identified.
+    id: str
+    # The client_id of the Client of the request. "": the request has no Client.
+    client_id: str = ""
+    # Why the caller is not identified. Only for a method that accepts such a caller.
+    refusal: Optional[ClientRequired] = None
+
+
+def _auth_and_client_index(method: str) -> "tuple[str, int]":
+    """The kind of authentication of ``method`` and the request index of its ``Client``."""
+    rpc = GATEWAY_RPCS.get(method) or SUCCESSION_RPCS[method]
+    index = next(i for i, t in rpc.input.items() if t is celaut_pb2.Client)
+    return rpc.auth, index
+
+
+def _take_client(request_iterator, index: int, timeout: float) -> "tuple[str, Iterator]":
+    """The ``client_id`` of the first message of the request, if that message is at
+    ``index``, the index of the ``Client``. And the rest of the request."""
+    try:
+        client, rest = BeeClient.read_first_message(
+            request_iterator,
+            # Index 1 too: bee-rpc reads it when a message is empty.
+            indices={1: celaut_pb2.Client, index: celaut_pb2.Client},
+            accepted={index},
+            max_inline_size=receive_limits.SMALL_MESSAGE_BYTES,
+            timeout=timeout,
+        )
+    except ValueError as e:
+        raise ClientRequired(str(e)) from None
+    return (client.client_id if client else ""), rest
+
+
+def read_caller(request_iterator, context, method: str,
+                timeout: Optional[float] = None) -> "tuple[Caller, Iterator]":
+    """Identify the caller of ``method`` before the node reads the rest of the request.
+
+    The first message of the request must be the ``Client``. A local instance is identified
+    by its address and needs none. The result is the caller and the rest of the request.
+    The call counts one time against the rate limit of the client, here.
+
+    For a method with the authentication ``client``, a caller that is not identified raises
+    ``ClientRequired``. For ``token+client``, the token in the payload can be the credential:
+    the caller is returned with its ``refusal``, and the reader of the payload gives it the
+    small limit (:func:`payload_limit`).
+    """
+    auth, index = _auth_and_client_index(method)
+    if timeout is None:
+        timeout = simple_rpc_timeout_seconds()
+    client_id, rest = _take_client(request_iterator, index, timeout)
+    try:
+        return Caller(require_caller(context, client_id), client_id), rest
+    except ClientRequired as e:
+        refusal = ClientRequired(f"{e} The Client is the first message of the request.")
+        if auth != "token+client":
+            raise refusal from None
+        return Caller("", client_id, refusal), rest
+
+
+def payload_limit(method: str, caller: Caller) -> Optional[int]:
+    """``max_inline_size`` of the messages after the ``Client`` of a ``method`` request."""
+    if not caller.id:
+        return receive_limits.SMALL_MESSAGE_BYTES
+    return receive_limits.request_inline_bytes(method)
+
+
+def refuse_late_client(message) -> None:
+    """A request has one ``Client``, and it is the first message."""
+    if isinstance(message, celaut_pb2.Client):
+        raise ClientRequired("The Client is the first message of the request, and it is there one time.")
 
 
 # What ``next_message_skipping`` returns when the request ends, and when its time is over.
@@ -273,63 +354,55 @@ def require_valid_bibliography(context, message) -> None:
         raise ValueError(reason) from None
 
 
-def _payload_and_client_types(method: str) -> "tuple[dict, type]":
-    """The request indices of ``method`` and the type of its payload.
-
-    The indices come from ``protos.gateway_bee.GATEWAY_RPCS``, which is also what this
-    node announces for ``method``. The method must take one payload message and one
-    ``Client``.
-    """
-    indices = rpc_input(method)
+def _payload_type(method: str) -> type:
+    """The type of the payload of ``method``, which takes one payload message and one
+    ``Client`` (``protos.gateway_bee.GATEWAY_RPCS``)."""
+    indices = (GATEWAY_RPCS.get(method) or SUCCESSION_RPCS[method]).input
     payload_types = [t for t in indices.values() if t is not celaut_pb2.Client]
     if len(indices) != 2 or len(payload_types) != 1:
         raise ValueError(
             f"{method} does not take one payload and one Client "
             "(protos.gateway_bee.GATEWAY_RPCS)."
         )
-    return indices, payload_types[0]
+    return payload_types[0]
 
 
 def parse_with_client(
         request_iterator,
+        context,
         method: str,
         timeout: Optional[float] = None,
-) -> "tuple[Optional[Message], str]":
-    """Parse a ``method`` request stream that may carry its payload and/or a ``Client``.
+) -> "tuple[Optional[Message], Caller]":
+    """Parse a ``method`` request: the ``Client``, and then the payload.
 
-    The method must take one payload message and one ``Client``
-    (see ``_payload_and_client_types``).
-
-    Returns ``(payload_or_None, client_id)`` -- ``client_id`` is ``""`` when no
-    ``Client`` was sent, the same empty-string convention ``require_caller`` and
-    ``generate_client_or_pow_required`` already use elsewhere. Order on the wire is
-    the caller's choice, same as every other multi-message envelope in this codebase
-    (``StartService``'s, ``protos/gateway_bee.py``) -- this fully drains the request
-    rather than stopping at the first message that would resolve it, which is what
-    makes the order-independence safe here: nothing is left unread for a later
-    ``next()`` to hang on. ``timeout`` defaults to ``simple_rpc_timeout_seconds()``,
-    since every caller of this is exactly that: a handful of small control messages.
+    The method must take one payload message and one ``Client``. The result is
+    ``(payload_or_None, caller)``. The ``Client`` is checked first (:func:`read_caller`).
+    For a caller that is not identified, this reads one message of at most
+    ``receive_limits.SMALL_MESSAGE_BYTES``. ``timeout`` defaults to
+    ``simple_rpc_timeout_seconds()``: it bounds the wait for each next message.
     """
-    indices, payload_type = _payload_and_client_types(method)
+    payload_type = _payload_type(method)
     if timeout is None:
         timeout = simple_rpc_timeout_seconds()
+    caller, rest = read_caller(request_iterator, context, method, timeout=timeout)
     payload = None
-    client_id = ""
     for r in BeeClient.parse(
-            request_iterator,
-            indices=indices,
+            rest,
+            indices=rpc_input(method),
             timeout=timeout,
-            max_inline_size=receive_limits.request_inline_bytes(method),
+            max_inline_size=payload_limit(method, caller),
     ):
-        if isinstance(r, celaut_pb2.Client):
-            client_id = r.client_id
-        elif isinstance(r, payload_type):
+        refuse_late_client(r)
+        if isinstance(r, payload_type):
             payload = r
-    return payload, client_id
+        if not caller.id:
+            break
+    return payload, caller
 
 
 def parse_with_client_skipping(
         request_iterator,
+        context,
         method: str,
         timeout: Optional[float] = None,
         control: Optional[StreamControl] = None,
@@ -342,10 +415,10 @@ def parse_with_client_skipping(
     block that this node holds, so the node does not receive it. Any other sender
     ignores the requests and sends each block in full.
 
-    It stops reading when it holds the payload and the ``Client``. It does not wait for
-    the end of the request, because a sender with ``block_skip`` keeps the request open
-    until the response ends. If the request ends first, it returns what it has. The
-    value of the generator is ``(payload_or_None, client_id)``.
+    It stops reading when it holds the payload. It does not wait for the end of the
+    request, because a sender with ``block_skip`` keeps the request open until the
+    response ends. If the request ends first, it returns what it has. The value of the
+    generator is ``(payload_or_None, caller)``.
 
     ``timeout`` (default ``simple_rpc_timeout_seconds()``) bounds the wait for each next
     message, as in ``parse_with_client``. A reader that waits longer raises
@@ -355,20 +428,20 @@ def parse_with_client_skipping(
     it to ``BeeClient.respond``, so that the node does not send the blocks that the caller
     holds.
     """
-    indices, payload_type = _payload_and_client_types(method)
-    state = {"payload": None, "client_id": "", "has_client": False}
+    payload_type = _payload_type(method)
+    caller, rest = read_caller(request_iterator, context, method, timeout=timeout)
+    state = {"payload": None}
 
     def handle(message):
-        if isinstance(message, celaut_pb2.Client):
-            state["client_id"], state["has_client"] = message.client_id, True
-        elif isinstance(message, payload_type):
+        refuse_late_client(message)
+        if isinstance(message, payload_type):
             state["payload"] = message
-        return None if state["payload"] is None or not state["has_client"] else 0.0
+        return None if state["payload"] is None and caller.id else 0.0
 
     yield from read_request_skipping(
-        request_iterator, indices, control or StreamControl(), handle, timeout=timeout,
-        max_inline_size=receive_limits.request_inline_bytes(method))
-    return state["payload"], state["client_id"]
+        rest, rpc_input(method), control or StreamControl(), handle, timeout=timeout,
+        max_inline_size=payload_limit(method, caller))
+    return state["payload"], caller
 
 
 def next_message_skipping(executor, parser, control: StreamControl,

@@ -28,6 +28,7 @@ from protos import celaut_pb2 as pb, celaut_pb2_grpc as rpc
 from protos.gateway_bee import rpc_output
 from src.gateway import gateway as gateway_module, utils as gateway_utils
 from src.gateway.iterables import abstract_input_service_iterable, get_service_iterable
+from src.gateway import client_gate
 from src.utils import partial_service, utils
 from src.utils.bee_client import BeeClient
 
@@ -48,8 +49,7 @@ def main(root: str, pace: float = 0.0) -> None:
         module.REGISTRY = directory("registry")
         module.METADATA_REGISTRY = directory("metadata")
     partial_service.BLOCKDIR = directory("blocks")
-    for module in (abstract_input_service_iterable, get_service_iterable):
-        module.require_caller = lambda context, client: None
+    client_gate.require_caller = lambda context, client: client or "local"
 
     class Peer(gateway_module.Gateway):
         def StartService(self, request_iterator, context, **kwargs):

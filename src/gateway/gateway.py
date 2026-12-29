@@ -22,10 +22,11 @@ from src.tunneling.rpc_tunnel import (
     TunnelExhausted,
     TunnelRefused,
     TunnelUnavailable,
+    request_messages,
     service_tunnel,
 )
 from src.gateway.utils import generate_full_node_peer_info
-from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, parse_with_client_skipping, read_request_skipping, require_caller, require_father, require_valid_bibliography, simple_rpc_timeout_seconds
+from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, parse_with_client_skipping, read_caller, require_father, require_valid_bibliography, simple_rpc_timeout_seconds
 from src.manager import balance_statement, hibernation, stopping
 from src.manager.manager import ALLOW_DEBT, actor_of, add_peer_instance, descends_from_dev_client, modify_deposit, stop_instance, generate_client_or_pow_required, get_internal_service_id_by_uri, spend_mu, \
     hotplug, get_sysresources, associate_client_with_peer
@@ -69,11 +70,6 @@ def _tunnel_status(error: TunnelError) -> grpc.StatusCode:
     return grpc.StatusCode.INVALID_ARGUMENT
 
 
-# How long GenerateClient waits for a binding after it holds the Client. The caller sends
-# the binding before the Client, so a binding that is not here yet is rare.
-GENERATE_CLIENT_BINDING_GRACE_SECONDS = 0.05
-
-
 class Gateway(celaut_pb2_grpc.Gateway):
 
     def GetServiceEstimatedCost(self, request_iterator, context, **kwargs):
@@ -88,10 +84,10 @@ class Gateway(celaut_pb2_grpc.Gateway):
     def StopService(self, request_iterator, context, **kwargs):
         try:
             log.LOGGER('Stopping instance.')
-            request, client_id = parse_with_client(request_iterator, method="StopService")
+            request, caller = parse_with_client(request_iterator, context, method="StopService")
             token = (request or celaut_pb2.TokenMessage()).token
             log.LOGGER(f'    with id {token}')
-            require_father(context, token, client_id)
+            require_father(caller, token)
             # A service that declared a notice is marked to stop at its limit and the tick
             # ends it: this call does not wait, and its refund is 0 (#645).
             refunded_amount = stopping.request_stop(token=token, reason=dead_instances.FATHER_STOP)
@@ -112,9 +108,9 @@ class Gateway(celaut_pb2_grpc.Gateway):
         try:
             log.LOGGER('Modifying deposit on service.')
 
-            _input, client_id = parse_with_client(request_iterator, method="ModifyDeposit")
+            _input, caller = parse_with_client(request_iterator, context, method="ModifyDeposit")
             _input = _input or celaut_pb2.ModifyDepositInput()
-            require_father(context, _input.service_token, client_id)
+            require_father(caller, _input.service_token)
 
             success, message = modify_deposit(
                         amount_mu=from_amount(_input.difference),
@@ -138,14 +134,10 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # The Signed Peer holds its documents as blocks. The control carries the blocks that
         # the caller holds, so this node does not send them again (issue #371).
         control = StreamControl()
-        client_id = BeeClient.parse_one(
-            request_iterator, indices=rpc_input("GetPeerInfo"), timeout=simple_rpc_timeout_seconds(),
-            control=control, max_inline_size=receive_limits.request_inline_bytes("GetPeerInfo"),
-        )
-        require_caller(context, client_id.client_id if client_id else "")
+        _, request = read_caller(request_iterator, context, "GetPeerInfo")
         log.LOGGER(f'Request for instance by {context.peer()}')
         gateway_instance = generate_full_node_peer_info()
-        control.watch()
+        control.watch(request)
         yield from BeeClient.respond(gateway_instance, control=control)
 
     def ListPeers(self, request_iterator, context, **kwargs):
@@ -200,20 +192,16 @@ class Gateway(celaut_pb2_grpc.Gateway):
         nobody can test.
         """
         # The documents of the request and of the answer are blocks. The reader asks the sender
-        # to skip the blocks that this node holds, and stops when it has the request and the
-        # Client. The control carries the blocks that the caller holds, so this node does not
+        # to skip the blocks that this node holds, and stops when it has the request. The
+        # control carries the blocks that the caller holds, so this node does not
         # send them again (issue #371).
         control = StreamControl()
-        request, client_id = yield from parse_with_client_skipping(
-            request_iterator, method="ResolveNetwork", control=control)
+        request, _ = yield from parse_with_client_skipping(
+            request_iterator, context, method="ResolveNetwork", control=control)
 
         if request is None or not request.HasField("network"):
             raise Exception("ResolveNetwork needs a Service.Network to resolve.")
 
-        # Gated the same way ModifyServiceSystemResources is: a local instance is
-        # exempt (it is measured against its own declaration a few lines below
-        # instead), anyone else needs a client_id.
-        require_caller(context, client_id)
         require_valid_bibliography(context, request)
 
         log.LOGGER(
@@ -265,10 +253,9 @@ class Gateway(celaut_pb2_grpc.Gateway):
         A parent share is never reported.
         """
         # The documents of the domain are blocks. The reader asks the sender to skip the
-        # blocks that this node holds, and stops when it has the request and the Client.
-        request, client_id = yield from parse_with_client_skipping(
-            request_iterator, method="LocateShare")
-        require_caller(context, client_id)
+        # blocks that this node holds, and stops when it has the request.
+        request, _ = yield from parse_with_client_skipping(
+            request_iterator, context, method="LocateShare")
         from src.utils.shared_filesystems import NetworkShare
         from src.virtualizers.microvm.shares import holds_same_network_share
         if request is None:
@@ -287,12 +274,11 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # forged announcement, but minting a fresh Ed25519 keypair is free, so it
         # never stopped a flood of new, validly-signed ones, each still worth a DB
         # write. A client_id is what makes that expensive to repeat -- see
-        # client_gate.require_caller.
+        # client_gate.read_caller.
         # The Signed Peer holds its documents as blocks. The reader asks the sender to skip
-        # the blocks that this node holds, and stops when it has the peer and the Client.
-        peer, client_id = yield from parse_with_client_skipping(
-            request_iterator, method="IntroducePeer")
-        require_caller(context, client_id)
+        # the blocks that this node holds, and stops when it has the peer.
+        peer, _ = yield from parse_with_client_skipping(
+            request_iterator, context, method="IntroducePeer")
 
         log.LOGGER('Introduce peer method.')
         # Nobody here chose this peer: it came in over the network. Whether the caller is
@@ -315,44 +301,38 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # client_seed, a UUID4 that it chooses (issue #727). A Client with no challenge
         # is the first attempt, and on a node still below the free limit that is the
         # whole exchange. A request with no client_seed is refused.
-        # A Client, and with it a Signed Client of the caller to bind the client to the
-        # caller as a peer. Both are optional.
-        # The caller can send them in any order. The Client holds the client_seed,
-        # and the PoWRequired answer holds blocks that the caller may hold already. The
-        # control carries the skip requests for them (issue #371). A caller that asks for
-        # them keeps the request open until the answer ends, so the handler does not read
-        # to the end: it stops when it holds the Client.
-        control = StreamControl()
-        state = {"request": None, "binding": None}
-
-        def handle(message):
-            if isinstance(message, celaut_pb2.Client):
-                state["request"] = message
-            elif isinstance(message, celaut_pb2.Signed):
-                state["binding"] = message
-            if state["request"] is None:
-                return None
-            if state["binding"] is not None:
-                return 0.0
-            # The caller sends the binding first. A binding that is already on its way
-            # still gets this short wait. A binding that arrives later is lost. That is
-            # acceptable: the binding is opportunistic, and AssociateClient binds the
-            # client later.
-            return GENERATE_CLIENT_BINDING_GRACE_SECONDS
-
-        yield from read_request_skipping(
-            request_iterator, rpc_input("GenerateClient"), control, handle,
+        # The Client is the first message, and it has the small limit. The node checks the
+        # proof of work before it reads anything else. Only when it created the client it
+        # reads the second message, a Signed Client of the caller that binds the client to
+        # the caller as a peer (empty: none).
+        request, rest = BeeClient.read_first_message(
+            request_iterator, rpc_input("GenerateClient"), accepted={1},
+            max_inline_size=receive_limits.SMALL_MESSAGE_BYTES,
             timeout=simple_rpc_timeout_seconds(),
         )
-        request, binding = state["request"], state["binding"]
-        control.watch()
+
+        def read_binding():
+            binding, _ = BeeClient.read_first_message(
+                rest, {1: celaut_pb2.Signed, 2: celaut_pb2.Signed}, accepted={2},
+                max_inline_size=receive_limits.BINDING_MESSAGE_BYTES,
+                timeout=simple_rpc_timeout_seconds(), blocks=True,
+            )
+            return binding
+
+        answer = generate_client_or_pow_required(
+            client_seed=request.client_seed if request else "",
+            challenge=request.challenge if request else "",
+            solution=request.pow_solution if request else "",
+            read_binding=read_binding,
+        )
+        # The PoWRequired answer holds blocks that the caller may hold already. The control
+        # reads the skip requests for them (issue #371) from the rest of the request, and
+        # keeps nothing else of it.
+        control = StreamControl()
+        if isinstance(answer, celaut_pb2.PoWRequired):
+            control.watch(rest)
         yield from BeeClient.respond(
-                message_iterator=generate_client_or_pow_required(
-                    client_seed=request.client_seed if request else "",
-                    challenge=request.challenge if request else "",
-                    solution=request.pow_solution if request else "",
-                    binding=binding,
-                ),
+                message_iterator=answer,
                 # A copy: bee-rpc adds its own `0: bytes` entry to whatever it is
                 # handed, and this one is a module-level constant shared with the
                 # calling side.
@@ -367,26 +347,24 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # time cannot be -- IntroducePeer now requires a client_id too, so minting has
         # to happen before it, not after. This RPC is what lets that same client_id
         # get bound once IntroducePeer has actually registered the caller.
-        # The Signed Client of the caller (the binding) and the Client that it is for.
-        binding, client_id = parse_with_client(request_iterator, method="AssociateClient")
-        # The client_id being associated is itself the caller's identity here -- the
-        # same one client_gate's rate limiter keys on for every other gated RPC -- so
-        # there is nothing else to wrap it in.
-        require_caller(context, client_id)
+        # The Client that the binding is for, and the Signed Client of the caller (the
+        # binding). The client_id being associated is itself the caller's identity here.
+        binding, caller = parse_with_client(request_iterator, context, method="AssociateClient")
 
-        bound, reason = associate_client_with_peer(client_id=client_id, binding=binding)
+        bound, reason = associate_client_with_peer(client_id=caller.client_id, binding=binding)
         yield from BeeClient.respond(celaut_pb2.Ack(accepted=bound, reason=reason))
 
     def ModifyServiceSystemResources(self, request_iterator, context, **kwargs):
         log.LOGGER('Request for modify service system resources.')
-        request, client_id = parse_with_client(request_iterator, method="ModifyServiceSystemResources")
+        request, caller = parse_with_client(
+            request_iterator, context, method="ModifyServiceSystemResources")
         request = request or celaut_pb2.ModifyServiceSystemResourcesInput()
         require_valid_bibliography(context, request)
         if request.service_token:
             # The token names the instance, whoever sends it (issue #498). While the
             # father is a client, only that client may use it, as for StopService.
             token = request.service_token
-            require_father(context, token, client_id)
+            require_father(caller, token)
             if not sc.internal_instance_exists(id=token):
                 raise Exception('This node has no local instance with that token.')
         else:
@@ -491,14 +469,9 @@ class Gateway(celaut_pb2_grpc.Gateway):
         yield from GetServiceIterable(request_iterator, context)
 
     def GenerateDepositToken(self, request_iterator, context, *kwargs):
-        request = BeeClient.parse_one(
-            request_iterator, indices=rpc_input("GenerateDepositToken"), timeout=simple_rpc_timeout_seconds(),
-            max_inline_size=receive_limits.request_inline_bytes("GenerateDepositToken"),
-        )
-        client_id = request.client_id if request else ""
-        caller = require_caller(context, client_id)  # caller type = client_id or local_instance_id
+        caller, _ = read_caller(request_iterator, context, "GenerateDepositToken")
         # A client_id, or the token of the calling instance (#630): the account.
-        account_id = deposit_account(caller, client_id)
+        account_id = deposit_account(caller.id, caller.client_id)
         yield from BeeClient.respond(
                 message_iterator=celaut_pb2.TokenMessage(
                     token=generate_deposit_token(account_id=account_id)
@@ -507,9 +480,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
 
     def Payable(self, request_iterator, context, **kwargs):
         log.LOGGER('Request for payment.')
-        payment, client_id = yield from parse_with_client_skipping(
-            request_iterator, method="Payable")
-        require_caller(context, client_id)
+        payment, _ = yield from parse_with_client_skipping(
+            request_iterator, context, method="Payable")
         raw_script = get_script(payment.contract)
         # Select the payment validator by the formal of the payment protocol (#671); the
         # raw ErgoTree/propositionBytes travels as ``script`` (never a textual address).
@@ -578,17 +550,13 @@ class Gateway(celaut_pb2_grpc.Gateway):
         reads it on every tick, and one with no balance left must still be able to
         learn that.
         """
-        client = BeeClient.parse_one(
-            request_iterator, indices=rpc_input("GetClientMetrics"),
-            default=celaut_pb2.Client(), timeout=simple_rpc_timeout_seconds(),
-            max_inline_size=receive_limits.request_inline_bytes("GetClientMetrics"),
-        )
-        # A local instance passes ``require_caller`` without a client_id, and is not a
+        caller, _ = read_caller(request_iterator, context, "GetClientMetrics")
+        # A local instance is identified without a client_id, and is not a
         # client: it has no balance to read here, and no other client's to read.
-        if require_caller(context, client.client_id) != client.client_id:
+        if caller.id != caller.client_id:
             raise ClientRequired("GetClientMetrics reads the balance of a client.")
         yield from BeeClient.respond(
-                message_iterator=get_client_metrics(client_id=client.client_id),
+                message_iterator=get_client_metrics(client_id=caller.client_id),
                 indices=rpc_output("GetClientMetrics"),
         )
 
@@ -603,8 +571,9 @@ class Gateway(celaut_pb2_grpc.Gateway):
         address, anyone else by its client_id. It pays for the answer, and the charge is
         written before the node answers.
         """
-        request, client_id = parse_with_client(request_iterator, method="GetBalanceStatement")
-        caller = require_caller(context, client_id)
+        request, identified = parse_with_client(
+            request_iterator, context, method="GetBalanceStatement")
+        caller = identified.id
         request = request or celaut_pb2.BalanceStatementRequest()
         require_valid_bibliography(context, request)
         # A refusal carries a status code of its own: the caller tells "you cannot pay
@@ -651,19 +620,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
 
     def ServiceTunnel(self, request_iterator, context, **kwargs):
         try:
-            # The stream carries the leading handshake, a TunnelRequest (index 1) or a
-            # TunnelAddress (index 3, #669), and then the raw payload (index 0). All are parsed in
-            # memory — `partitions_message_mode=False` would spill every payload chunk
-            # to a temporary file, which no byte pipe can afford. The modes have the
-            # keys of the table and no other key: the parser refuses a mode for an
-            # index that the table does not have.
-            indices = rpc_input("ServiceTunnel")
             conn, relay = service_tunnel(
-                iterator=BeeClient.parse(
-                    request_iterator,
-                    indices=indices,
-                    partitions_message_mode={index: True for index in indices},
-                ),
+                iterator=request_messages(request_iterator),
                 is_active=context.is_active,
                 caller=context.peer(),
             )

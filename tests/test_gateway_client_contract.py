@@ -1,7 +1,7 @@
 """Callers and gateway agree on who has to present a Client, and say so when one is missing.
 
 Every RPC the gateway gates (``client_gate.parse_with_client``) reads its payload at
-index 1 and the Client at index 2. These pin the places that disagreed with that:
+index 1 and the Client at index 2, and the Client is the first message. These pin the places that disagreed with that:
 an outbound Payable that never sent a Client, a refresh asking GetPeerInfo with no
 client_id, and a StartService that answered a caller without one with an empty stream
 instead of an error.
@@ -22,7 +22,11 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 START_SERVICE_IMPORT_ERROR = None
 try:
+    from bee_rpc import client as bee
+    from protos.gateway_bee import StartService_input_indices
+    from src.gateway import client_gate
     from src.gateway.client_gate import ClientRequired
+    from src.gateway.iterables import abstract_input_service_iterable as base
     from src.gateway.iterables import start_service_iterable
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     START_SERVICE_IMPORT_ERROR = import_exc
@@ -40,7 +44,7 @@ class OutboundCallsCarryAClientTests(unittest.TestCase):
             {1: celaut_pb2.Payment, 2: celaut_pb2.Client},
         )
         self.assertEqual(
-            kwargs["input"], [payment, celaut_pb2.Client(client_id="c" * 32)]
+            kwargs["input"], [celaut_pb2.Client(client_id="c" * 32), payment]
         )
 
     def test_a_refresh_reuses_the_client_held_at_that_peer(self):
@@ -66,85 +70,32 @@ class OutboundCallsCarryAClientTests(unittest.TestCase):
     START_SERVICE_IMPORT_ERROR is not None,
     f"Missing runtime dependencies: {START_SERVICE_IMPORT_ERROR}",
 )
-class StartServiceWithoutAClientTests(unittest.TestCase):
-    def _iterable(self, *, generated=False, caller_checked=None):
-        iterable = start_service_iterable.StartServiceIterable.__new__(
-            start_service_iterable.StartServiceIterable
-        )
-        iterable.context = mock.MagicMock()
-        iterable.client_id = None
-        iterable.service_hash = "a" * 64
-        iterable.service_saved = True
-        iterable.generated = generated
-        iterable._caller_checked = generated if caller_checked is None else caller_checked
-        return iterable
-
-    def test_a_stream_ending_without_a_client_is_refused(self):
-        with mock.patch.object(
-            start_service_iterable, "require_caller", side_effect=ClientRequired("no")
-        ):
-            with self.assertRaises(ClientRequired):
-                self._iterable().final()
-
-    def test_a_served_request_is_not_checked_again(self):
-        with mock.patch.object(start_service_iterable, "require_caller") as require:
-            self._iterable(generated=True).final()
-        require.assert_not_called()
-
-    def test_a_checked_caller_whose_launch_failed_is_not_checked_again(self):
-        # Each check counts against the client's rate limit, and a second one could
-        # hide the launch error behind "calling too fast".
-        with mock.patch.object(start_service_iterable, "require_caller") as require:
-            self._iterable(generated=False, caller_checked=True).final()
-        require.assert_not_called()
-
-
-@unittest.skipIf(
-    START_SERVICE_IMPORT_ERROR is not None,
-    f"Missing runtime dependencies: {START_SERVICE_IMPORT_ERROR}",
-)
 class StartServiceChecksTheCallerOnceTests(unittest.TestCase):
     """The whole stream, start to final(): ``require_caller`` runs one time only."""
 
-    def _iterable(self, client_id):
-        iterable = start_service_iterable.StartServiceIterable.__new__(
-            start_service_iterable.StartServiceIterable
-        )
-        iterable.parser_iterator = iter([celaut_pb2.Client(client_id=client_id)])
-        iterable.context = mock.MagicMock()
-        iterable.configuration = None
-        iterable.client_id = None
-        iterable.recursion_guard_token = None
-        iterable.recursion_guard_hops = None
-        iterable._caller_checked = False
-        iterable.service_hash = "a" * 64
-        iterable.service_saved = True
-        iterable.generated = False
-        iterable.hashes = set()
-        iterable.metadata = registry_pb2.Metadata()
-        return iterable
-
-    def _run(self, iterable, require_caller):
-        from src.gateway.iterables import abstract_input_service_iterable as base
-        with mock.patch.object(base, "require_caller", require_caller), \
-                mock.patch.object(start_service_iterable, "require_caller", require_caller):
-            list(iter(iterable))
+    def _run(self, require_caller):
+        buffers = bee.serialize_to_buffer(
+            message_iterator=[celaut_pb2.Client(client_id="c" * 32),
+                              celaut_pb2.Hash(type=b"t", value=b"v")],
+            indices=dict(StartService_input_indices))
+        with mock.patch.object(client_gate, "require_caller", require_caller), \
+                mock.patch.object(base, "find_service_hash", return_value=("a" * 64, True)):
+            list(start_service_iterable.StartServiceIterable(buffers, mock.MagicMock()))
 
     def test_a_launch_that_fails_checks_the_caller_once(self):
         require = mock.MagicMock()
-        iterable = self._iterable("c" * 32)
         with mock.patch.object(
             start_service_iterable.StartServiceIterable, "generate",
             side_effect=RuntimeError("launch failed"),
         ):
             with self.assertRaisesRegex(RuntimeError, "launch failed"):
-                self._run(iterable, require)
+                self._run(require)
         require.assert_called_once()
 
     def test_a_refused_caller_is_checked_once(self):
         require = mock.MagicMock(side_effect=ClientRequired("unknown client"))
         with self.assertRaises(ClientRequired):
-            self._run(self._iterable("c" * 32), require)
+            self._run(require)
         require.assert_called_once()
 
 

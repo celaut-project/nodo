@@ -36,7 +36,7 @@ from bee_rpc.utils import Enviroment, block_id_from_pointer, locate_block
 
 from protos import celaut_pb2 as pb, celaut_pb2_grpc as rpc
 from protos.gateway_bee import rpc_input
-from src.gateway import client_pow, gateway as gateway_module
+from src.gateway import client_gate, client_pow, gateway as gateway_module
 from src.gateway.client_gate import parse_with_client, parse_with_client_skipping
 from src.gateway.iterables import list_peers_iterable
 from src.manager import networks, pow_networks
@@ -55,7 +55,8 @@ def serve_one_pow_peer() -> None:
     networks.sc = Mock(**{"get_local_instance_envs.return_value": None,
                           "get_internal_father_id.return_value": ""})
     caller = {"client_id": ""}
-    gateway_module.require_caller = lambda context, client: caller.update(client_id=client)
+    client_gate.require_caller = (
+        lambda context, client: caller.update(client_id=client) or client or "local")
     resolve = networks.resolve_network_for_peer
 
     def resolve_network_for_peer(network, *args, **kwargs):
@@ -95,10 +96,10 @@ def main(block_dir: str, pace: float = 0.0) -> None:
     peers = [signed_peer(identity_index=i) for i in range(2)]
     gateway_module.generate_full_node_peer_info = lambda fresh=False: peers[0]
     serve_one_pow_peer()
-    list_peers_iterable.require_caller = lambda context, client: None
     list_peers_iterable.ListPeersIterable._peers = lambda self: iter(peers)
-    def generate_client_or_pow_required(client_seed="", binding=None, **kwargs):
+    def generate_client_or_pow_required(client_seed="", read_binding=None, **kwargs):
         # The real GenerateClient handler calls this. Print what it received.
+        binding = read_binding() if read_binding else None
         mark = hashlib.sha256(binding.SerializeToString()).hexdigest() if binding else "-"
         print("RECEIVED GenerateClient", client_seed or "-", mark, flush=True)
         return client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000)
@@ -120,15 +121,15 @@ def main(block_dir: str, pace: float = 0.0) -> None:
 
         def Payable(self, request_iterator, context, **kwargs):
             payment, _ = yield from parse_with_client_skipping(
-                request_iterator, method="Payable")
+                request_iterator, context, method="Payable")
             print("RECEIVED Payable", hashlib.sha256(payment.SerializeToString()).hexdigest(),
                   flush=True)
             yield from BeeClient.respond()
 
         def IntroducePeer(self, request_iterator, context, **kwargs):
-            peer, client_id = yield from parse_with_client_skipping(
-                request_iterator, method="IntroducePeer")
-            if not client_id:
+            peer, caller = yield from parse_with_client_skipping(
+                request_iterator, context, method="IntroducePeer")
+            if not caller.client_id:
                 raise Exception("IntroducePeer needs a Client.")
             print("RECEIVED IntroducePeer", hashlib.sha256(peer.SerializeToString()).hexdigest(),
                   flush=True)

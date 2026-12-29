@@ -61,8 +61,8 @@ class ClientPeerBindingTests(unittest.TestCase):
     def _binding(self, client_id: str, key=None) -> dict:
         """The Signed Client of the peer (the key ``key``) over the seed ``client_id``."""
         from src.identity import signed
-        return {"binding": signed.wrap_with(celaut_pb2.Client(client_seed=client_id),
-                                            key or self._peer_key)}
+        binding = signed.wrap_with(celaut_pb2.Client(client_seed=client_id), key or self._peer_key)
+        return {"read_binding": lambda: binding}
 
     def test_a_verified_binding_associates_the_new_client_with_the_peer(self):
         client_id = uuid4().hex
@@ -84,8 +84,8 @@ class ClientPeerBindingTests(unittest.TestCase):
     def test_a_bad_signature_still_creates_the_client_but_does_not_associate_it(self):
         client_id = uuid4().hex
         result = manager.generate_client_or_pow_required(
-            client_seed=client_id, binding=celaut_pb2.Signed(
-                body=self._binding(client_id)["binding"].body, signature=b"\x00" * 64),
+            client_seed=client_id, read_binding=lambda: celaut_pb2.Signed(
+                body=self._binding(client_id)["read_binding"]().body, signature=b"\x00" * 64),
         )
         self.assertEqual(result.client_id, make_client_id(client_id))
         self.assertIsNone(self.sc.get_peer_local_client_id(peer_id=self.peer_id))

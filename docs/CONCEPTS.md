@@ -302,6 +302,12 @@ as the difficulty. The difficulty starts at 1 and rises by one for each
 free, any new seed works. A request with no seed, or with a seed that is not a UUID4, is
 refused.
 
+The `Client` (the seed and, if the node asks for them, the challenge and the solution) is
+the first message of the request, at most 64 KiB. The node checks it before it reads
+anything else. The second message is the binding, a `Signed` of at most 1 MiB that links
+the new client to the identity of the caller (an empty `Signed` for no binding). The node
+reads it only after it made the client. A bad binding does not remove the client.
+
 The node stores nothing while the caller works. The challenge carries the `client_seed`,
 a nonce and the difficulty under an HMAC the node computes with a secret derived from
 its identity mnemonic, so it can re-derive on the retry what it issued without having
@@ -337,7 +343,8 @@ independent of the PoW key and it survives a restart. The caller must use the re
 node as opaque. The `Client` message has both fields: `client_seed` only in
 `GenerateClient`, `client_id` in everything else.
 
-Every gated RPC (`require_caller`) checks in this order: the tag (CPU only), the
+In each gated RPC the `Client` is the first message of the request, and the node checks it
+before it reads the rest. Every gated RPC (`require_caller`) checks in this order: the tag (CPU only), the
 rate-limit window, then the database. An id that this node did not issue does no
 database read in the client check and takes no slot in the window, so a flood of random
 ids cannot evict the state of real clients. The tag does not say that the client still

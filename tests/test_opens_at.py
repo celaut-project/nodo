@@ -21,7 +21,7 @@ class OpensAtTests(unittest.TestCase):
         iterable = avail_mod.GetResourceAvailabilityIterable(iter([]), MagicMock())
         with patch.object(avail_mod, "parse_with_client_skipping",
                           side_effect=parsed(celaut.ResourceAvailabilityRequest(), "c")), \
-                patch.object(avail_mod, "require_caller"), \
+                patch("src.gateway.client_gate.require_caller"), \
                 patch.object(avail_mod, "executes_locally", return_value=executes), \
                 patch.object(avail_mod.QueryCache, "get_or_compute",
                              side_effect=lambda key, ttl, compute: {"can_execute": True}), \

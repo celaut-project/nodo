@@ -166,7 +166,7 @@ class AvailabilityWhileNotExecutingTests(unittest.TestCase):
         answers = []
         with patch.object(avail_mod, "executes_locally", side_effect=lambda: self.executes), \
                 patch.object(avail_mod, "parse_with_client_skipping", side_effect=parsed(request, "c")), \
-                patch.object(avail_mod, "require_caller"), \
+                patch("src.gateway.client_gate.require_caller"), \
                 patch.object(avail_mod.activity_window, "is_open",
                              side_effect=lambda: self.window_open), \
                 patch.object(avail_mod.activity_window, "closed_reason", return_value="closed"), \

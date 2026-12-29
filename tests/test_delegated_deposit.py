@@ -1300,7 +1300,7 @@ class DelegatedStopReturnsTheDepositTests(unittest.TestCase):
         harness = _StopHarness()
         harness.run()
 
-        token, client = harness.sent
+        client, token = harness.sent
         self.assertEqual(token.token, PEER_TOKEN)
         self.assertEqual(client.client_id, OUR_CLIENT_ON_PEER)
 
@@ -1391,7 +1391,7 @@ class DelegatedDepositModificationTests(unittest.TestCase):
         sent = []
 
         def client_grpc(**kwargs):
-            message, client = kwargs["input"]
+            client, message = kwargs["input"]
             self.assertEqual(client.client_id, OUR_CLIENT_ON_PEER)
             sent.append(message)
             return celaut.Ack(

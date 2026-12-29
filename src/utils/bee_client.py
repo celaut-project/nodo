@@ -55,11 +55,12 @@ Dir = bee.Dir
 
 
 def _with_client(message, client_id: str):
-    """``message`` as the input of a ``token+client`` RPC: with the ``Client`` at its
-    index when there is a ``client_id``, alone when there is none."""
+    """``message`` as the input of a request: the ``Client`` first when there is a
+    ``client_id``, ``message`` alone when there is none. The node that gets the request
+    reads and checks the ``Client`` before the rest (``client_gate.read_caller``)."""
     if not client_id:
         return message
-    return [message, celaut_pb2.Client(client_id=client_id)]
+    return [celaut_pb2.Client(client_id=client_id), message]
 
 
 class BeeClient:
@@ -105,6 +106,51 @@ class BeeClient:
             max_inline_size=max_inline_size,
         )
         return BeeClient._bounded(generator, timeout) if timeout else generator
+
+    @staticmethod
+    def read_first_message(request_iterator, indices, accepted, max_inline_size: int, timeout: float,
+                           blocks: bool = False):
+        """The first message of a request, parsed with its own limit, and the rest of the
+        stream: ``(message_or_None, rest)``. Parse ``rest`` with a second call.
+
+        It reads the first message only if its bee-rpc index is in ``accepted``. Of any
+        other message it reads one buffer, puts it back, and gives None. The message stays
+        in memory, at most ``max_inline_size`` bytes. It reads no buffer after the message,
+        also when the message is empty (the value is then None).
+
+        With ``blocks`` False, a message with a block raises ``ValueError``: a block can
+        make the parser read a block of this node. ``indices`` needs the index 1.
+        """
+        buffers = iter(request_iterator)
+
+        def one_message(first):
+            for buffer in itertools.chain([first], buffers):
+                if not blocks and buffer.HasField("block"):
+                    raise ValueError("The first message of a request has no blocks.")
+                yield buffer
+                # The end of a message, as bee-rpc finds it.
+                if buffer.separator or not any(map(buffer.HasField, ("chunk", "head", "block"))):
+                    return
+
+        def read():
+            first = next(buffers, None)
+            if first is None:
+                yield None, buffers
+                return
+            # A buffer with no head is at index 1 (bee-rpc).
+            if (first.head.index if first.HasField("head") else 1) not in accepted:
+                yield None, itertools.chain([first], buffers)
+                return
+            message = one_message(first)
+            value = next(BeeClient.parse(
+                message, indices=dict(indices), max_inline_size=max_inline_size,
+            ), None)
+            # The parser stops at the end of a block, before the separator of the message.
+            for _ in message:
+                pass
+            yield value, buffers
+
+        return next(BeeClient._bounded(read(), timeout))
 
     @staticmethod
     def parse_one(
@@ -311,7 +357,7 @@ class BeeClient:
     ) -> Optional[celaut_pb2.Ack]:
         """Give a peer one signed off-chain reputation proof (#652). Its answer says if it
         took the proof and, if not, why."""
-        input_messages = [proof, celaut_pb2.Client(client_id=client_id)] if client_id else proof
+        input_messages = _with_client(proof, client_id)
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).PushReputationProof,
             input=input_messages,
@@ -329,7 +375,7 @@ class BeeClient:
         """The object with ``digest`` that a peer publishes, as it sends it. The caller
         checks the digest. A peer that does not hold it raises ``grpc.RpcError`` with
         ``NOT_FOUND``. An answer over ``max_bytes`` raises ``MessageTooLarge``."""
-        input_messages = [digest, celaut_pb2.Client(client_id=client_id)] if client_id else digest
+        input_messages = _with_client(digest, client_id)
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetObject,
             input=input_messages,
@@ -364,9 +410,8 @@ class BeeClient:
     ) -> Optional[celaut_pb2.Ack]:
         """Give a peer one succession (#730). Its answer says if it took it and, if not, why.
         The documents of the schemes go as blocks."""
-        items = [succession]
-        if client_id:
-            items.append(celaut_pb2.Client(client_id=client_id))
+        items = [celaut_pb2.Client(client_id=client_id)] if client_id else []
+        items.append(succession)
         return BeeClient.call_one(
             method=succession_pb2_grpc.SuccessionsStub(channel).Push,
             input=succession_wire.wire(items),
@@ -374,8 +419,8 @@ class BeeClient:
             indices_parser=succession_bee.rpc_output("Push"),
             max_inline_size=receive_limits.answer_inline_bytes("Push"),
             timeout=timeout,
-            # The peer asks this node to skip the blocks that it holds. It stops reading at the
-            # Client, so it needs one: with block_skip the request stays open.
+            # The peer asks this node to skip the blocks that it holds. With no Client it
+            # refuses the call, so there is nothing to skip.
             block_skip=bool(client_id),
         )
 
@@ -401,7 +446,7 @@ class BeeClient:
             client_id: str = "",
             timeout: Optional[float] = None,
     ) -> Optional[celaut_pb2.Ack]:
-        input_messages = [peer, celaut_pb2.Client(client_id=client_id)] if client_id else peer
+        input_messages = _with_client(peer, client_id)
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).IntroducePeer,
             input=input_messages,
@@ -409,9 +454,8 @@ class BeeClient:
             indices_parser=rpc_output("IntroducePeer"),
             max_inline_size=receive_limits.answer_inline_bytes("IntroducePeer"),
             timeout=timeout,
-            # The peer asks this node to skip the blocks that it holds. It stops reading
-            # at the Client, so it needs one: with no Client the peer waits for the end of
-            # the request, and block_skip keeps the request open.
+            # The peer asks this node to skip the blocks that it holds. With no Client it
+            # refuses the call, so there is nothing to skip.
             block_skip=bool(client_id),
         )
 
@@ -424,7 +468,10 @@ class BeeClient:
             binding: Optional[Union[celaut_pb2.Signed, descriptor_blocks.SignedBlocks]] = None,
             timeout: Optional[float] = None,
     ) -> Optional[Union[celaut_pb2.Client, celaut_pb2.PoWRequired]]:
-        """``client_seed`` is the UUID4 that the caller chose, required; the answer holds the
+        """``Client & Signed -> Client | PoWRequired``: the ``Client`` first, and then the
+        binding, or an empty ``Signed`` when there is none.
+
+        ``client_seed`` is the UUID4 that the caller chose, required; the answer holds the
         ``client_id`` to use from then on;
         ``challenge``/``pow_solution`` are only set on the retry that answers a
         ``PoWRequired`` (issue #361); ``binding``, a ``Signed`` ``Client`` of the caller
@@ -438,25 +485,22 @@ class BeeClient:
             message.challenge = challenge
         if pow_solution:
             message.pow_solution = pow_solution
-        # The binding goes first and the Client goes last. The server stops reading when it
-        # holds the Client, and it waits only a short time for a binding after that.
-        # With a Client, the PoWRequired answer holds blocks. Tell the peer which blocks this
-        # node holds, so that it skips them. With block_skip the request stays open until the
-        # answer ends, and the server waits for a Client. So a call without a client_id keeps
-        # the old form.
+        # The Client goes first: the peer checks the proof of work before it reads the binding.
+        # The PoWRequired answer holds blocks. Tell the peer which blocks this node holds, so
+        # that it skips them. With block_skip the request stays open until the answer ends, so
+        # an empty Signed says that there is no binding.
         # No keep_blocks here, unlike get_peer_info. In Dir mode, bee-rpc 0.0.8 fails to read
         # a PoWRequired ("Invalid block on _.json file"), with or without a skipped block. So
         # this node reads the answer in memory and does not save the blocks that it gets.
         # Those blocks are the texts of the contract. The node has them in its own files
         # (src/utils/descriptor_block_index.py).
-        with_client = True
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GenerateClient,
-            input=[binding, message] if binding is not None else message,
+            input=[message, binding if binding is not None else celaut_pb2.Signed()],
             indices_parser=rpc_output("GenerateClient"),
             indices_serializer=rpc_input("GenerateClient"),
             timeout=timeout,
-            block_skip=with_client,
+            block_skip=True,
         )
 
     @staticmethod
@@ -468,7 +512,7 @@ class BeeClient:
         ``Signed`` ``Client`` of the caller over ``client_id``. The answer is an Ack."""
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).AssociateClient,
-            input=[binding, celaut_pb2.Client(client_id=client_id)],
+            input=[celaut_pb2.Client(client_id=client_id), binding],
             indices_parser=rpc_output("AssociateClient"),
             max_inline_size=receive_limits.answer_inline_bytes("AssociateClient"),
             indices_serializer=rpc_input("AssociateClient"),
@@ -479,7 +523,7 @@ class BeeClient:
             channel, network: celaut_pb2.Service.Network, timeout: Optional[float] = None,
             client_id: str = "", extras: Sequence[celaut_pb2.Descriptor] = (),
     ) -> Optional[celaut_pb2.ConfigurationFile.NetworkResolution]:
-        """``NetworkResolutionRequest & Client -> NetworkResolution``. ``network`` is in
+        """``Client & NetworkResolutionRequest -> NetworkResolution``. ``network`` is in
         catalog form, and it does not change. ``extras`` is the list that
         ``network_domain.local_form`` filled.
 
@@ -491,7 +535,7 @@ class BeeClient:
         request = celaut_pb2.NetworkResolutionRequest(network=network)
         request.bibliography.extend(
             descriptor_file.message_bibliography([request], extras=extras))
-        input_messages = [request, celaut_pb2.Client(client_id=client_id)] if client_id else request
+        input_messages = _with_client(request, client_id)
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).ResolveNetwork,
             input=input_messages,
@@ -516,13 +560,13 @@ class BeeClient:
         network share now (#268)?
 
         The documents of the domain go as blocks. With ``block_skip`` the peer stops the
-        blocks that it holds. The request then stays open until the answer ends, and the
-        peer waits for a ``Client``: a call with no ``client_id`` has no ``block_skip``."""
+        blocks that it holds, and the request then stays open until the answer ends. A call
+        with no ``client_id`` is refused, and has no ``block_skip``."""
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).LocateShare,
             input=[
-                share.to_request(),
                 celaut_pb2.Client(client_id=client_id),
+                share.to_request(),
             ],
             indices_serializer=rpc_input("LocateShare"),
             indices_parser=rpc_output("LocateShare"),
@@ -592,8 +636,8 @@ class BeeClient:
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetBalanceStatement,
             input=[
-                request,
                 celaut_pb2.Client(client_id=client_id),
+                request,
             ],
             indices_serializer=rpc_input("GetBalanceStatement"),
             indices_parser=rpc_output("GetBalanceStatement"),
@@ -613,15 +657,15 @@ class BeeClient:
     @staticmethod
     def payable(channel, payment: celaut_pb2.Payment, client_id: str) -> None:
         """``Client & Payment -> Empty``. The peer gates Payable like every RPC but
-        GenerateClient (``client_gate.parse_with_client``: payload at 1, Client at 2),
-        so a Payment sent without a Client is refused before it is ever validated.
+        GenerateClient (``client_gate.read_caller``: Client at 2 and first, payload at 1),
+        so a Payment sent without a Client is refused before it is ever read.
 
         The Payment holds the documents of the contract as blocks. The peer asks this
         node to skip the blocks that it holds, so ``block_skip`` is on. The peer stops
-        reading at the Client, which is always given."""
+        reading at the Payment."""
         BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).Payable,
-            input=[payment, celaut_pb2.Client(client_id=client_id)],
+            input=[celaut_pb2.Client(client_id=client_id), payment],
             indices_serializer=rpc_input("Payable"),
             indices_parser=rpc_output("Payable"),
             max_inline_size=receive_limits.answer_inline_bytes("Payable"),
@@ -635,7 +679,7 @@ class BeeClient:
             timeout: Optional[float] = None,
             client_id: str = "",
     ) -> Optional[celaut_pb2.ResourceAvailability]:
-        """``ResourceAvailabilityRequest & Client -> ResourceAvailability``: could the peer
+        """``Client & ResourceAvailabilityRequest -> ResourceAvailability``: could the peer
         run one instance of this container, of this architecture (#459)? ``request`` is in
         catalog form, and it does not change.
 
@@ -649,7 +693,7 @@ class BeeClient:
             request = container_of_question(request)
         request = celaut_pb2.ResourceAvailabilityRequest(container=request)
         request.bibliography.extend(descriptor_file.message_bibliography([request]))
-        input_messages = [request, celaut_pb2.Client(client_id=client_id)] if client_id else request
+        input_messages = _with_client(request, client_id)
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetResourceAvailability,
             input=input_messages,
@@ -705,7 +749,7 @@ class BeeClient:
 
     @staticmethod
     def stop_service(channel, token: str, client_id: str = "") -> Optional[celaut_pb2.Refund]:
-        """``TokenMessage & Client -> Refund``. ``client_id`` is who started the instance
+        """``Client & TokenMessage -> Refund``. ``client_id`` is who started the instance
         when that is a client of the node at ``channel`` -- for a child that this node
         delegated there, this node's own client_id on that peer. Empty sends only the
         token, which is enough for an instance whose father is not a client (#597)."""
@@ -722,7 +766,7 @@ class BeeClient:
             channel, difference: celaut_pb2.Amount, service_token: str,
             timeout: Optional[float] = None, client_id: str = "",
     ) -> Optional[celaut_pb2.Ack]:
-        """``ModifyDepositInput & Client -> Ack``. ``client_id`` as in
+        """``Client & ModifyDepositInput -> Ack``. ``client_id`` as in
         ``stop_service``: both signs of ``difference`` need it when the father is a client."""
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).ModifyDeposit,
@@ -753,10 +797,8 @@ class BeeClient:
         ``Client(client_id="")`` would not even be a no-op to send -- protobuf
         serializes an all-default message to zero bytes, which bee_rpc's framing
         cannot tell apart from no message at all, so omitting it costs nothing.
-        ``GetServiceIterable`` waits for both a Client and a resolving Hash, in
-        whichever order they arrive, up to ``client_gate.simple_rpc_timeout_seconds``
-        -- a caller that never sends one just spends that whole wait before the
-        server falls back to treating it as unauthenticated.
+        The ``Client`` goes first. ``GetServiceIterable`` refuses a caller that is not
+        a local instance and sends no ``Client``.
         """
         input_messages = [celaut_pb2.Client(client_id=client_id), hash_message] if client_id \
             else hash_message

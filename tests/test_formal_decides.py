@@ -632,7 +632,7 @@ class LedgerPaymentTests(_Database):
         envs = SimpleNamespace(payment_process_validators=lambda: {
             self.key: lambda amount, token, ledger, script, xattrs: asked.append(ledger) or True})
         with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=parsed(message)), \
-                mock.patch.object(gateway, "require_caller"), \
+                mock.patch("src.gateway.client_gate.require_caller"), \
                 mock.patch.object(payment_process, "_payment_envs", return_value=envs), \
                 mock.patch.object(payment_process, "_donation_accrual"):
             try:
@@ -854,7 +854,7 @@ class PaymentEndToEndTests(_Database):
 
             with mock.patch.object(manager, "get_client_id_on_other_peer",
                                    return_value=self.CLIENT), \
-                    mock.patch.object(gateway, "require_caller"), \
+                    mock.patch("src.gateway.client_gate.require_caller"), \
                     mock.patch.object(payment_process, "peer_channel"), \
                     mock.patch.object(payment_process, "COMMUNICATION_ATTEMPTS", 1), \
                     mock.patch.object(payment_process, "_reputation_interface"), \
