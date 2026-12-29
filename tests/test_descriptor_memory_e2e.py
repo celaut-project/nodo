@@ -28,7 +28,7 @@ import time
 
 import pytest
 
-from tests.descriptor_memory_child import ANNOUNCEMENT_OPS, MB, SERVICE_OPS
+from tests.descriptor_memory_child import ANNOUNCEMENT_OPS, INLINE_OPS, MB, SERVICE_OPS
 
 GIB = 1024 * MB
 BIG = os.environ.get("NODO_TEST_HUGE") == "1"
@@ -36,12 +36,15 @@ BIG = os.environ.get("NODO_TEST_HUGE") == "1"
 LIMIT = 96 * MB
 GROWTH = (24 if BIG else 12) * MB
 
-# The announcement has the limit of a received message (256 MiB).
-SIZES = ({"announcement": (100 * MB, 200 * MB), "service": (192 * MB, 384 * MB)} if BIG else
-         {"announcement": (32 * MB, 64 * MB), "service": (48 * MB, 96 * MB)})
+# The announcement has the limit of a received message (256 MiB). ``inline`` is a service
+# that comes with its texts inline.
+SIZES = ({"announcement": (100 * MB, 200 * MB), "service": (192 * MB, 384 * MB),
+          "inline": (192 * MB, 384 * MB)} if BIG else
+         {"announcement": (32 * MB, 64 * MB), "service": (48 * MB, 96 * MB),
+          "inline": (48 * MB, 96 * MB)})
 HUGE = 2 * GIB + 256 * MB
-OPERATIONS = {"announcement": ANNOUNCEMENT_OPS, "service": SERVICE_OPS}
-BUILDS = ("announcement_build", "service_build")
+OPERATIONS = {"announcement": ANNOUNCEMENT_OPS, "service": SERVICE_OPS, "inline": INLINE_OPS}
+BUILDS = ("announcement_build", "service_build", "inline_build")
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -129,7 +132,7 @@ def _run(kind, size, root):
         # An operation that only reads does not stop the next ones.
         if results[name]["error"] and name in (
                 "announcement_build", "announcement_store", "service_build", "service_send",
-                "service_receive", "service_store"):
+                "service_receive", "service_store", "inline_build", "inline_validate"):
             failed = name
     return results
 
@@ -219,6 +222,11 @@ def test_an_announcement_with_big_texts_does_not_grow_the_memory(runs, name):
 @pytest.mark.parametrize("name", _cases("service"))
 def test_a_service_with_big_texts_does_not_grow_the_memory(runs, name):
     _check(runs("service"), name)
+
+
+@pytest.mark.parametrize("name", _cases("inline"))
+def test_a_service_that_comes_inline_does_not_grow_the_memory(runs, name):
+    _check(runs("inline"), name)
 
 
 @pytest.fixture(scope="module")

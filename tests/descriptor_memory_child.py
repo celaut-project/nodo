@@ -31,6 +31,7 @@ ANNOUNCEMENT_OPS = ("announcement_build", "announcement_receive", "announcement_
 SERVICE_OPS = ("service_build", "service_send", "service_receive", "service_validate",
                "service_identify", "service_store", "service_compare", "service_decide", "service_define",
                "service_resolve", "service_record", "service_report")
+INLINE_OPS = ("inline_build", "inline_import", "inline_validate", "inline_store")
 
 
 def _paths(root, side):
@@ -597,6 +598,118 @@ def service_report(root, size):
     return _started(root, lambda spec: reports.build_report(
         "id", spec, shares=inspect_service._shares(spec),
         node=inspect_service._node_context(spec)))
+
+
+# -- A service that a peer sends with its big texts inline (#952) ----------------------------
+
+#: The number of big texts of the service.
+INLINE_TEXTS = 4
+
+
+def _inline_pieces(size):
+    """The bytes of a service with ``size`` bytes of texts, all inline, in pieces."""
+    from protos import celaut_pb2 as celaut
+    from tests.test_received_signed import varint
+
+    def head(number, length):
+        return varint(number << 3 | 2) + varint(length)
+
+    service = celaut.Service(prose="a service with inline texts")
+    service.container.architecture.parts.add().text = b"linux/amd64"
+    # ``bibliography`` is the last field of a Service.
+    yield service.SerializeToString()
+    each = size // INLINE_TEXTS
+    number = celaut.Service.DESCRIPTOR.fields_by_name["bibliography"].number
+    for index in range(INLINE_TEXTS):
+        part = len(head(1, each)) + each  # The text of a Part.
+        entry = len(head(1, part)) + part  # The Part of a Descriptor.
+        yield head(number, entry) + head(1, part) + head(1, each)
+        yield from _text(f"inline-{index}", each)
+
+
+def inline_build(root, size):
+    """The service in one file, as a receive gives it, and as a ``.celaut.bee``."""
+    from bee_rpc.client import Dir, serialize_to_buffer
+
+    from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
+    from src.utils.hashing import get_configured_hash_spec, hash_stream
+
+    paths = _node(root, "receiver")
+
+    def operation():
+        spec = get_configured_hash_spec()
+        service_id = hash_stream(_inline_pieces(size), spec).hex()
+        path = os.path.join(paths["cache"], "received")
+        with open(path, "wb") as f:
+            f.writelines(_inline_pieces(size))
+        record = registry_pb2.Metadata(hashtag=registry_pb2.Metadata.HashTag(
+            hash=[celaut.Hash(type=spec.id_bytes, value=bytes.fromhex(service_id))]))
+        with open(os.path.join(root, "service.bee"), "wb") as f:
+            for buffer in serialize_to_buffer(
+                    iter([record, Dir(dir=path, _type=celaut.Service)]),
+                    indices={1: registry_pb2.Metadata, 2: celaut.Service}):
+                data = buffer.SerializeToString()
+                f.write(len(data).to_bytes(4, "big") + data)
+        _state(root, id=service_id, received=path)
+
+    return operation
+
+
+def inline_import(root, size):
+    """``nodo import`` of the service: receive, checks and store."""
+    from src.commands import import_bee
+
+    paths = _node(root, "importer")
+    state = _state(root)
+    for name, value in (("REGISTRY", paths["registry"]),
+                        ("METADATA_REGISTRY", paths["metadata"]),
+                        ("BLOCKDIR", paths["blocks"]), ("VALIDATE_ON_IMPORT", True)):
+        setattr(import_bee, name, value)
+
+    def operation():
+        with patch("src.utils.partial_service.REGISTRY", paths["registry"]):
+            assert import_bee.import_bee(os.path.join(root, "service.bee")) == state["id"]
+
+    return operation
+
+
+def inline_validate(root, size):
+    """What the node does before it keeps a received service."""
+    from src.utils import service_canonical
+
+    _node(root, "receiver")
+    state = _state(root)
+
+    def operation():
+        directory = state["received"]
+        service_canonical.verify_received_id(directory, state["id"])
+        service_canonical.block_inline_texts(directory, "The service")
+        service_canonical.enforce_spec_path(directory, "The service")
+        service_canonical.enforce_bibliography_path(directory, "The service")
+
+    return operation
+
+
+def inline_store(root, size):
+    """``save_service`` of the received service."""
+    from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
+    from src.gateway import utils as gateway_utils
+    from src.utils.hashing import get_configured_hash_spec
+
+    paths = _node(root, "receiver")
+    state = _state(root)
+    spec = get_configured_hash_spec()
+    record = registry_pb2.Metadata(hashtag=registry_pb2.Metadata.HashTag(
+        hash=[celaut.Hash(type=spec.id_bytes, value=bytes.fromhex(state["id"]))]))
+
+    def operation():
+        assert gateway_utils.save_service(
+            metadata=record, service_dir=state["received"], service_hash=state["id"])
+        assert os.path.isdir(paths["registry"] + state["id"])
+
+    return operation
 
 
 def _status(name):
