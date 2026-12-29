@@ -383,8 +383,12 @@ def read_derivation(pair: celaut_pb2.DescriptorPair, content: bytes, bibliograph
 
     Give ``(first, second, pairs)``: the local hashes of the two descriptors of the object,
     and the pairs ``(old, new)`` of the derivation as local hashes. Give ``None`` if a part
-    breaks a rule, if two pairs have equal old descriptors, or if the first descriptor with
-    each old reference replaced by the new one is not equal to the second by structure.
+    breaks a rule, if two pairs have equal old descriptors, if a pair replaces no direct
+    reference of the first descriptor, or if the first descriptor with each old reference
+    replaced by the new one is not equal to the second by structure.
+
+    Because each pair replaces one reference or more, its two descriptors are parts of the
+    two descriptors of the object. So the bases of derived claims cannot make a cycle.
     """
     try:
         derivation = celaut_pb2.DescriptorDerivation.FromString(bytes(content))
@@ -405,11 +409,15 @@ def read_derivation(pair: celaut_pb2.DescriptorPair, content: bytes, bibliograph
         made = celaut_pb2.Descriptor()
         made.CopyFrom(pair.first)
         # Hash each entry once: a descriptor can name one large entry many times.
+        used = set()
         for part in formal_parts.parts_of(made):
             if part.WhichOneof("part") == "ref":
-                index = part.ref
-                part.ref = replaced.get(checked.entry_key(index), index)
-        if not formal_parts.equal(made, entries, pair.second, entries):
+                old = checked.entry_key(part.ref)
+                if old in replaced:
+                    used.add(old)
+                    part.ref = replaced[old]
+        if len(used) != len(replaced) or not formal_parts.equal(
+                made, entries, pair.second, entries):
             return None
         return key(pair.first), key(pair.second), tuple(sorted(pairs))
     except (DecodeError, formal_parts.FormalPartsError):

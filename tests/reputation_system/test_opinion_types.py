@@ -78,7 +78,7 @@ PUBLISHED_R4 = {
     "descriptor-subset":
         "53765e5838b5402cfd1ae7f7c2d01409e9be578a0f2ed45f4f9862e936ee51f3",
     "descriptor-synonym":
-        "25a027e158d5133824254a2219316b4ff2656349709345eae859b94adff56f8b",
+        "f6434d03e720c31855121265a57b644ded9c4ff001448283822237d375f03b87",
     "plain-text":
         "5b1069d5989be32c5b98d2fd4d6d52e1a1b6bb13d7ce4f364c0c6296bc30f33c",
 }

@@ -979,8 +979,10 @@ A claim that also has a direct source (`operator`, `opinion` or `service`) is no
 The node calculates these numbers again after each write of a claim and on each refresh of the
 claims from the off-chain indexer.
 
-If a claim has more than one derivation, the node merges their bases into one. A cycle in that
-union reads 0.
+If a claim has more than one derivation, the node merges their bases into one. Each pair of a
+derivation must replace one direct reference or more of the first descriptor, else the node
+refuses the derivation. Thus the descriptors of a basis claim are always smaller parts of the
+descriptors of the derived claim, and the bases cannot make a cycle.
 
 The number does not change which claims the node accepts: a derived claim is in the table
 while its basis is.
