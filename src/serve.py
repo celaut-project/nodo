@@ -24,7 +24,7 @@ from src.utils.firewall.reachability import (
     probe_tcp_from_bridge,
     sweep_leaked_probes,
 )
-from src.identity.grpc_transport import server_credentials
+from src.identity.grpc_transport import NO_COMPRESSION_OPTIONS, server_credentials
 from src.utils.network_policy import NetworkPolicy, NetworkPolicyConfigError
 
 env_manager = ConfigManager()
@@ -337,6 +337,7 @@ def _start_onion_server(virtual_port: int):
         onion_server = grpc.server(
             futures.ThreadPoolExecutor(max_workers=10),
             interceptors=[OnionOriginInterceptor(), DescriptorStoreFullInterceptor()],
+            options=NO_COMPRESSION_OPTIONS,
         )
         celaut_pb2_grpc.add_GatewayServicer_to_server(Gateway(), server=onion_server)
         from src.gateway import extension_services
@@ -481,7 +482,8 @@ def serve():
     # create a gRPC server
     from src.gateway.store_full import DescriptorStoreFullInterceptor
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=30),
-                         interceptors=[DescriptorStoreFullInterceptor()])
+                         interceptors=[DescriptorStoreFullInterceptor()],
+                         options=NO_COMPRESSION_OPTIONS)
     celaut_pb2_grpc.add_GatewayServicer_to_server(
         Gateway(), server=server
     )
