@@ -193,6 +193,33 @@ class CheckNetworkRequestTests(unittest.TestCase):
         requested = _network(["pow:ergo"], {"pow.chain": "ergo", "pow.block_id": BLOCK})
         nets.check_network_request(declared_networks=declared, requested=requested)
 
+    def _declared_by_a_service(self, *networks):
+        """``networks`` as the node reads them from a service: with its bibliography."""
+        service = with_bibliography(celaut.Service(network=list(networks)))
+        declared = nets.DeclaredNetworks(service.network)
+        declared.bibliography = descriptor_file.bibliography_of(service)
+        return declared
+
+    def test_the_rejection_names_the_declarations_of_a_service(self):
+        # Issue #934: the references of a declaration index the bibliography of its service.
+        declared = self._declared_by_a_service(
+            _network(["pow:ergo"], {"pow.chain": "ergo"}), _network(["maps.google.com"]))
+        requested = _network(["pow:bitcoin"], {"pow.chain": "bitcoin"})
+        with self.assertRaises(nets.NetworkRequestRejected) as raised:
+            nets.check_network_request(declared_networks=declared, requested=requested)
+        text = str(raised.exception)
+        self.assertIn("#1 ['pow:ergo']", text)
+        self.assertIn("#2 ['maps.google.com']", text)
+        self.assertIn("is not the declared kind of ['maps.google.com']", text)
+
+    def test_a_long_name_is_cut_in_the_rejection(self):
+        declared = self._declared_by_a_service(_network(["x" * 100_000]))
+        requested = _network(["maps.google.com"])
+        with self.assertRaises(nets.NetworkRequestRejected) as raised:
+            nets.check_network_request(declared_networks=declared, requested=requested)
+        self.assertIn("x" * 128 + "...", str(raised.exception))
+        self.assertLess(len(str(raised.exception)), 2000)
+
     def test_the_rejection_reports_every_declaration_it_was_measured_against(self):
         declared = [
             _network(["dns:local"]),
