@@ -125,6 +125,14 @@ The limit is for one message. A stream with many messages has no limit to its to
 `nodo import` and a local pack have no limit. A value that is not a whole number of 1 or more
 stops the node at start. Empty: the default.
 
+A node holds the other messages in memory. None of these limits is configurable:
+
+| Message | Limit |
+| --- | --- |
+| The request of `StopService`, `ModifyDeposit`, `GetPeerInfo`, `ListPeers`, `GetReputationProofs`, `GetObject`, `GenerateDepositToken`, `GetService`, `GetMetrics`, `GetClientMetrics` and of a succession `Get` | 64 KiB |
+| The answer of `StopService`, `ModifyDeposit`, `PushReputationProof`, `LocateShare`, `IntroducePeer`, `AssociateClient`, `GenerateDepositToken`, `Payable`, `GetClientMetrics` and of a succession `Push`, and the hash of a `GetService` answer | 64 KiB |
+| All other messages, which can carry documents | 256 MiB |
+
 ## `dependencies` — local runtimes
 
 Portable runtimes installed under `MAIN_DIR` (not system-wide): `python`, `java`,

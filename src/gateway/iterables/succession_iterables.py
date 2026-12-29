@@ -40,6 +40,7 @@ class GetSuccessionsIterable:
         client = BeeClient.parse_one(
             self.request_iterator, indices=rpc_input("Get"),
             timeout=simple_rpc_timeout_seconds(), control=control,
+            max_inline_size=receive_limits.request_inline_bytes("Get"),
         )
         caller = require_caller(self.context, client.client_id if client else "")
         try:

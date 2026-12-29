@@ -45,7 +45,7 @@ from protos.gateway_bee import rpc_input
 from src.database.sql_connection import SQLConnection
 from src.gateway.client_pow import verify_client_id
 from src.manager.manager import get_internal_service_id_by_uri
-from src.utils import descriptor_file, logger as log
+from src.utils import descriptor_file, logger as log, receive_limits
 from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 from src.utils.utils import get_only_the_ip_from_context
@@ -319,6 +319,7 @@ def parse_with_client(
             request_iterator,
             indices=indices,
             timeout=timeout,
+            max_inline_size=receive_limits.request_inline_bytes(method),
     ):
         if isinstance(r, celaut_pb2.Client):
             client_id = r.client_id
@@ -365,7 +366,8 @@ def parse_with_client_skipping(
         return None if state["payload"] is None or not state["has_client"] else 0.0
 
     yield from read_request_skipping(
-        request_iterator, indices, control or StreamControl(), handle, timeout=timeout)
+        request_iterator, indices, control or StreamControl(), handle, timeout=timeout,
+        max_inline_size=receive_limits.request_inline_bytes(method))
     return state["payload"], state["client_id"]
 
 
@@ -405,6 +407,7 @@ def read_request_skipping(
         timeout: Optional[float] = None,
         partitions_message_mode: Union[bool, Dict[int, bool]] = True,
         max_dir_size: Optional[int] = None,
+        max_inline_size: Optional[int] = None,
 ):
     """Read a request on a worker thread. Use it with ``yield from`` in a handler.
 
@@ -420,13 +423,14 @@ def read_request_skipping(
     message holds blocks (``descriptor_blocks.read_message`` reads it): bee-rpc does not rebuild
     a block that sits inside a field of a message in the other mode. ``timeout`` (default
     ``simple_rpc_timeout_seconds()``) bounds the wait for each next message. A reader that
-    waits longer raises ``TimeoutError``. ``max_dir_size`` is the one of ``BeeClient.parse``.
+    waits longer raises ``TimeoutError``. ``max_dir_size`` and
+    ``max_inline_size`` are the ones of ``BeeClient.parse``.
     """
     if timeout is None:
         timeout = simple_rpc_timeout_seconds()
     parser = BeeClient.parse(request_iterator, indices=indices, control=control,
                              partitions_message_mode=partitions_message_mode,
-                             max_dir_size=max_dir_size)
+                             max_dir_size=max_dir_size, max_inline_size=max_inline_size)
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     wait = timeout
     try:
