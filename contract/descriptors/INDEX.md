@@ -408,7 +408,7 @@ artifact is an index into its bibliography, and the bibliography holds the docum
 | [`terms/promises/share-lifetime.descriptor`](terms/promises/share-lifetime.descriptor) | share-lifetime | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6f41684901c19c0fd494cb1f246df9e6e9149a4b40027a86f7c0166cd72c6f4b` |
 | [`terms/promises/statement-retention.descriptor`](terms/promises/statement-retention.descriptor) | statement-retention, retention_days | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5c670253cd4b67ea511d2ae933f385ea5f79c4295c52dd38bbde6556fe9227e4` |
 | [`terms/promises/stop-notice.descriptor`](terms/promises/stop-notice.descriptor) | stop-notice, stop_grace | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:89e45ce86a2116333600aa8b0ebbe59ad05f1836a0629bb56ce8bf8a97a2e983` |
-| [`terms/promises/wake-failure-grace.descriptor`](terms/promises/wake-failure-grace.descriptor) | wake-failure-grace, revive_failure_grace | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:378b3dae0d6f86e56780964101ea88655bdd0060052da8bf8f2a443898051a44` |
+| [`terms/promises/wake-failure-grace.descriptor`](terms/promises/wake-failure-grace.descriptor) | wake-failure-grace, revive_failure_grace | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:296116eb60304a9a2ead6c283df92445166010262108001060591f90bce57c78` |
 
 <!-- END GENERATED -->
 

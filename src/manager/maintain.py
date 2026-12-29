@@ -46,6 +46,7 @@ from src.utils import block_receive, partial_service, service_canonical
 from src.utils.omit_filesystem import OmitSession, omit_session
 from src.utils.service_content import read_service_content
 from src.utils.config import ConfigManager
+from src.utils.instance_lock import instance_lock
 from src.utils.java_dependency import JavaDependencyMissing, log_java_dependency_warning
 from src.virtualizers.microvm.network import firewalld_refusal
 from src.virtualizers.microvm.shares import resolved_disk_bytes
@@ -678,31 +679,36 @@ def revive_suspended_instances(now: Optional[float] = None) -> int:
             scarcity = system_scarcity()
         if not _can_pay_a_tick(token, balance, scarcity):
             continue
-        try:
-            if revive_instance(token):
-                revived += 1
-                _revived_at[token] = time.monotonic()
-                log.LOGGER(f"Instance {token} is running again.")
-        except Exception as e:
-            if isinstance(e, ShareGone) and _exporter_is_stopped(token):
-                log.LOGGER(f"Instance {token} can never start again; stopping it: {e}")
-                _stop_guest_of_ended_share(token)
-                continue
+        # One lock for the revive and for the close. The row above is a snapshot, and a
+        # client can hibernate the instance during the pass: read the reason again.
+        with instance_lock(token):
             try:
-                # A refusal because of firewalld (#941) does not count in the grace.
-                if firewalld_refusal():
-                    sc.clear_failed_revive(token)
-                else:
-                    sc.note_failed_revive(token)
-            except Exception as db_error:
-                log.LOGGER(f"Could not record the failed revive of {token}: {db_error}")
-            _revive_failures[token] = _revive_failures.get(token, 0) + 1
-            wait = revive_backoff_seconds(_revive_failures[token])
-            _revive_not_before[token] = now + wait
-            log.LOGGER(
-                f"Could not revive {token} (failure {_revive_failures[token]}, "
-                f"next try in {wait:.0f}s): {e}"
-            )
+                if sc.is_local_instance_hibernated(id=token):
+                    continue
+                if revive_instance(token):
+                    revived += 1
+                    _revived_at[token] = time.monotonic()
+                    log.LOGGER(f"Instance {token} is running again.")
+            except Exception as e:
+                if isinstance(e, ShareGone) and _exporter_is_stopped(token):
+                    log.LOGGER(f"Instance {token} can never start again; stopping it: {e}")
+                    _stop_guest_of_ended_share(token)
+                    continue
+                try:
+                    # A refusal because of firewalld (#941) does not count in the grace.
+                    if firewalld_refusal():
+                        sc.clear_failed_revive(token)
+                    else:
+                        sc.note_failed_revive(token)
+                except Exception as db_error:
+                    log.LOGGER(f"Could not record the failed revive of {token}: {db_error}")
+                _revive_failures[token] = _revive_failures.get(token, 0) + 1
+                wait = revive_backoff_seconds(_revive_failures[token])
+                _revive_not_before[token] = now + wait
+                log.LOGGER(
+                    f"Could not revive {token} (failure {_revive_failures[token]}, "
+                    f"next try in {wait:.0f}s): {e}"
+                )
     # An id is never reused, so an instance that no longer exists no longer needs its
     # entries. A running one keeps them: its next failure is counted against them.
     try:

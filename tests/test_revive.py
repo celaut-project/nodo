@@ -21,7 +21,7 @@ try:
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.manager import maintain, manager
-    from src.utils import dead_instances, quantities
+    from src.utils import dead_instances, instance_lock, quantities
     from src.virtualizers import interface
     from src.virtualizers.ch import execute as ch_execute
     from src.manager import stopping
@@ -160,6 +160,7 @@ class ReviveTickTests(unittest.TestCase):
         ids = [row["id"] for row in rows]
         with mock.patch.object(maintain.sc, "get_suspended_local_instances", return_value=rows), \
                 mock.patch.object(maintain.sc, "get_all_internal_containers_ids", return_value=ids), \
+                mock.patch.object(maintain.sc, "is_local_instance_hibernated", return_value=False), \
                 mock.patch.object(maintain, "_can_pay_a_tick", return_value=can_pay), \
                 mock.patch.object(maintain, "system_scarcity", return_value={}), \
                 mock.patch.object(maintain, "revive_instance", side_effect=revive) as revive_mock:
@@ -527,6 +528,7 @@ class ShareGoneEndsTheGuestTests(unittest.TestCase):
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self._patch(instance_lock, "lock_dir", return_value=Path(tmp.name) / "locks")
         self.base = str(Path(tmp.name) / "shares")
         self.sockets = str(Path(tmp.name) / "s")
         for token, exported in (("p", True), ("a", False)):
@@ -610,6 +612,36 @@ class ShareGoneEndsTheGuestTests(unittest.TestCase):
                 self.assertFalse(manager.revive_instance("a"))
                 self.assertEqual(stopping.finish_due_stops(), 1)
                 self._assert_stopped_once()
+
+    def test_a_guest_that_its_client_hibernates_during_the_pass_is_not_closed(self):
+        self.sc.suspend_local_instance("a", dead_instances.PROCESS_LOST)
+        self._exporter_stops()
+
+        def hibernate(*args, **kwargs):
+            # After the pass read the suspended rows, and before it takes this one.
+            self.assertTrue(self.sc.hibernate_local_instance("a"))
+            return {}
+
+        with mock.patch.object(maintain, "system_scarcity", side_effect=hibernate):
+            maintain.revive_suspended_instances(now=0.0)
+        self.revive.assert_not_called()
+        self.assertTrue(self.sc.is_local_instance_hibernated("a"))
+        self.assertEqual(self.sc.get_instance_balance("a"), 10)
+
+    def test_the_revive_and_the_close_hold_the_lock_of_the_instance(self):
+        self.sc.suspend_local_instance("a", dead_instances.PROCESS_LOST)
+        self._exporter_stops()
+        held = []
+
+        def revive(token):
+            held.append(token in instance_lock._held)
+            return self._revive(token)
+
+        self.revive.side_effect = revive
+        self.kill.side_effect = lambda **kwargs: held.append("a" in instance_lock._held) or True
+        maintain.revive_suspended_instances(now=0.0)
+        self.assertEqual(held, [True, True])
+        self._assert_stopped_once()
 
     def _assert_waits(self):
         self.sc.suspend_local_instance("a", dead_instances.PROCESS_LOST)
