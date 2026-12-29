@@ -41,6 +41,9 @@ BUILDS = ("announcement_build", "service_build")
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# The first test of each kind runs each operation, which takes some minutes on a busy machine.
+pytestmark = pytest.mark.timeout(1800)
+
 
 def _anonymous(pid):
     try:
