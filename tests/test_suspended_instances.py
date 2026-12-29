@@ -226,7 +226,7 @@ class SuspendInstanceTests(unittest.TestCase):
     def test_the_vm_stops_before_the_row_is_marked(self):
         order = []
         with mock.patch.object(manager.sc, "internal_instance_exists", return_value=True), \
-                mock.patch.object(manager, "kill", side_effect=lambda **kw: order.append(("kill", kw))), \
+                mock.patch.object(manager, "kill", side_effect=lambda **kw: order.append(("kill", kw)) or True), \
                 mock.patch.object(manager.sc, "suspend_local_instance",
                                   side_effect=lambda token, reason: order.append(("mark", token, reason)) or True):
             self.assertTrue(manager.suspend_instance("a"))

@@ -47,6 +47,11 @@ MANAGER_ITERATION_TIME = int(env_manager.get("MANAGER_ITERATION_TIME"))
 # lifetime. One sample is recorded per tick (MANAGER_ITERATION_TIME seconds apart),
 # so the ring holds ~3600 / MANAGER_ITERATION_TIME samples; at least one so a slow
 # tick never yields an empty window.
+# `stopping_kind` of a stop that could not stop the VM (#949): the tick tries it again.
+STOP_PENDING = "stop_pending"
+STOP_PENDING_UNCREDITED = "stop_pending_uncredited"
+STOP_PENDING_KINDS = (STOP_PENDING, STOP_PENDING_UNCREDITED)
+
 CONSUMPTION_WINDOW_SECONDS = 3600
 CONSUMPTION_WINDOW_SAMPLES = max(1, CONSUMPTION_WINDOW_SECONDS // max(1, MANAGER_ITERATION_TIME))
 
@@ -1891,6 +1896,17 @@ class SQLConnection(metaclass=Singleton):
               AND stopping_until IS NULL
         ''', (float(until), kind, reason, id))
         return cursor.rowcount > 0
+
+    def set_local_stop_pending(self, id: str, reason: str, credit: bool) -> None:
+        """Mark a live local instance, suspended or not, whose stop could not stop its VM
+        (#949). The limit is now, so the tick tries again at each pass, and the death of
+        the VM is the end of this stop and not a loss. The first pending stop stays."""
+        self._execute('''
+            UPDATE local_instances
+            SET stopping_until = ?, stopping_kind = ?, stopping_reason = ?
+            WHERE id = ? AND killed_at IS NULL AND COALESCE(stopping_kind, '') NOT IN (?, ?)
+        ''', (time.time(), STOP_PENDING if credit else STOP_PENDING_UNCREDITED, reason, id,
+              *STOP_PENDING_KINDS))
 
     def clear_local_stopping(self, id: str) -> None:
         """Take the stopping mark off a row: the stop did not happen, or it is done."""

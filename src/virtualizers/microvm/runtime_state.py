@@ -152,6 +152,21 @@ def save_booting_state(
     )
 
 
+def record_unstopped_guest(vmachine_id: str, **booting: Any) -> None:
+    """Keep the record of a guest that a failed launch could not stop (#949).
+
+    Without ``booting``, which would exempt it from the janitor: the janitor tries the
+    teardown again once the instance has no live row. A failed revive keeps its row, and
+    the next revive or stop tears the guest down. ``booting`` takes the arguments of
+    :func:`save_booting_state`, for a launch that failed before it wrote a state.
+    """
+    if not load_runtime_state(vmachine_id):
+        save_booting_state(vmachine_id, **booting)
+    state = load_runtime_state(vmachine_id)
+    state.pop("booting", None)
+    save_runtime_state(vmachine_id, state)
+
+
 def load_runtime_state(vmachine_id: str) -> Optional[Dict[str, Any]]:
     path = paths.runtime_state_file(vmachine_id)
     if not path.is_file():

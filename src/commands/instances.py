@@ -120,6 +120,23 @@ def _instance_is_stale(instance_id: str) -> bool:
     except Exception:
         return False
 
+def _guest_runs(instance_id: str) -> bool:
+    """Whether the hypervisor of this instance still runs: a teardown that could not stop
+    it keeps its runtime state, and its row must then stay live (#949)."""
+    try:
+        from src.virtualizers.microvm.process import pid_alive
+        from src.virtualizers.microvm.runtime_state import (
+            load_runtime_state,
+            recorded_process_name,
+        )
+
+        state = load_runtime_state(instance_id) or {}
+        pid = int(state.get("pid") or 0)
+        return pid > 0 and pid_alive(pid=pid, process_name=recorded_process_name(state))
+    except Exception:
+        return True
+
+
 def _prune_stale_instances() -> None:
     # Stopping a guest deletes its tap and its firewall rules, which needs root or
     # ``CAP_NET_ADMIN`` (``nodo kill`` asks the daemon when it has neither). Done
@@ -152,7 +169,8 @@ def _prune_stale_instances() -> None:
 
             # Revived if it can be (issue #594), so a listing never deletes the disk of
             # an instance the daemon is about to bring back.
-            if handle_internal_failure(token=instance_id, reason=dead_instances.PROCESS_LOST) is None:
+            if handle_internal_failure(token=instance_id, reason=dead_instances.PROCESS_LOST) is None \
+                    and not _guest_runs(instance_id):
                 _direct_kill_local_instance(instance_id, dead_instances.PROCESS_LOST)
         except Exception:
             # `stop_instance` is the normal teardown; this is the fallback for a
@@ -164,7 +182,8 @@ def _prune_stale_instances() -> None:
                 vm_kill(vmachine_id=instance_id)
             except Exception:
                 pass
-            _direct_kill_local_instance(instance_id, dead_instances.PROCESS_LOST)
+            if not _guest_runs(instance_id):
+                _direct_kill_local_instance(instance_id, dead_instances.PROCESS_LOST)
 
 def _live_usage(instance_id: str) -> dict:
     """Cumulative counters the TUI turns into CPU% and network rates.
