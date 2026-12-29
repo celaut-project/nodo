@@ -22,11 +22,29 @@ from src.identity import execution_receipt, node_identity, signed as signed_mod
 from src.utils import (descriptor_block_index, descriptor_blocks, descriptor_store,
                        ledger_descriptors, stored_signed)
 from tests.own_process import in_own_process
-from tests.test_signed_blocks import _add_document, _status, announcement, stream
+from tests.test_signed_blocks import _status, announcement, stream
 
 MB = 1024 * 1024
 SIZE = 128 * MB
 HEAP = 48 * MB
+
+
+def _add_document(monkeypatch, size, path):
+    """One more document of ``size`` bytes in each bibliography that the node makes, from a
+    file, as the ones of the contract."""
+    piece = b"x" * MB
+    with open(path, "wb") as f:
+        for _ in range(size // MB):
+            f.write(piece)
+    real = descriptor_blocks._replaced_bibliography
+
+    def replaced(messages, extras, replace_text):
+        entries = real(messages, extras, replace_text)
+        entry = pb.Descriptor()
+        entry.parts.add().text = replace_text(path, 0, size)
+        return entries + [entry]
+
+    monkeypatch.setattr(descriptor_blocks, "_replaced_bibliography", replaced)
 
 
 @pytest.fixture(autouse=True)
@@ -65,6 +83,13 @@ def _sent_bytes(item):
                for buffer in serialize_to_buffer(descriptor_blocks.wire(item)))
 
 
+def _whole(item):
+    """``item`` with its texts in memory."""
+    if isinstance(item, descriptor_blocks.SignedBlocks):
+        return item.message()
+    return descriptor_blocks.inline(item)
+
+
 def _payment():
     from src.payment_system.payment_process import payment_message
     return payment_message("token", 5, pb.Contract(
@@ -74,14 +99,13 @@ def _payment():
 
 def _pow():
     from src.gateway import client_pow
-    client_pow._required_prototype.cache_clear()
     return client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000)
 
 
 @pytest.mark.parametrize("make", [_payment, _pow], ids=["payment", "pow"])
-def test_a_tail_message_is_sent_as_the_message_in_memory(make):
+def test_a_message_with_a_bibliography_is_sent_as_the_message_in_memory(make):
     item = make()
-    whole = item.message()
+    whole = _whole(item)
     sent = stream(item)
     descriptor_blocks._body_ids.clear()
     assert sent == stream(whole)
@@ -104,7 +128,7 @@ def _statement():
                          ids=["offer", "statement"])
 def test_a_signed_answer_verifies_and_is_sent_as_the_one_in_memory(make, cls):
     item = make()
-    whole = item.message()
+    whole = _whole(item)
     assert signed_mod.open_signed(whole, cls) is not None
     sent = stream(item)
     descriptor_blocks._body_ids.clear()
@@ -121,7 +145,7 @@ def test_making_and_sending_does_not_hold_the_text(make, monkeypatch, tmp_path):
         item = make()
         assert _sent_bytes(item) > SIZE
         with pytest.raises(MemoryError):  # The control: the limit stops the text in memory.
-            item.message()
+            _whole(item)
 
 
 @in_own_process

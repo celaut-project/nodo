@@ -15,6 +15,7 @@ try:
     load_example_config()
     from protos import celaut_pb2
     from src.payment_system import payment_process
+    from src.utils import descriptor_blocks
     from src.utils import descriptor_file, ledger_descriptors
     from src.utils.payment_protocol import contract_protocol_id, same_payment_protocol
     from tests.parse_stand_in import stand_in
@@ -53,7 +54,7 @@ class PaymentBibliographyTests(unittest.TestCase):
 
     def setUp(self):
         self.contract = _contract()
-        self.payment = payment_process.payment_message("token", 5, self.contract).message()
+        self.payment = descriptor_blocks.inline(payment_process.payment_message("token", 5, self.contract))
 
     def test_the_payer_fills_a_valid_bibliography(self):
         self.assertGreater(len(self.payment.bibliography), 0)
@@ -62,7 +63,7 @@ class PaymentBibliographyTests(unittest.TestCase):
 
     def test_the_payer_does_not_change_its_contract(self):
         before = _contract()
-        payment_process.payment_message("token", 5, self.contract).message()
+        payment_process.payment_message("token", 5, self.contract)
         self.assertEqual(self.contract, before)
 
     def test_the_payee_reads_the_ledger_and_the_protocol_with_the_bibliography(self):
@@ -159,7 +160,7 @@ class PayableTests(unittest.TestCase):
         return validate
 
     def test_a_bibliography_in_another_order_reaches_the_validation(self):
-        payment = payment_process.payment_message("token", 5, _contract()).message()
+        payment = descriptor_blocks.inline(payment_process.payment_message("token", 5, _contract()))
         n = len(payment.bibliography)
         other = _permuted(payment, list(reversed(range(n))))
         validate = self._call(other)
@@ -172,7 +173,7 @@ class PayableTests(unittest.TestCase):
     def test_a_payment_with_a_bad_bibliography_is_refused_before_the_validation(self):
         from src.gateway import gateway
 
-        payment = payment_process.payment_message("token", 5, _contract()).message()
+        payment = descriptor_blocks.inline(payment_process.payment_message("token", 5, _contract()))
         del payment.bibliography[:]
         with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=stand_in(payment)), \
                 mock.patch("src.gateway.client_gate.require_caller"), \

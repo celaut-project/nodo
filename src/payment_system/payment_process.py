@@ -174,10 +174,10 @@ def _ledger_tag(ledger, bibliography=None) -> Optional[str]:
     return own_payment_ledger(ledger, bibliography)
 
 
-def payment_message(deposit_token: str, amount_mu: int,
-                    contract: celaut_pb2.Contract) -> descriptor_blocks.TailBlocks:
-    """The `Payment` that a payer sends to `Payable`, with its own bibliography. The texts
-    of its documents are not in memory (``descriptor_blocks.TailBlocks``).
+def payment_message(deposit_token: str, amount_mu: int, contract: celaut_pb2.Contract):
+    """The `Payment` that a payer sends to `Payable`, with its own bibliography. It is the
+    message, or its ``descriptor_blocks.BlockedMessage``: the texts of the documents are not
+    in memory.
 
     ``contract`` is in catalog form (this node built it from its files). The function does
     not change it. The `Payment` holds a copy with references into
@@ -185,7 +185,7 @@ def payment_message(deposit_token: str, amount_mu: int,
     read the order, and does not use its own files to read a reference.
     """
     # The copy in the message is a new object: the indices are written into it only.
-    return descriptor_blocks.TailBlocks(celaut_pb2.Payment(
+    return descriptor_blocks.add_bibliography(celaut_pb2.Payment(
         amount=to_amount(amount_mu),
         deposit_token=deposit_token,
         contract=contract,

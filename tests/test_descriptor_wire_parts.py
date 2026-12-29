@@ -18,6 +18,7 @@ from protos import celaut_pb2 as celaut
 from src.identity import schemas, signed
 from src.payment_system.payment_process import payment_bibliography_error, payment_message
 from src.utils import descriptor_file as df
+from src.utils import descriptor_blocks
 from src.utils.formal_parts import FormalPartsError
 
 MEMORY = "quantities/resources/memory.descriptor"
@@ -85,7 +86,7 @@ class NoPartTests(unittest.TestCase):
             protocol=df.load_message("contracts/payment/" + next(
                 name for name in sorted(os.listdir(os.path.join(df.ROOT, "contracts", "payment")))
                 if name.endswith(".descriptor"))))
-        payment = payment_message("token", 1, contract).message()
+        payment = descriptor_blocks.inline(payment_message("token", 1, contract))
         self.assertIsNone(payment_bibliography_error(payment))
         payment.contract.protocol.ClearField("parts")
         self.assertIn("no part", payment_bibliography_error(payment))

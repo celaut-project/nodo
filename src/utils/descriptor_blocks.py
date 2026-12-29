@@ -23,6 +23,8 @@ It also reads the form (the reader).
   this form: it names each descriptor (src/utils/descriptor_store.py).
 - A block is a file of the block directory, or a range of a file of the contract
   (src/utils/descriptor_block_index.py). This module writes no file for the second one.
+- A message that a node builds with ``add_bibliography`` has pointers for its big texts
+  (``BlockedMessage``).
 - A message that a node gets in memory, or in Dir mode with ``read_message``, has the
   expanded bytes. bee-rpc expands the blocks. A ``Signed`` that ``BeeClient`` gets in Dir
   mode (a Signed Peer) keeps its big texts on disk, if its wire form permits it
@@ -361,6 +363,25 @@ def block_texts(message, blocks: List[bytes]) -> int:
     return len(parts)
 
 
+def _document_block_id(path: str, offset: int, length: int) -> str:
+    """``_file_block_id``, with a memo: the same documents go in many messages, and they are
+    tens of megabytes. A hit counts only if the node still holds the block."""
+    key = (path, offset, length, os.stat(path).st_mtime_ns)
+    with _lock:
+        known = _text_ids.get(key)
+    if known is not None and block_exists(known):
+        return known
+    block_id = _file_block_id(path, offset, length)
+    _remember(_text_ids, key, block_id)
+    return block_id
+
+
+def _replaced_bibliography(messages, extras: Sequence, replace_text: Callable) -> list:
+    """``descriptor_file.message_bibliography`` with ``replace_text``: the one call of this
+    module, which reads no document that ``replace_text`` replaces."""
+    return descriptor_file.message_bibliography(messages, extras=extras, replace_text=replace_text)
+
+
 def blocked_bibliography(messages, blocks: List[bytes], extras: Sequence = ()) -> list:
     """``descriptor_file.message_bibliography``, with a block pointer in place of the text of
     each document that goes as a block. It adds the ids to ``blocks``, and the node holds the
@@ -383,12 +404,12 @@ def _blocked(messages, blocks: List[bytes], extras: Sequence = ()) -> tuple:
     def pointer(path: str, offset: int, length: int) -> Optional[bytes]:
         if length < MIN_BLOCK_TEXT:
             return None
-        block_id = _file_block_id(path, offset, length)
+        block_id = _document_block_id(path, offset, length)
         wanted.append((block_id, length,
                        lambda: _range_chunks(path, offset, length)))
         return block_pointer(block_id=bytes.fromhex(block_id)).SerializeToString()
 
-    entries = descriptor_file.message_bibliography(messages, extras=extras, replace_text=pointer)
+    entries = _replaced_bibliography(messages, extras, pointer)
     for block_id in map(bytes.fromhex, _ensure_blocks(wanted)):
         if block_id not in blocks:
             blocks.append(block_id)
@@ -531,6 +552,188 @@ def _signed_directory(signature: bytes, body_id: bytes, length: int) -> Dir:
 
 
 # ---------------------------------------------------------------------------
+# A message that this node builds without its documents in memory
+# ---------------------------------------------------------------------------
+
+class _HeldText(formal_parts.Content):
+    """A text that the node holds as the block ``block_id``."""
+
+    def __init__(self, block_id: str, size: int):
+        self.key, self.size = block_id, size
+
+    def chunks(self) -> Iterator[bytes]:
+        return read_block(block_id=self.key, ignore_blocks=True)
+
+
+class BlockedMessage:
+    """A message with a bibliography as its last field, which this node built. A block
+    pointer is in place of each big text of its bibliography (``message``), so no document is
+    in memory. ``wire`` sends it, with the bytes of the message that holds the texts.
+
+    A field that is not ``bibliography`` reads and writes as the field of the message. It has
+    no ``bibliography`` and no ``SerializeToString``, which would give the pointers: use
+    ``inline``, ``read_bibliography`` or ``pieces``.
+    """
+
+    _HIDDEN = frozenset({"bibliography", "SerializeToString", "SerializeToOstream"})
+
+    def __init__(self, message, texts: Dict[tuple, _HeldText]):
+        object.__setattr__(self, "message", message)
+        # The text of each pointer, by ``(entry, part)``.
+        object.__setattr__(self, "_texts", texts)
+
+    def __getattr__(self, name):
+        if name in self._HIDDEN or name.startswith("_"):
+            raise AttributeError(f"a BlockedMessage has no {name}")
+        return getattr(self.message, name)
+
+    def __setattr__(self, name, value):
+        setattr(self.message, name, value)
+
+    def lazy_bibliography(self) -> list:
+        """The bibliography for a reader that compares or hashes descriptors: an entry with a
+        pointer is a list of parts, as in ``stored_bibliography``."""
+        out = []
+        for e, entry in enumerate(self.message.bibliography):
+            parts = parts_of(entry)
+            if any((e, p) in self._texts for p in range(len(parts))):
+                entry = [(formal_parts.TEXT, self._texts[e, p]) if (e, p) in self._texts
+                         else formal_parts.unpack(part) for p, part in enumerate(parts)]
+            out.append(entry)
+        return out
+
+    def inline(self):
+        """The message with its texts in memory."""
+        out = type(self.message)()
+        out.CopyFrom(self.message)
+        for (e, p), text in self._texts.items():
+            parts_of(out.bibliography[e])[p].text = bytes(text)
+        return out
+
+    def _split(self) -> tuple:
+        """``(first, holder)``: the bytes of the fields before the bibliography, and a message
+        with only the bibliography, which is the end of the message."""
+        rest = type(self.message)()
+        rest.CopyFrom(self.message)
+        rest.ClearField("bibliography")
+        holder = type(self.message)()
+        holder.bibliography.extend(self.message.bibliography)
+        return rest.SerializeToString(), holder
+
+    def _made(self, holder) -> Optional[tuple]:
+        blocks = list(dict.fromkeys(bytes.fromhex(t.key) for t in self._texts.values()))
+        return _multiblock(holder, blocks, len(self._texts))
+
+    def directory(self) -> Dir:
+        """The transport form, as ``_tail_to_wire`` makes it. The caller removes the
+        directory. Raises ``OSError`` if the message cannot have this form."""
+        first, holder = self._split()
+        key = _fingerprint(b"blocked:" + holder.SerializeToString())
+        with _lock:
+            known = _body_ids.get(key)
+        if known is not None and _body_block_is_complete(known):
+            descriptor_limit.touch(_path(known))
+        if known is None or not _body_block_is_complete(known):
+            made = self._made(holder)
+            if made is None:
+                raise OSError("A text of the message has the bytes of a block pointer.")
+            try:
+                _install_directory(made[0], made[1])
+            finally:
+                shutil.rmtree(made[1], ignore_errors=True)
+            known = made[0].hex()
+            _remember(_body_ids, key, known)
+        return _write_directory(first=first, block_id=bytes.fromhex(known), positions=[],
+                                plain=first, message_type=type(self.message))
+
+    def pieces(self) -> Iterator[bytes]:
+        """The bytes of ``inline()``, in pieces."""
+        first, holder = self._split()
+        made = self._made(holder)
+        if made is None:
+            yield self.inline().SerializeToString()
+            return
+        try:
+            yield first
+            yield from read_multiblock_directory(made[1], ignore_blocks=True)
+        finally:
+            shutil.rmtree(made[1], ignore_errors=True)
+
+
+def add_bibliography(message, extras: Sequence = ()):
+    """``message.bibliography.extend(descriptor_file.message_bibliography([message]))``, with
+    no document and no second copy of a big text in memory. ``message`` has its descriptors
+    in catalog form, and no bibliography. It changes.
+
+    The result is ``message``, or a ``BlockedMessage`` of it if a text goes as a block. If
+    the node cannot store a block, the texts are inline in ``message``.
+    """
+    # The document readers get a random mark in place of each text: no text of an extra can
+    # be a mark.
+    marks: Dict[bytes, tuple] = {}
+
+    def mark(path: str, offset: int, length: int) -> Optional[bytes]:
+        if length < MIN_BLOCK_TEXT:
+            return None
+        name = os.urandom(32)
+        marks[name] = (_document_block_id(path, offset, length), length,
+                       lambda: _range_chunks(path, offset, length))
+        return name
+
+    message.bibliography.extend(_replaced_bibliography([message], extras, mark))
+    found = []  # (entry, part, the part, block)
+    for e, entry in enumerate(message.bibliography):
+        for p, part in enumerate(parts_of(entry)):
+            if not _is_text(part):
+                continue
+            text = part.text
+            if len(text) == 32 and text in marks:
+                found.append((e, p, part, marks[text]))
+            elif _is_block_text(text):
+                # The content is read again at the write, so this holds no copy of a text.
+                found.append((e, p, part, (_block_id(text), len(text),
+                                           lambda part=part: part.text)))
+    if not found:
+        return message
+    try:
+        _ensure_blocks([block for *_, block in found])
+    except Exception as e:
+        LOGGER(f"The texts of a {type(message).__name__} stay inline: {e}")
+        for *_, part, (_, _, content) in found:
+            data = content()
+            part.text = data if isinstance(data, bytes) else b"".join(data)
+        return message
+    for *_, part, (block_id, _, _) in found:
+        part.text = block_pointer(block_id=bytes.fromhex(block_id)).SerializeToString()
+    return BlockedMessage(message, {
+        (e, p): _HeldText(block_id, size) for e, p, _, (block_id, size, _) in found})
+
+
+def inline(message):
+    """``message``, or the message of a ``BlockedMessage`` with its texts in memory."""
+    return message.inline() if isinstance(message, BlockedMessage) else message
+
+
+def read_bibliography(message):
+    """The bibliography of ``message`` or of a ``BlockedMessage``, for a reader of the
+    descriptors. It loads no document."""
+    return message.lazy_bibliography() if isinstance(message, BlockedMessage) \
+        else message.bibliography
+
+
+def pieces(message) -> Iterable[bytes]:
+    """The bytes of ``message`` or of a ``BlockedMessage``, in pieces."""
+    return message.pieces() if isinstance(message, BlockedMessage) \
+        else [message.SerializeToString()]
+
+
+def to_store(message):
+    """``message`` for a column that holds it (``descriptor_store.compact``): its bytes, or
+    the ``BlockedMessage`` itself."""
+    return message if isinstance(message, BlockedMessage) else message.SerializeToString()
+
+
+# ---------------------------------------------------------------------------
 # A Signed that this node signs without its texts in memory
 # ---------------------------------------------------------------------------
 
@@ -644,101 +847,6 @@ def sign_blocks(content, signer: bytes, context,
         return made
     finally:
         shutil.rmtree(directory, ignore_errors=True)
-
-
-class TailBlocks:
-    """A message that has its bibliography as its last field (``Payment``,
-    ``PoWRequired``), with no text of a block in memory.
-
-    The message is in catalog form, with no bibliography. ``wire`` sends the bytes of
-    ``message``, in the same transport form. The bibliography is made one time, also for the
-    copies of :meth:`with_fields`, and again only if its block is gone.
-    """
-
-    def __init__(self, message):
-        fields = message.DESCRIPTOR.fields
-        if (message.bibliography or any(descriptor_file.nested_artifacts(message))
-                or max(f.number for f in fields) != message.DESCRIPTOR.fields_by_name[
-                    "bibliography"].number):
-            raise ValueError(f"A {type(message).__name__} cannot be sent in this form.")
-        self._catalog = message
-        # ``(head, holder, block id)``: the message with no bibliography and with the indexes
-        # of the bibliography, the message with the bibliography only, and the id of the
-        # block of ``holder``. Shared with the copies.
-        self._made: list = []
-        self._fields: dict = {}
-
-    def with_fields(self, **fields) -> "TailBlocks":
-        """This message with other values in fields that hold no descriptor."""
-        out = object.__new__(TailBlocks)
-        out._catalog, out._made = self._catalog, self._made
-        out._fields = {**self._fields, **fields}
-        return out
-
-    def _build(self) -> tuple:
-        """``(head, holder, block_id, directory)``. The caller removes ``directory``. The
-        last two are None if no text goes as a block: then ``holder`` has the texts."""
-        head = type(self._catalog)()
-        head.CopyFrom(self._catalog)
-        blocks: List[bytes] = []
-        entries, pointers = _blocked([head], blocks)
-        holder = type(head)()
-        holder.bibliography.extend(entries)
-        pointers += block_texts(holder, blocks)
-        if not pointers:
-            return head, holder, None, None
-        made = _multiblock(holder, blocks, pointers)
-        if made is None:
-            raise OSError("The block of a bibliography does not have the number of its pointers.")
-        return (head, holder, *made)
-
-    def _parts(self) -> tuple:
-        """``(head, block_id)``, with the block in the block directory."""
-        if self._made:
-            head, _, block_id = self._made[0]
-            if block_id is None:
-                return head, None
-            if _body_block_is_complete(block_id.hex()):
-                descriptor_limit.touch(_path(block_id.hex()))
-                if _body_block_is_complete(block_id.hex()):
-                    return head, block_id
-        head, holder, block_id, directory = self._build()
-        if block_id is not None:
-            try:
-                _install_directory(block_id, directory)
-            finally:
-                shutil.rmtree(directory, ignore_errors=True)
-        self._made[:] = [(head, holder, block_id)]
-        return head, block_id
-
-    def _head(self, head):
-        out = type(head)()
-        out.CopyFrom(head)
-        for name, value in self._fields.items():
-            setattr(out, name, value)
-        return out.SerializeToString()
-
-    def directory(self) -> Optional[Dir]:
-        """The transport form, or None if no text goes as a block. The caller removes the
-        directory."""
-        head, block_id = self._parts()
-        if block_id is None:
-            return None
-        first = self._head(head)
-        return _write_directory(first=first, block_id=block_id, positions=[], plain=first,
-                                message_type=type(head))
-
-    def message(self):
-        """The message, with its texts in memory."""
-        head, holder, block_id, directory = self._build()
-        if block_id is None:
-            tail = holder.SerializeToString()
-        else:
-            try:
-                tail = b"".join(read_multiblock_directory(directory, ignore_blocks=True))
-            finally:
-                shutil.rmtree(directory, ignore_errors=True)
-        return type(head).FromString(self._head(head) + tail)
 
 
 def _tail_to_wire(message) -> Optional[Dir]:
@@ -866,14 +974,13 @@ def to_wire(item) -> Optional[Dir]:
     - a message with the bibliography as its last field (``Payment``, ``PoWRequired``,
       ``Service``): the end of the message is a block.
     - a ``SignedBlocks``: a ``Signed`` that this node signed in the block form.
-    - a ``TailBlocks``: a message of the second kind above that this node writes.
     - a ``Dir`` of a message that has a bibliography (a service in the registry): the
       big texts are blocks beside the block of the filesystem.
 
     Other messages go as they are.
     """
     try:
-        if isinstance(item, (SignedBlocks, TailBlocks)):
+        if isinstance(item, (SignedBlocks, BlockedMessage)):
             return item.directory()
         if isinstance(item, Dir):
             return _dir_to_wire(item)
@@ -899,8 +1006,8 @@ def wire(items):
     """
     if items is None or (isinstance(items, (list, tuple)) and not items):
         return items
-    if isinstance(items, (Message, Dir, SignedBlocks, TailBlocks)):
-        if isinstance(items, (Dir, SignedBlocks, TailBlocks)) or isinstance(items, celaut.Signed) or _has_bibliography(items):
+    if isinstance(items, (Message, Dir, SignedBlocks, BlockedMessage)):
+        if isinstance(items, (Dir, SignedBlocks, BlockedMessage)) or isinstance(items, celaut.Signed) or _has_bibliography(items):
             return _each([items])
         return items
     if isinstance(items, (bytes, str)) or not hasattr(items, "__iter__"):
@@ -912,11 +1019,12 @@ def _each(items: Iterable) -> Iterator:
     for item in items:
         made = to_wire(item)
         if made is None:
-            if isinstance(item, (SignedBlocks, TailBlocks)):
+            if isinstance(item, SignedBlocks):
                 # The rule of each message: with no transport form, it goes inline.
                 # ``message`` makes the body again, on disk, so it raises if the cache
                 # directory cannot be written: the send then fails.
                 item = item.message()
+            item = inline(item)
             yield item
             continue
         try:

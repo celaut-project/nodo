@@ -2,7 +2,8 @@
 
 A document of a descriptor can be many megabytes. The rule is that it stays on disk: read it
 in pieces (``descriptor_file.catalog_view().streamed()``, ``descriptor_store.lazy_bibliography``,
-``signed.wrap_blocks``, ``received_signed.receive``, a service outline).
+``signed.wrap_blocks``, ``received_signed.receive``, a service outline,
+``descriptor_blocks.add_bibliography``).
 
 ``FULL_LOADS`` lists the calls of ``src`` that still load whole. Do not add an entry. When you
 remove a call, remove its entry too.
@@ -25,13 +26,8 @@ FULL_LOADS = {
     # digest is of the Signed, and offchain_proof.read parses it whole.
     ("database/sql_connection.py", "_expand"): 12,
     ("database/sql_connection.py", "expand"): 1,
-    ("gateway/iterables/resource_availability_iterable.py", "message_bibliography"): 1,
-    ("gateway/launcher/delegate_execution/delegate_execution.py", "message_bibliography"): 1,
-    ("gateway/launcher/local_execution/local_execution.py", "message_bibliography"): 1,
     ("identity/signed.py", "message_bibliography"): 1,
     ("manager/chat.py", "wrap"): 1,
-    ("manager/manager.py", "message_bibliography"): 1,
-    ("manager/networks.py", "message_bibliography"): 1,
     ("packers/service_json.py", "message_bibliography"): 1,
     ("tunneling/rpc_tunnel.py", "message_bibliography"): 1,
     ("utils/bee_client.py", "message_bibliography"): 3,
@@ -39,9 +35,6 @@ FULL_LOADS = {
     ("utils/descriptor_blocks.py", "message_bibliography"): 1,
     ("utils/descriptor_store.py", "expand"): 1,
     ("utils/descriptor_store.py", "message"): 1,
-    ("utils/shared_filesystems.py", "message_bibliography"): 1,
-    ("utils/tools/recursion_guard.py", "message_bibliography"): 1,
-    ("virtualizers/microvm/rootfs.py", "message_bibliography"): 1,
 }
 
 

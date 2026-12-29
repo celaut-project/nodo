@@ -27,7 +27,6 @@ from src.tunneling.rpc_tunnel import (
 )
 from src.gateway.utils import generate_full_node_peer_info
 from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, parse_with_client_skipping, read_caller, require_father, require_valid_bibliography, simple_rpc_timeout_seconds
-from src.utils.descriptor_blocks import TailBlocks
 from src.manager import balance_statement, hibernation, stopping
 from src.manager.manager import ALLOW_DEBT, actor_of, add_peer_instance, descends_from_dev_client, modify_deposit, stop_instance, generate_client_or_pow_required, get_internal_service_id_by_uri, spend_mu, \
     hotplug, get_sysresources, associate_client_with_peer
@@ -330,7 +329,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # reads the skip requests for them (issue #371) from the rest of the request, and
         # keeps nothing else of it.
         control = StreamControl()
-        if isinstance(answer, TailBlocks):  # A PoWRequired.
+        if not isinstance(answer, celaut_pb2.Client):  # A PoWRequired.
             control.watch(rest)
         yield from BeeClient.respond(
                 message_iterator=answer,

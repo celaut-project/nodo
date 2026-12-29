@@ -579,27 +579,28 @@ def _wait_for(remote, key, timeout=5):
     return remote.digests.get(key)
 
 
-def _the_pow_required():
-    """The ``PoWRequired`` of the server, with its texts in memory. It writes no block, so
-    the caller of a test holds none."""
-    from src.gateway import client_pow
-    required = pb.PoWRequired(descriptor=descriptor_file.as_message(client_pow._POW))
-    required.bibliography.extend(descriptor_file.message_bibliography([required]))
-    required.challenge, required.difficulty = "c" * 32, 3
-    required.expires_at, required.issued_at = 1600, 1000
-    return required
-
-
 def test_generate_client_sends_a_small_pow_required_to_a_caller_that_holds_the_blocks(slow_channel):
     """One call is enough: the peer is slow, so the skip request of the caller arrives
     before the peer reads the big document."""
+    from src.gateway import client_pow
     channel, counter, _ = slow_channel
     hold_the_contract()
-    expected = _the_pow_required()
+    expected = descriptor_blocks.inline(client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000))
     assert BeeClient.generate_client(channel, client_seed="a" * 32, timeout=60) == expected
     print("GENERATE_CLIENT_BYTES", counter.received)
     # Without the skip, the answer is 2.3 MB (the next test).
     assert counter.received < 300_000
+
+
+def _the_pow_required():
+    """The ``PoWRequired`` of the server, with its texts in memory. ``required_message``
+    holds the blocks of its texts, and this test needs a caller that holds none."""
+    from src.gateway import client_pow
+    required = pb.PoWRequired(
+        descriptor=descriptor_file.as_message(client_pow._POW), challenge="c" * 32,
+        difficulty=3, expires_at=1600, issued_at=1000)
+    required.bibliography.extend(descriptor_file.message_bibliography([required]))
+    return required
 
 
 def test_generate_client_from_a_caller_that_holds_no_block_receives_them_in_full(remote, channel):
@@ -611,8 +612,9 @@ def test_generate_client_from_a_caller_that_holds_no_block_receives_them_in_full
 
 
 def test_generate_client_without_block_skip_gets_the_same_answer_and_the_binding(remote, channel):
+    from src.gateway import client_pow
     channel, counter = channel
-    expected = _the_pow_required()
+    expected = descriptor_blocks.inline(client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000))
     binding = _binding("a" * 32)
     client = pb.Client(client_seed="a" * 32)
     # No block_skip, so the request ends with a half-close.
@@ -729,7 +731,7 @@ def _the_payment():
     from src.utils import ledger_descriptors
     contract = pb.Contract(ledger=ledger_descriptors.ergo_payment_ledger(),
                            protocol=ledger_descriptors.ergo_payment_protocol())
-    return payment_process.payment_message("token", 5, contract).message()
+    return descriptor_blocks.inline(payment_process.payment_message("token", 5, contract))
 
 
 def test_payable_sends_a_small_request_to_a_peer_that_holds_the_blocks(remote, channel):

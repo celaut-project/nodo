@@ -26,6 +26,7 @@ try:
     from src.identity import node_identity, transport_stack
     from src.manager import manager, network_discovery, networks, pow_networks
     from src.payment_system import ledgers, mu_conversion, payee, payment_process
+    from src.utils import descriptor_blocks
     from src.payment_system.contracts import registry
     from src.payment_system.contracts.simulator import interface as simulator
     from src.utils import (
@@ -845,7 +846,7 @@ class PaymentEndToEndTests(_Database):
 
             def payable(channel, payment, client_id):
                 with mock.patch.object(gateway, "parse_with_client_skipping",
-                                       side_effect=parsed(form(payment.message()), client_id)):
+                                       side_effect=parsed(form(descriptor_blocks.inline(payment)), client_id)):
                     list(gateway.Gateway.Payable(mock.MagicMock(), iter(()), mock.MagicMock()))
 
             def deposit_token(channel, client_id):
@@ -936,7 +937,7 @@ class MessageOrderTests(unittest.TestCase):
 
     def test_a_payment(self):
         contract = _contract(_ledger(MAINNET))
-        self.check(payment_process.payment_message("token", 5, contract).message(), {
+        self.check(descriptor_blocks.inline(payment_process.payment_message("token", 5, contract)), {
             "the bibliography": (payment_process.payment_bibliography_error, None),
             "the contract": (lambda m: self._contracts([m], m.bibliography), self.CONTRACTS),
             "the protocol": (lambda m: sha3_256(contract_protocol_id(

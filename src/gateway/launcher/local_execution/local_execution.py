@@ -13,7 +13,7 @@ from src.virtualizers.selection import select_virtualizer
 from src.manager.manager import reserve_instance_name
 from src.manager.networks import network_variables
 from src.gateway.launcher.failed_start import stops_instance_on_failure
-from src.utils import descriptor_file, descriptor_limit, descriptor_store, logger as log, utils
+from src.utils import descriptor_blocks, descriptor_file, descriptor_limit, descriptor_store, logger as log, utils
 from src.utils import activity_window, dead_instances, env_record, keyvalue
 from src.utils.shared_filesystems import exported_dirs
 from src.utils.instance_names import extract_instance_name
@@ -93,7 +93,7 @@ def _refund(refund_container: List[Callable]) -> None:
 
 
 def _definition(service: celaut.Service,
-                uri_slots: List[celaut.Instance.Uri_Slot]) -> celaut_pb2.ServiceInstance:
+                uri_slots: List[celaut.Instance.Uri_Slot]):
     """The definition of an instance of ``service``. Its descriptors depend only on the
     service, not on the addresses of ``uri_slots``."""
     instance = celaut.Instance(api=service.api, uri_slot=uri_slots)
@@ -102,9 +102,7 @@ def _definition(service: celaut.Service,
     descriptor_file.into_catalog_form(instance, descriptor_file.bibliography_of(service), extras)
     # The definition that the node stores has only these two fields.
     definition = celaut_pb2.ServiceInstance(instance=instance)
-    definition.bibliography.extend(
-        descriptor_file.message_bibliography([definition], extras=extras))
-    return definition
+    return descriptor_blocks.add_bibliography(definition, extras)
 
 
 def _store_descriptors(service: celaut.Service, refund_container: List[Callable]) -> None:
@@ -130,8 +128,11 @@ def store_definition(service: celaut.Service) -> None:
     if descriptor_limit.max_bytes() is None:
         return
     try:
-        descriptor_store.compact(
-            _definition(service, []).SerializeToString(), celaut_pb2.ServiceInstance)
+        definition = _definition(service, [])
+        if isinstance(definition, descriptor_blocks.BlockedMessage):
+            descriptor_store.compact_blocked(definition)
+        else:
+            descriptor_store.compact(definition.SerializeToString(), celaut_pb2.ServiceInstance)
     except descriptor_store.DescriptorStoreFull:
         raise
     except Exception as e:
@@ -661,7 +662,7 @@ def local_execution(
             )
             _register_instance(vmachine_id, vmachine_ip, resolved_resources)
         sc.set_local_instance_definition(
-            id=vmachine_id, serialized_instance=service_instance.SerializeToString()
+            id=vmachine_id, serialized_instance=descriptor_blocks.to_store(service_instance)
         )
         log.LOGGER(
             f"Instance provisioned in DB: vmachine_id={vmachine_id}, virtualizer={configured_virtualizer}, "

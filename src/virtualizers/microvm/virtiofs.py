@@ -48,7 +48,7 @@ import signal
 import subprocess
 import threading
 from pathlib import Path
-from typing import Callable, Dict, List, NamedTuple, Optional
+from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Union
 
 from src.utils.privileges import without_capabilities
 from src.utils.shared_filesystems import ShareRef
@@ -264,13 +264,15 @@ def load_share_domain(base_dir: str, share_id_hex: str) -> Optional[bytes]:
         return None
 
 
-def _keep_share_domain(path: Path, record: Callable[[], bytes]) -> None:
-    """Write ``record()`` to ``path`` if the file is not there."""
+def _keep_share_domain(path: Path, record: Callable[[], Union[bytes, Iterable[bytes]]]) -> None:
+    """Write ``record()`` (bytes, or pieces of them) to ``path`` if the file is not there."""
     if path.is_file():
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_bytes(record())
+    data = record()
+    with open(tmp, "wb") as f:
+        f.writelines([data] if isinstance(data, bytes) else data)
     tmp.replace(path)
 
 

@@ -13,6 +13,7 @@ try:
     load_example_config()
     from src.manager import manager
     from src.payment_system import ledgers, payment_process
+    from src.utils import descriptor_blocks
     from src.payment_system.contracts import registry
     from src.payment_system.contracts.simulator import interface as simulator
     from src.utils.payment_protocol import protocol_id
@@ -81,7 +82,7 @@ class SimulatedPaymentTests(unittest.TestCase):
                         mock.patch.object(payment_process, "sc", connection), \
                         mock.patch.object(payment_process, "_donation_accrual"), \
                         mock.patch.object(payment_process, "_manager_module") as manager_module:
-                    payment = payment_process.payment_message("token", 1000, contract).message()
+                    payment = descriptor_blocks.inline(payment_process.payment_message("token", 1000, contract))
                     accepted = payment_process.validate_payment_process(
                         amount=1000, ledger=payment.contract.ledger,
                         contract=protocol_id(simulator.protocol()), script=SCRIPT,
