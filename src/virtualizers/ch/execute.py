@@ -458,7 +458,7 @@ def execute(
             launch_spec.record_launch(
                 runtime_dir, assigment_ports, by_local, network_resolution, shares)
 
-        tap_name = network.create_tap(vmachine_id)
+        tap_name = network.create_tap(vmachine_id, vm_ip, mac)
         log.LOGGER(f"[CH][{vmachine_id}] TAP created and attached: {tap_name}")
         network.log_host_network_probe(log_prefix=log_prefix, vm_ip=vm_ip, tap_name=tap_name)
 
@@ -796,7 +796,7 @@ def execute(
 
         if tap_name:
             log.LOGGER(f"[CH][{vmachine_id}] deleting TAP interface: {tap_name}")
-            network.delete_tap(tap_name)
+            network.delete_tap(tap_name, vm_ip)
 
         log.LOGGER(f"[CH][{vmachine_id}] deleting runtime state entry")
         delete_runtime_state(vmachine_id)

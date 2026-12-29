@@ -602,7 +602,7 @@ def execute(
             launch_spec.record_launch(
                 runtime_dir, assigment_ports, by_local, network_resolution, shares)
 
-        tap_name = network.create_tap(vmachine_id)
+        tap_name = network.create_tap(vmachine_id, vm_ip, mac)
         log.LOGGER(f"[QEMU][{vmachine_id}] TAP created and attached: {tap_name}")
 
         # Committed before the guest exists, not after it starts pinging. See
@@ -921,7 +921,7 @@ def execute(
         release_shares(vmachine_id, shares, f"[QEMU][{vmachine_id}]", keep=reviving)
 
         if tap_name:
-            network.delete_tap(tap_name)
+            network.delete_tap(tap_name, vm_ip)
 
         delete_runtime_state(vmachine_id)
 

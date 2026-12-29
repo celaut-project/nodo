@@ -9,7 +9,8 @@ behind (#295).
 Everything this touches is recorded in the VM's runtime state, so the sequence
 does not depend on which hypervisor booted it: signal the process (only after
 confirming the PID is still that process), drop the firewall rules by this VM's
-comment prefix, delete the tap, remove the cgroup, unlink the control socket,
+comment prefix, delete the tap and
+the neighbour entry, remove the cgroup, unlink the control socket,
 remove the runtime directory, release the virtiofs shares, and only then delete
 the state file -- last, so an interrupted teardown is still visible to the
 janitor rather than becoming an invisible directory holding a rootfs image.
@@ -92,6 +93,15 @@ def _cleanup_tap(hypervisor: Hypervisor, vmachine_id: str, tap_name: Optional[st
         log.LOGGER(hypervisor.log(vmachine_id, f"error cleaning tap {tap_name}: {e}"))
 
 
+def _cleanup_neighbor(hypervisor: Hypervisor, vmachine_id: str, vm_ip: Optional[str]) -> None:
+    if not vm_ip:
+        return
+    try:
+        network.release_neighbor(str(vm_ip))
+    except Exception as e:
+        log.LOGGER(hypervisor.log(vmachine_id, f"error removing the neighbour entry of {vm_ip}: {e}"))
+
+
 def kill(hypervisor: Hypervisor, vmachine_id: str, archive: bool = False,
          keep_disk: bool = False) -> bool:
     """Tear down one microVM. If ``archive`` is true, save its logs first.
@@ -131,6 +141,7 @@ def kill(hypervisor: Hypervisor, vmachine_id: str, archive: bool = False,
     )
     _cleanup_vm_firewall_rules(hypervisor=hypervisor, vmachine_id=vmachine_id)
     _cleanup_tap(hypervisor=hypervisor, vmachine_id=vmachine_id, tap_name=tap_name)
+    _cleanup_neighbor(hypervisor=hypervisor, vmachine_id=vmachine_id, vm_ip=state.get("ip"))
     remove_vm_cgroup(vmachine_id=vmachine_id, cgroup_path=cgroup_path)
 
     # The control socket lives in the short, flat socket directory rather than in

@@ -235,9 +235,18 @@ def ensure_guest_bridge() -> ipaddress.IPv4Network:
     """
     network = ip_network()
 
-    link_exists = run(["ip", "link", "show", NETWORK_BRIDGE_NAME], check=False)
-    if link_exists.returncode != 0:
+    link = run(["ip", "link", "show", NETWORK_BRIDGE_NAME], check=False)
+    if link.returncode != 0:
         run(["ip", "link", "add", NETWORK_BRIDGE_NAME, "type", "bridge"])
+
+    # A bridge with no MAC of its own takes the MAC of one of its ports, and each
+    # change removes all its neighbour entries, the permanent ones too: a new guest
+    # would remove the ARP protection of the older ones (see create_tap). The set
+    # removes them as well, so it is done only when the MAC is not this one.
+    gateway = ipaddress.ip_address(NETWORK_GATEWAY_IP)
+    mac = "02:00:" + ":".join(f"{byte:02x}" for byte in gateway.packed)
+    if mac not in (link.stdout or ""):
+        run(["ip", "link", "set", "dev", NETWORK_BRIDGE_NAME, "address", mac])
 
     addr_show = run(["ip", "-4", "addr", "show", "dev", NETWORK_BRIDGE_NAME], check=False)
     expected_cidr = f"{NETWORK_GATEWAY_IP}/{network.prefixlen}"
@@ -255,7 +264,7 @@ def preflight() -> ipaddress.IPv4Network:
             f"Unsupported NETWORK_MODE '{NETWORK_MODE}'. This phase supports only 'tap_bridge'."
         )
 
-    for command in ("ip", "sysctl", "debugfs", "ping"):
+    for command in ("ip", "bridge", "sysctl", "debugfs", "ping"):
         ensure_command_available(command)
 
     # Either netfilter front-end will do; the backend picks whichever this host
@@ -278,6 +287,7 @@ def preflight() -> ipaddress.IPv4Network:
     _report_firewalld_zone()
     ensure_masquerade(network)
     ensure_guest_ipv6_drop()
+    disable_ipv6(NETWORK_BRIDGE_NAME)
 
     return network
 
@@ -428,7 +438,38 @@ def ensure_guest_ipv6_drop() -> None:
         raise MicroVMError(f"Could not ensure the guest IPv6 drop: {e}") from e
 
 
-def create_tap(vmachine_id: str) -> str:
+def disable_ipv6(interface: str) -> None:
+    """Do not let the host read IPv6 on the guest bridge or on a tap (#939).
+
+    nodo gives a guest IPv4 only, and it knows a guest by its IPv4 address. A guest
+    that sets an IPv6 address could reach the host without that identity. With IPv6
+    off on an interface, the kernel drops each IPv6 packet that arrives there.
+    """
+    if os.path.isdir("/proc/sys/net/ipv6"):
+        write_sysctl(f"net.ipv6.conf.{interface}.disable_ipv6", "1")
+
+
+def create_tap(vmachine_id: str, vm_ip: str, mac: str) -> str:
+    """Make the tap of a guest. The guest can use only ``mac`` and ``vm_ip`` on it.
+
+    Each other check of nodo identifies a guest by its address, so this one comes
+    first (#939):
+
+    * the bridge port is locked: it accepts only frames from the static FDB entry,
+      which is ``mac``;
+    * an nft or iptables rule drops IPv4 from ``mac`` with a different address;
+    * the neighbour entry of ``vm_ip`` is permanent, so the ARP of a different
+      guest cannot change where the host sends the packets for this one;
+    * the host takes nothing on the tap itself. The bridge gives it the frames to a
+      link-local group address there, past the port lock (see
+      ``policy.tap_drop_rule``): no IP, no IPv6 and no ARP answer on the tap.
+
+    The state is in the kernel, so it stays while the node restarts. It raises, and
+    removes the tap, when the host cannot do one of these (a port lock needs Linux
+    5.18 or later).
+    """
+    from src.virtualizers.microvm.firewall import backend
+
     tap_suffix = hashlib.sha1(vmachine_id.encode("utf-8")).hexdigest()[:10]
     tap_name = f"tap{tap_suffix}"
 
@@ -443,19 +484,38 @@ def create_tap(vmachine_id: str) -> str:
     # CAP_NET_ADMIN cannot bring it up itself (SIOCSIFFLAGS). Both are measured in
     # docs/proposals/rootless-nodo.md.
     run(["ip", "tuntap", "add", "dev", tap_name, "mode", "tap", "user", str(os.geteuid())])
-    run(["ip", "link", "set", tap_name, "master", NETWORK_BRIDGE_NAME])
-    # An isolated bridge port can only exchange frames with the bridge itself,
-    # never with another isolated port, so a guest reaches its neighbours through
-    # the host -- and through the firewall. See ensure_guest_l2_isolation for the
-    # proxy-ARP half this depends on.
-    run(["ip", "link", "set", "dev", tap_name, "type", "bridge_slave", "isolated", "on"])
-    run(["ip", "link", "set", tap_name, "up"])
+    try:
+        run(["ip", "link", "set", tap_name, "master", NETWORK_BRIDGE_NAME])
+        # An isolated bridge port can only exchange frames with the bridge itself,
+        # never with another isolated port, so a guest reaches its neighbours through
+        # the host -- and through the firewall. See ensure_guest_l2_isolation for the
+        # proxy-ARP half this depends on.
+        run(["ip", "link", "set", "dev", tap_name, "type", "bridge_slave",
+             "isolated", "on", "learning", "off", "locked", "on"])
+        run(["bridge", "fdb", "replace", mac, "dev", tap_name, "master", "static"])
+        run(["ip", "neigh", "replace", vm_ip, "lladdr", mac,
+             "dev", NETWORK_BRIDGE_NAME, "nud", "permanent"])
+        backend().ensure(fw_policy.source_check_rule(vmachine_id, vm_ip, mac, NETWORK_BRIDGE_NAME))
+        backend().ensure(fw_policy.tap_drop_rule(vmachine_id, tap_name))
+        disable_ipv6(tap_name)
+        # 8 is "answer no ARP request". The IP rule does not see ARP.
+        write_sysctl(f"net.ipv4.conf.{tap_name}.arp_ignore", "8")
+        run(["ip", "link", "set", tap_name, "up"])
+    except Exception:
+        delete_tap(tap_name, vm_ip)
+        raise
 
     return tap_name
 
 
-def delete_tap(tap_name: str) -> None:
+def release_neighbor(vm_ip: str) -> None:
+    """Remove the permanent neighbour entry that :func:`create_tap` made."""
+    run(["ip", "neigh", "del", vm_ip, "dev", NETWORK_BRIDGE_NAME], check=False)
+
+
+def delete_tap(tap_name: str, vm_ip: str) -> None:
     run(["ip", "link", "del", tap_name], check=False)
+    release_neighbor(vm_ip)
 
 
 def add_dnat_rule(
@@ -531,17 +591,6 @@ def log_host_network_probe(log_prefix: str, vm_ip: str, tap_name: Optional[str])
         )
 
 
-def neighbor_is_usable(neigh_output: str) -> bool:
-    text = neigh_output.strip().upper()
-    if not text:
-        return False
-    if "FAILED" in text or "INCOMPLETE" in text:
-        return False
-    if "REACHABLE" in text or "STALE" in text or "DELAY" in text or "PROBE" in text or "PERMANENT" in text:
-        return True
-    return "LLADDR" in text
-
-
 def ready_timeout_seconds(raw_timeout) -> float:
     """Validate a configured readiness timeout.
 
@@ -573,6 +622,9 @@ def wait_guest_network_ready(
 ) -> None:
     """Block until the guest answers on the network, or say why it never will.
 
+    Only a ping answer counts. The neighbour entry of the guest is permanent from
+    the start (see :func:`create_tap`), so it says nothing about the guest.
+
     The serial log is polled alongside the ping because a guest whose initramfs
     gave up will never answer, and waiting out the whole timeout for it reports a
     timeout instead of the reason (see ``serial.detect_initramfs_fatal``).
@@ -581,7 +633,6 @@ def wait_guest_network_ready(
     attempt = 0
     last_ping_stdout = "<empty>"
     last_ping_stderr = "<empty>"
-    last_neigh_stdout = "<empty>"
     last_ping_rc: Optional[int] = None
 
     while time.monotonic() < deadline:
@@ -593,19 +644,16 @@ def wait_guest_network_ready(
             )
 
         ping_result = run(["ping", "-4", "-c", "1", "-W", "1", vm_ip], check=False)
-        neigh_result = run(["ip", "-4", "neigh", "show", vm_ip], check=False)
 
         last_ping_rc = ping_result.returncode
         last_ping_stdout = (ping_result.stdout or "").strip() or "<empty>"
         last_ping_stderr = (ping_result.stderr or "").strip() or "<empty>"
-        last_neigh_stdout = (neigh_result.stdout or "").strip() or "<empty>"
 
-        ready = ping_result.returncode == 0 or neighbor_is_usable(last_neigh_stdout)
         log.LOGGER(
             f"{log_prefix} guest network readiness attempt={attempt}, "
-            f"ping_rc={ping_result.returncode}, neigh={last_neigh_stdout}"
+            f"ping_rc={ping_result.returncode}"
         )
-        if ready:
+        if ping_result.returncode == 0:
             log.LOGGER(
                 f"{log_prefix} guest network readiness passed after {attempt} attempt(s)"
             )
@@ -629,7 +677,7 @@ def wait_guest_network_ready(
     raise MicroVMError(
         f"Guest network did not become ready within {timeout_s:.1f}s for {vm_ip}. "
         f"last_ping_rc={last_ping_rc}, last_ping_stdout={last_ping_stdout}, "
-        f"last_ping_stderr={last_ping_stderr}, last_neigh={last_neigh_stdout}. "
+        f"last_ping_stderr={last_ping_stderr}. "
         "Check guest serial log for initramfs network bootstrap errors and verify "
         "custom initramfs/rootfs entrypoint."
     )

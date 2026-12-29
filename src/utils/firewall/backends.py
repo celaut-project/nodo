@@ -98,6 +98,12 @@ _NFT_CHAINS: Dict[Chain, Tuple[str, str, str]] = {
         "forward",
         f"type filter hook forward priority {NFT_FILTER_PRIORITY} ; policy accept ;",
     ),
+    # -300 is the ``raw`` priority: before conntrack and before each NAT rule.
+    Chain.SOURCE: (
+        NFT_FILTER_FAMILY,
+        "source",
+        "type filter hook prerouting priority -300 ; policy accept ;",
+    ),
     Chain.PREROUTING: (
         NFT_NAT_FAMILY,
         "prerouting",
@@ -121,6 +127,7 @@ _IPTABLES_CHAINS: Dict[Chain, str] = {
     Chain.POSTROUTING: "POSTROUTING",
     Chain.FORWARD_COMPAT: COMPAT_CHAIN,
     Chain.FORWARD_V6: "FORWARD",
+    Chain.SOURCE: "PREROUTING",
 }
 
 
@@ -558,8 +565,11 @@ def _render_nft(rule: Rule) -> str:
         parts.append(f'oifname {operator}"{rule.out_interface}"')
     if rule.chain is Chain.FORWARD_V6:
         parts.append("meta nfproto ipv6")
+    if rule.source_mac:
+        parts.append(f"ether saddr {rule.source_mac}")
     if rule.source:
-        parts.append(f"ip saddr {rule.source}")
+        operator = "!= " if rule.source_is_negated else ""
+        parts.append(f"ip saddr {operator}{rule.source}")
     if rule.destination:
         operator = "!= " if rule.destination_is_negated else ""
         parts.append(f"ip daddr {operator}{rule.destination}")
@@ -613,6 +623,8 @@ class IptablesBackend(FirewallBackend):
 
     def _iptables(self, chain: Chain, *args: str) -> subprocess.CompletedProcess:
         table = ["-t", "nat"] if chain.is_nat else []
+        if chain is Chain.SOURCE:
+            table = ["-t", "raw"]
         binary = "ip6tables" if chain is Chain.FORWARD_V6 else "iptables"
         try:
             return self._run([binary, *table, *args])
@@ -748,8 +760,10 @@ def _render_iptables(rule: Rule) -> List[str]:
             args += ["-o", rule.out_interface]
     if rule.protocol:
         args += ["-p", rule.protocol]
+    if rule.source_mac:
+        args += ["-m", "mac", "--mac-source", rule.source_mac]
     if rule.source:
-        args += ["-s", rule.source]
+        args += ["!", "-s", rule.source] if rule.source_is_negated else ["-s", rule.source]
     if rule.destination:
         if rule.destination_is_negated:
             args += ["!", "-d", rule.destination]
