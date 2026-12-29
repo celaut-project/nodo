@@ -260,8 +260,9 @@ def sweep_orphans(debug_mode: bool = False) -> None:
             f"event=janitor cleanup_start reason={reason} in_db={in_db} pid={pid} alive={alive}",
         ))
         try:
-            kill_vm(hypervisor, vmachine_id=vmachine_id)
-            log.LOGGER(hypervisor.log(vmachine_id, f"event=janitor cleanup_done reason={reason}"))
+            stopped = kill_vm(hypervisor, vmachine_id=vmachine_id)
+            outcome = "cleanup_done" if stopped else "cleanup_failed"
+            log.LOGGER(hypervisor.log(vmachine_id, f"event=janitor {outcome} reason={reason}"))
         except Exception as e:
             log.LOGGER(hypervisor.log(vmachine_id, f"event=janitor cleanup_failed reason={reason} error={e}"))
             if debug_mode:
@@ -517,8 +518,8 @@ def _tear_down_runtime(entry: PruneEntry) -> Tuple[Optional[Hypervisor], Optiona
             # unnoticed. The maintenance tick retries what is still here.
             if sc.internal_instance_exists(id=entry.vmachine_id):
                 raise RuntimeError("stop_instance left the database row in place")
-        else:
-            kill_vm(hypervisor, vmachine_id=entry.vmachine_id)
+        elif not kill_vm(hypervisor, vmachine_id=entry.vmachine_id):
+            raise RuntimeError("the VM did not stop")
         entry.removed = True
     except Exception as e:
         entry.error = str(e)

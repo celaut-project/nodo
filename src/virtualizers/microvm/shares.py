@@ -34,7 +34,8 @@ from src.utils import keyvalue
 from src.utils.config import ConfigManager
 from src.virtualizers.microvm.errors import MicroVMError
 from src.utils.shared_filesystems import NetworkShare, exported_refs, same_share
-from src.virtualizers.microvm import launch_spec, paths, rootfs
+from src.virtualizers.microvm import launch_spec, paths, rootfs, serial
+from src.virtualizers.microvm.process import proc_state
 from src.virtualizers.microvm.runtime_state import load_runtime_state
 from src.virtualizers.microvm.virtiofs import (
     SharedMount,
@@ -51,6 +52,7 @@ from src.virtualizers.microvm.virtiofs import (
     share_users,
     shared_fs_base_dir,
     teardown_virtiofs_for_vm,
+    virtiofsd_log_path,
 )
 
 # Read under the `ch` key for both backends: it names the one virtiofsd binary
@@ -408,3 +410,31 @@ def resolved_disk_bytes(vmachine_id: str) -> Optional[int]:
         + share_bytes(str(shared_fs_base_dir(paths.cache_root())), exported)
         + network_share_bytes(in_network)
     )
+
+
+def stopped_daemons_report(vmachine_id: str, mounts_state: List[dict]) -> str:
+    """What to say about the virtiofsd daemons of a starting VM that stopped, or ``""``.
+
+    Each entry carries the end of the daemon's log, which is read now because the
+    release of the shares removes it (#937).
+    """
+    reports = []
+    for mount in mounts_state or []:
+        pid = int(mount.get("pid") or 0)
+        # A daemon is a child of this process, so one that stopped can be a zombie.
+        if pid <= 0 or proc_state(pid) not in ("", "Z"):
+            continue
+        log_path = virtiofsd_log_path(
+            str(shared_fs_base_dir(paths.cache_root())), mount["share_id_hex"], vmachine_id)
+        reports.append(
+            f"virtiofsd for the share at {mount.get('guest_path')} stopped. "
+            f"Its log ({log_path}): {serial.tail_file(log_path, max_lines=10)}"
+        )
+    return " ".join(reports)
+
+
+def require_daemons_running(vmachine_id: str, mounts_state: List[dict]) -> None:
+    """Raise if a virtiofsd daemon of this starting VM stopped."""
+    report = stopped_daemons_report(vmachine_id, mounts_state)
+    if report:
+        raise MicroVMError(report)

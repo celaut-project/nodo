@@ -185,10 +185,11 @@ class StartServiceIterable(AbstractInputServiceIterable):
                 f"The StartService call for {self.service_hash} ended before the answer. "
                 f"Stop the instance that nobody received."
             )
-            stop_instance(token=instance.token, reason=dead_instances.CALL_ABANDONED)
+            refund = stop_instance(token=instance.token, reason=dead_instances.CALL_ABANDONED)
             raise Exception(
                 f"The call ended before the instance of {self.service_hash} was sent. "
-                f"The instance is stopped."
+                + ("The instance is stopped." if refund is not None
+                   else "The node could not confirm that the instance is stopped.")
             )
         return instance
 

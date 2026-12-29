@@ -57,10 +57,12 @@ from src.virtualizers.microvm.cgroups import (
     leave_delegated_base,
 )
 from src.virtualizers.microvm.errors import HostFailure, MicroVMError
+from src.virtualizers.microvm.kill import stop_child
 from src.virtualizers.microvm.members import QEMU as QEMU_HYPERVISOR
 from src.virtualizers.microvm.process import generate_vmachine_id
 from src.virtualizers.microvm.runtime_state import (
     save_runtime_state,
+    record_unstopped_guest,
     save_booting_state,
     delete_runtime_state,
 )
@@ -71,6 +73,8 @@ from src.virtualizers.microvm.shares import (
     network_share_bytes,
     network_share_ids,
     release_shares,
+    require_daemons_running,
+    stopped_daemons_report,
 )
 from src.virtualizers.microvm.virtiofs import share_bytes, shared_fs_base_dir
 from src.virtualizers.qemu.config import (
@@ -776,6 +780,7 @@ def execute(
             vm_ip=vm_ip,
             timeout_s=network_timeout_s,
             serial_log_path=serial_log_path,
+            check_host=lambda: require_daemons_running(vmachine_id, shares.mounts_state),
         )
         log.LOGGER(f"[QEMU][{vmachine_id}] event=ready")
 
@@ -901,6 +906,26 @@ def execute(
             f"{serial.tail_file(serial_log_path)}"
         )
 
+        # Read before the hypervisor stops: its daemons stop when it does.
+        daemons = stopped_daemons_report(vmachine_id, shares.mounts_state)
+        failure = f"{e}. {daemons}" if daemons and daemons not in str(e) else str(e)
+        if daemons:
+            log.LOGGER(f"[QEMU][{vmachine_id}] {daemons}")
+
+        # The guest stops before anything that protects the host from it goes (#949).
+        if not stop_child(process, f"[QEMU][{vmachine_id}]"):
+            record_unstopped_guest(
+                vmachine_id, hypervisor=QEMU_HYPERVISOR, service_id=service_id, pid=process.pid,
+                ip=vm_ip, mac=mac, tap=tap_name, bridge=network.NETWORK_BRIDGE_NAME,
+                cleanup_rules=cleanup_rules,
+                rule_comment_prefix=fw_policy.vm_comment_prefix(vmachine_id),
+                virtiofs=shares.mounts_state, exported_shares=shares.exported_share_ids,
+            )
+            raise MicroVMError(
+                f"{failure}. The VM of this start did not stop (pid {process.pid}); it keeps "
+                f"its firewall rules, disk and shares until the node can stop it."
+            ) from e
+
         network.replay_legacy_cleanup_rules(cleanup_rules)
         # Whatever was applied before the failure carries this VM's prefix.
         try:
@@ -909,12 +934,6 @@ def execute(
             remove_vm_rules(vmachine_id=vmachine_id)
         except Exception as e:
             log.LOGGER(f"[QEMU][{vmachine_id}] could not remove this VM's firewall rules: {e}")
-
-        if process and process.poll() is None:
-            process.terminate()
-            time.sleep(0.5)
-            if process.poll() is None:
-                process.kill()
 
         # The process is gone, so its daemons have no client left: release this VM's
         # shares, which no runtime state will hand to a kill.
@@ -931,9 +950,9 @@ def execute(
         elif runtime_dir.exists():
             shutil.rmtree(runtime_dir, ignore_errors=True)
 
-        if isinstance(e, (MicroVMError, UnsupportedArchitectureException)):
+        if isinstance(e, (MicroVMError, UnsupportedArchitectureException)) and failure == str(e):
             raise
-        raise MicroVMError(str(e)) from e
+        raise MicroVMError(failure) from e
     finally:
         # Recorded by now (runtime state) or failed: the reservation has done its job.
         network.release_ip(vmachine_id)

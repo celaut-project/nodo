@@ -25,7 +25,7 @@ import shutil
 import threading
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from protos import celaut_pb2 as celaut
 from src.database.sql_connection import SQLConnection
@@ -629,6 +629,7 @@ def wait_guest_network_ready(
     vm_ip: str,
     timeout_s: float,
     serial_log_path: Optional[Path],
+    check_host: Optional[Callable[[], None]] = None,
 ) -> None:
     """Block until the guest answers on the network, or say why it never will.
 
@@ -638,6 +639,7 @@ def wait_guest_network_ready(
     The serial log is polled alongside the ping because a guest whose initramfs
     gave up will never answer, and waiting out the whole timeout for it reports a
     timeout instead of the reason (see ``serial.detect_initramfs_fatal``).
+    ``check_host`` raises if a process the guest needs on this host stopped.
     """
     deadline = time.monotonic() + timeout_s
     attempt = 0
@@ -652,6 +654,9 @@ def wait_guest_network_ready(
             raise MicroVMError(
                 f"Guest initramfs boot error before network ready: {initramfs_fatal}"
             )
+        # After the serial log: a guest that gave up stops its daemons too.
+        if check_host:
+            check_host()
 
         ping_result = run(["ping", "-4", "-c", "1", "-W", "1", vm_ip], check=False)
 
