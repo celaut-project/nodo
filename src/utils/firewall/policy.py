@@ -24,6 +24,8 @@ from src.utils.firewall.rules import Chain, Rule, Verdict, truncate_comment
 
 PROTOCOLS: Tuple[str, ...] = ("tcp", "udp")
 
+#: The start of the comment of each rule that nodo writes.
+COMMENT_ROOT = "nodo;"
 FORWARD_RELATED_ESTABLISHED_COMMENT = "nodo;forward;related_established"
 GUEST_IPV6_DROP_COMMENT = "nodo;forward;guest_ipv6_drop"
 MASQUERADE_COMMENT_PREFIX = "nodo;masquerade;subnet="
@@ -86,9 +88,8 @@ def forward_related_established_rule() -> Rule:
 def compat_jump_rule(chain_name: str) -> Rule:
     """The one rule nodo adds to a FORWARD chain it does not own: a jump to its own.
 
-    At the head, because what it has to get in front of is a policy DROP, and a
-    policy applies after every rule in the chain. Being first is not about winning
-    against other people's rules -- it is about being reachable at all.
+    ``at_head`` is for a FORWARD chain that holds no drop of nodo's. ``compat``
+    appends the jump when nodo's drops are in that chain: the jump must be below them.
     """
     return Rule(
         chain=Chain.FORWARD,
@@ -119,9 +120,8 @@ def compat_rules(bridge: str) -> List[Rule]:
       ``ip nodo`` prerouting and is therefore NEW on the forward hook. Matched on
       the DNAT state so it stays as narrow as the reply rule.
 
-    None of this weakens isolation. nodo's own filter runs at priority -5 in a
-    different table, and a drop there is terminal for the whole hook -- an accept
-    here is never consulted.
+    None of this weakens isolation: each drop of nodo's applies before these
+    accepts. See ``compat`` for how the position of the jump makes that true.
     """
     name = str(bridge or "").strip()
     if not name:

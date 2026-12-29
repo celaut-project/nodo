@@ -10,6 +10,11 @@ a VM that no longer exists.
 So when nftables is the active backend, sweep them once at start-up. When
 iptables *is* the active backend they are the live rules and must be left alone.
 
+A drop stays. The guests can continue to run while the node restarts, and a restart
+can change the backend (the operator installed ``nft``). Then a drop in ``ip filter``
+is the only block that such a guest has: ``inet nodo`` has no rule for it. A drop of
+a guest that is gone can only close, and a reboot of the host removes it.
+
 POSTROUTING is deliberately excluded: the only rule nodo puts there is the guest
 subnet masquerade, and a duplicate is harmless (a connection is NAT'd once) while
 a gap in it would cut outbound connectivity for every running instance.
@@ -50,6 +55,9 @@ def sweep_compat_tables(
             log(f"[FW] Could not read the compatibility {chain.value} chain: {e}")
             continue
         for rule in reversed(stale):
+            if compat.is_drop(rule):
+                log(f"[FW] Kept a drop in {chain.value}, its guest can still run: {rule.comment}")
+                continue
             try:
                 compat.delete(rule)
                 removed += 1

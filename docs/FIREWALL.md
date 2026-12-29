@@ -43,6 +43,13 @@ applies them.
 
 NAT is a separate `ip` table because all of it is IPv4; filter is `inet`.
 
+With the `iptables` backend (a host where `nft` is not usable), the same rules are
+in the built-in chains: there is no table of nodo's, and the guest drops are rules
+of `FORWARD` itself. `NODO_FWD` (see below) accepts all the traffic that a guest
+sends, so the jump into it must be below each drop of nodo's. nodo appends the jump
+to `FORWARD` and inserts each drop at the head. If `FORWARD` holds no drop of
+nodo's and the backend is nftables, the jump is at the head.
+
 Every rule carries a comment that identifies what it is and who it belongs to:
 
 ```
@@ -63,7 +70,8 @@ instance.
 On a host where nftables is the active backend, rules left in the `iptables`
 compatibility tables by a pre-nftables node are swept once at start-up
 (`src/utils/firewall/legacy.py`). `POSTROUTING` is excluded — a duplicate
-masquerade is harmless, a missing one is not.
+masquerade is harmless, a missing one is not. A drop is also excluded: after a
+change of backend, it can be the only block of a guest that still runs.
 
 ## The three paths out of a guest
 
@@ -261,8 +269,13 @@ iptables -I DOCKER-USER -o nodo-br-ch -j ACCEPT   # inbound to the guests
 iptables -I DOCKER-USER -i nodo-br-ch -j ACCEPT   # replies and egress
 ```
 
-Neither rule weakens guest confinement: the node's own drop runs at priority -5,
-ahead of the `filter` table, and a drop is terminal.
+With the nftables backend, neither rule weakens guest confinement: the node's own
+drop runs at priority -5, ahead of the `filter` table, and a drop is terminal.
+
+With the `iptables` backend, **do not add these two rules**. There, the node's drops
+are in the `filter` table too. A restart of Docker can put `DOCKER-USER` above
+them, and then these accepts remove the isolation of the guests. `NODO_FWD` gives
+the same paths.
 
 **firewalld.** firewalld owns a native nftables table, and its
 `inet firewalld filter_FORWARD` (priority filter + 10) ends in

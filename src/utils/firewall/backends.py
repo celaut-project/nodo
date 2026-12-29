@@ -661,6 +661,11 @@ class IptablesBackend(FirewallBackend):
                 f"Could not add iptables rule in {name} ({rule.comment}): {_failure_text(proc)}"
             )
 
+    @staticmethod
+    def is_drop(applied: AppliedRule) -> bool:
+        """Whether a listed rule drops the packet."""
+        return _token_value(list(applied.tokens or ()), "-j") == "DROP"
+
     def own_chain_exists(self, chain: Chain) -> bool:
         """Whether nodo's own chain is present.
 
