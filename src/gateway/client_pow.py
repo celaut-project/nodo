@@ -4,8 +4,9 @@
 its first identity on this node -- so anybody who can reach the gateway can ask for as
 many clients as they like, and each one costs a row and a free-tier credit. This module
 is the price attached to that, once the node has already given away more than it meant
-to: the first ``free_tier.MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY`` clients are free, and
-every block of that many raises the difficulty by one.
+to: the first ``free_tier.WORK_FREE_CLIENTS`` clients are free. After them the
+difficulty is 1, and it rises by one for each ``free_tier.CLIENTS_PER_DIFFICULTY_STEP``
+more clients.
 
 Three properties shape everything here:
 
@@ -112,8 +113,9 @@ def required_message(challenge: str, difficulty: int, expires_at: int = 0,
     required.issued_at = issued_at
     return required
 
-# How many clients this node hands out per difficulty level, when nothing is configured.
-DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY: Final[int] = 500
+# The defaults of ``free_tier.WORK_FREE_CLIENTS`` and ``free_tier.CLIENTS_PER_DIFFICULTY_STEP``.
+DEFAULT_WORK_FREE_CLIENTS: Final[int] = 500
+DEFAULT_CLIENTS_PER_DIFFICULTY_STEP: Final[int] = 500
 
 # Separates the five fields of a challenge. None of them can contain it: the seed and the
 # nonce are hex, the difficulty and the expiry are decimal, the mac is hex.
@@ -220,20 +222,22 @@ def verify_client_id(client_id: str) -> bool:
         return False
 
 
-def current_difficulty(existing_clients: int, per_difficulty: int) -> int:
+def current_difficulty(existing_clients: int, free_clients: int, per_step: int) -> int:
     """How much work the next client costs, given how many this node already has.
 
-    One step per ``per_difficulty`` clients: 0 for the first block, 1 for the second,
-    and so on without a ceiling -- there is no number of clients at which the node stops
-    charging more. A non-positive ``per_difficulty`` would divide by zero (or run
-    backwards), so it is refused rather than silently treated as "free forever".
+    0 while the node has fewer than ``free_clients`` clients. After that it is 1, plus
+    one for each ``per_step`` more clients, without a ceiling -- there is no number of
+    clients at which the node stops charging more. A negative ``free_clients`` or a
+    ``per_step`` below 1 has no meaning and is refused.
     """
-    if per_difficulty <= 0:
-        raise ValueError(
-            "MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY must be positive, got "
-            f"{per_difficulty}. It is the size of a difficulty step, so 0 has no meaning."
-        )
-    return max(0, int(existing_clients)) // per_difficulty
+    if free_clients < 0:
+        raise ValueError(f"WORK_FREE_CLIENTS must be 0 or more, got {free_clients}.")
+    if per_step <= 0:
+        raise ValueError(f"CLIENTS_PER_DIFFICULTY_STEP must be positive, got {per_step}.")
+    existing = max(0, int(existing_clients))
+    if existing < free_clients:
+        return 0
+    return 1 + (existing - free_clients) // per_step
 
 
 @lru_cache(maxsize=1)

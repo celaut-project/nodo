@@ -46,26 +46,37 @@ def _client_id() -> str:
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class DifficultyTests(unittest.TestCase):
-    """The table in the issue: one step per MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY."""
+    """The free clients, then one difficulty level for each step of clients."""
 
-    def test_the_first_block_of_clients_is_free(self):
-        self.assertEqual(current_difficulty(0, 500), 0)
-        self.assertEqual(current_difficulty(499, 500), 0)
+    def test_the_free_clients_cost_no_work(self):
+        self.assertEqual(current_difficulty(0, 500, 500), 0)
+        self.assertEqual(current_difficulty(499, 500, 500), 0)
 
-    def test_difficulty_steps_up_at_each_multiple(self):
-        self.assertEqual(current_difficulty(500, 500), 1)
-        self.assertEqual(current_difficulty(999, 500), 1)
-        self.assertEqual(current_difficulty(1000, 500), 2)
-        self.assertEqual(current_difficulty(1500, 500), 3)
+    def test_difficulty_steps_up_at_each_step(self):
+        self.assertEqual(current_difficulty(500, 500, 500), 1)
+        self.assertEqual(current_difficulty(999, 500, 500), 1)
+        self.assertEqual(current_difficulty(1000, 500, 500), 2)
+        self.assertEqual(current_difficulty(1500, 500, 500), 3)
 
-    def test_the_step_size_is_configurable(self):
-        self.assertEqual(current_difficulty(500, 1000), 0)
-        self.assertEqual(current_difficulty(1000, 1000), 1)
+    def test_the_free_clients_and_the_step_are_independent(self):
+        self.assertEqual(current_difficulty(9, 10, 3), 0)
+        self.assertEqual(current_difficulty(10, 10, 3), 1)
+        self.assertEqual(current_difficulty(12, 10, 3), 1)
+        self.assertEqual(current_difficulty(13, 10, 3), 2)
 
-    def test_a_step_of_zero_is_refused_rather_than_meaning_free_forever(self):
-        # It is a divisor. Treating 0 as "unlimited" would be inventing a meaning.
+    def test_no_free_clients_costs_work_from_the_first_one(self):
+        self.assertEqual(current_difficulty(0, 0, 500), 1)
+        self.assertEqual(current_difficulty(499, 0, 500), 1)
+        self.assertEqual(current_difficulty(500, 0, 500), 2)
+
+    def test_a_step_of_zero_is_refused(self):
+        # It is a divisor.
         with self.assertRaises(ValueError):
-            current_difficulty(1000, 0)
+            current_difficulty(1000, 500, 0)
+
+    def test_a_negative_number_of_free_clients_is_refused(self):
+        with self.assertRaises(ValueError):
+            current_difficulty(0, -1, 500)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -291,11 +302,10 @@ class GenerateClientTests(unittest.TestCase):
         secret_patcher.start()
         self.addCleanup(secret_patcher.stop)
 
-        step_patcher = patch.object(
-            manager, "max_work_free_clients_per_difficulty", return_value=500
-        )
-        step_patcher.start()
-        self.addCleanup(step_patcher.stop)
+        for name in ("work_free_clients", "clients_per_difficulty_step"):
+            limit_patcher = patch.object(manager, name, return_value=500)
+            limit_patcher.start()
+            self.addCleanup(limit_patcher.stop)
 
     # -- below the free limit ------------------------------------------------------
 
@@ -357,6 +367,16 @@ class GenerateClientTests(unittest.TestCase):
         # Nothing was created, and nothing was written down to remember the request.
         self.assertEqual(self.created, [])
         self.assertEqual(self.existing, set())
+
+    def test_with_no_free_clients_the_first_client_costs_work(self):
+        self.client_count = 0
+
+        with patch.object(manager, "work_free_clients", return_value=0):
+            response = manager.generate_client_or_pow_required(client_seed=_client_id())
+
+        self.assertIsInstance(response, celaut_pb2.PoWRequired)
+        self.assertEqual(response.difficulty, 1)
+        self.assertEqual(self.created, [])
 
     def test_the_challenge_is_bound_to_the_client_id_that_was_asked_for(self):
         self.client_count = 500
@@ -604,9 +624,10 @@ class ChallengeExpiryTests(unittest.TestCase):
             p = patch.object(manager, name, return_value=value)
             p.start()
             self.addCleanup(p.stop)
-        p = patch.object(manager, "max_work_free_clients_per_difficulty", return_value=500)
-        p.start()
-        self.addCleanup(p.stop)
+        for name in ("work_free_clients", "clients_per_difficulty_step"):
+            p = patch.object(manager, name, return_value=500)
+            p.start()
+            self.addCleanup(p.stop)
         p = patch.object(
             manager, "required_message",
             side_effect=lambda challenge, difficulty, expires_at=0, issued_at=0:
@@ -763,16 +784,31 @@ class AssociateClientIdOnChannelTests(unittest.TestCase):
 @unittest.skipIf(MANAGER_IMPORT_ERROR is not None,
                  f"Missing runtime dependencies: {MANAGER_IMPORT_ERROR}")
 class ConfiguredLimitTests(unittest.TestCase):
-    def test_the_shipped_default_is_the_one_the_issue_specifies(self):
-        self.assertEqual(manager.max_work_free_clients_per_difficulty(), 500)
+    def test_the_defaults(self):
+        with patch.object(manager.env_manager, "get", side_effect=lambda key, default=None: default):
+            self.assertEqual(manager.work_free_clients(), 500)
+            self.assertEqual(manager.clients_per_difficulty_step(), 500)
 
-    def test_a_nonsense_configured_value_falls_back_to_the_default(self):
-        # Rather than dividing by zero inside an unauthenticated RPC. config_validation
-        # refuses these at load time; this is the belt to that's braces.
-        for bad in (0, -1, "", "many"):
-            with self.subTest(bad=bad):
-                with patch.object(manager.env_manager, "get", return_value=bad):
-                    self.assertEqual(manager.max_work_free_clients_per_difficulty(), 500)
+    def test_each_limit_reads_its_key(self):
+        values = {
+            "free_tier.WORK_FREE_CLIENTS": 0,
+            "free_tier.CLIENTS_PER_DIFFICULTY_STEP": 7,
+        }
+        with patch.object(manager.env_manager, "get", side_effect=lambda key, default=None: values[key]):
+            self.assertEqual(manager.work_free_clients(), 0)
+            self.assertEqual(manager.clients_per_difficulty_step(), 7)
+
+    def test_a_nonsense_configured_value_gives_the_default(self):
+        # config_validation refuses these at load. An RPC with no authentication
+        # must not fail on them.
+        for name, bad_values in (
+            ("work_free_clients", (-1, "", "many")),
+            ("clients_per_difficulty_step", (0, -1, "", "many")),
+        ):
+            for bad in bad_values:
+                with self.subTest(name=name, bad=bad):
+                    with patch.object(manager.env_manager, "get", return_value=bad):
+                        self.assertEqual(getattr(manager, name)(), 500)
 
 
 VALIDATION_IMPORT_ERROR = None
@@ -794,19 +830,29 @@ class ConfigValidationTests(unittest.TestCase):
         with open(os.path.join(root, "config.example.yaml"), encoding="utf-8") as handle:
             return yaml.safe_load(handle)
 
-    def test_the_shipped_example_config_declares_the_key_and_validates(self):
+    def test_the_shipped_example_config_declares_the_keys_and_validates(self):
         config = self._example_config()
-        self.assertEqual(config["free_tier"]["MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY"], 500)
+        self.assertEqual(config["free_tier"]["WORK_FREE_CLIENTS"], 500)
+        self.assertEqual(config["free_tier"]["CLIENTS_PER_DIFFICULTY_STEP"], 500)
         validate_pricing_config(config, warn=lambda message: None)
 
-    def test_a_value_that_cannot_size_a_difficulty_step_is_refused_at_load(self):
-        # Caught here rather than as a ZeroDivisionError inside an unauthenticated RPC.
-        for bad in (0, -1, "many", None):
-            with self.subTest(bad=bad):
-                config = self._example_config()
-                config["free_tier"]["MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY"] = bad
-                with self.assertRaises(ConfigValidationError):
-                    validate_pricing_config(config, warn=lambda message: None)
+    def test_the_smallest_values_are_accepted(self):
+        config = self._example_config()
+        config["free_tier"]["WORK_FREE_CLIENTS"] = 0
+        config["free_tier"]["CLIENTS_PER_DIFFICULTY_STEP"] = 1
+        validate_pricing_config(config, warn=lambda message: None)
+
+    def test_a_bad_value_is_refused_at_load(self):
+        for key, bad_values in (
+            ("WORK_FREE_CLIENTS", (-1, 1.5, True, "many", None)),
+            ("CLIENTS_PER_DIFFICULTY_STEP", (0, -1, 1.5, True, "many", None)),
+        ):
+            for bad in bad_values:
+                with self.subTest(key=key, bad=bad):
+                    config = self._example_config()
+                    config["free_tier"][key] = bad
+                    with self.assertRaises(ConfigValidationError):
+                        validate_pricing_config(config, warn=lambda message: None)
 
 
 # ----------------------------------------------------------------------------------

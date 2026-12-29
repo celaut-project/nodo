@@ -292,11 +292,13 @@ A peer is named by its identity public key — see [Node identity](#node-identit
 `GenerateClient` is how a caller gets its first identity on a node, so it cannot ask
 for one: it takes no authentication, and anybody who can reach the gateway can call it.
 What limits it is price rather than permission. The caller sends a `client_seed` (a UUID4
-in hex) and it is required. The node hands out `free_tier.MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY`
-clients for nothing; past that it answers with a `PoWRequired` instead — a challenge to
-hash until `Blake2b(challenge + solution)` ends in as many zeros as the difficulty,
-which rises by one per block of that many clients. While clients are free, any new seed
-works. A request with no seed, or with a seed that is not a UUID4, is refused.
+in hex) and it is required. The node gives `free_tier.WORK_FREE_CLIENTS` clients with no
+proof of work (500 by default; 0 gives none). After that it answers with a `PoWRequired`
+instead — a challenge to hash until `Blake2b(challenge + solution)` ends in as many zeros
+as the difficulty. The difficulty starts at 1 and rises by one for each
+`free_tier.CLIENTS_PER_DIFFICULTY_STEP` more clients (500 by default). While clients are
+free, any new seed works. A request with no seed, or with a seed that is not a UUID4, is
+refused.
 
 The node stores nothing while the caller works. The challenge carries the `client_seed`,
 a nonce and the difficulty under an HMAC the node computes with a secret derived from
