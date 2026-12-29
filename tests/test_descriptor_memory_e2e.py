@@ -16,6 +16,7 @@ than ``GROWTH`` at these sizes. ``NODO_TEST_HUGE=1`` uses the sizes of several h
 and also runs the operations on a service with more than 2 GiB of texts, which protobuf
 cannot hold in one message. It needs 8 GB of disk and some minutes.
 """
+import fcntl
 import json
 import os
 import shutil
@@ -165,35 +166,36 @@ def _runs(kind, sizes):
     return rows
 
 
+def _shared(tmp_path_factory, kind, sizes):
+    """``_runs``, one time for all the workers of xdist: the first one makes the results, and
+    the others read them. Only one worker measures at a time, so the memory and the disk that
+    the runs use are not multiplied."""
+    if not os.environ.get("PYTEST_XDIST_WORKER"):
+        return _runs(kind, sizes)
+    shared = tmp_path_factory.getbasetemp().parent  # The directory of this run of pytest.
+    with open(shared / "descriptor-memory.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        saved = shared / f"descriptor-memory-{kind}-{sizes[0]}.json"
+        if not saved.exists():
+            saved.write_text(json.dumps(_runs(kind, sizes)))
+        return json.loads(saved.read_text())
+
+
 @pytest.fixture(scope="module")
-def runs():
+def runs(tmp_path_factory):
     """``runs(kind)``: the results of the two sizes of ``kind``, made one time."""
     made = {}
 
     def get(kind):
         if kind not in made:
-            made[kind] = _runs(kind, SIZES[kind])
+            made[kind] = _shared(tmp_path_factory, kind, SIZES[kind])
         return made[kind]
 
     return get
 
 
-def _whole_load(reason):
-    return pytest.mark.xfail(reason=reason, raises=AssertionError, strict=False)
-
-
-#: The operations that load a text whole on ``dev``, with the place of the load. The marks
-#: are not strict: remove a mark when its load is gone.
-XFAIL = {
-    "announcement_relay": _whole_load(
-        "src/database/sql_connection.py:2872 get_peer_advertisement expands the row "
-        "(descriptor_store.expand), and src/utils/peer_gossip.py:135 parses it"),
-}
-
-
 def _cases(kind):
-    return [pytest.param(name, marks=XFAIL.get(name, ()), id=name)
-            for name in OPERATIONS[kind] if name not in BUILDS]
+    return [name for name in OPERATIONS[kind] if name not in BUILDS]
 
 
 def _check(rows, name):
@@ -220,8 +222,8 @@ def test_a_service_with_big_texts_does_not_grow_the_memory(runs, name):
 
 
 @pytest.fixture(scope="module")
-def huge_run():
-    return _runs("service", (HUGE,))
+def huge_run(tmp_path_factory):
+    return _shared(tmp_path_factory, "service", (HUGE,))
 
 
 @pytest.mark.skipif(not BIG,

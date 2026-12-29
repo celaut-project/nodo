@@ -299,7 +299,7 @@ def announcement_relay(root, size):
             return [signer]
 
         def get_peer_advertisement(self, peer_id):
-            return sql_connection._expand(row)
+            return sql_connection._open(row)
 
     def operation():
         sent = 0
