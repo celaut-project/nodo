@@ -276,9 +276,10 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # write. A client_id is what makes that expensive to repeat -- see
         # client_gate.read_caller.
         # The Signed Peer holds its documents as blocks. The reader asks the sender to skip
-        # the blocks that this node holds, and stops when it has the peer.
+        # the blocks that this node holds, keeps the ones that it gets, and stops when it
+        # has the peer. The documents stay on disk (#951).
         peer, _ = yield from parse_with_client_skipping(
-            request_iterator, context, method="IntroducePeer")
+            request_iterator, context, method="IntroducePeer", keep_blocks=True)
 
         log.LOGGER('Introduce peer method.')
         # Nobody here chose this peer: it came in over the network. Whether the caller is
