@@ -233,6 +233,20 @@ def _require_whole_mu(block: Dict[str, Any], section: str, key: str) -> None:
         )
 
 
+def _require_client_count(free: Dict[str, Any], key: str, *, minimum: int) -> None:
+    """A number of clients in ``free_tier``: a whole number, ``minimum`` or more.
+
+    ``true`` and ``false`` are refused: YAML reads them as booleans, and ``True`` would be 1.
+    """
+    if key not in free:
+        return
+    value = free[key]
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ConfigValidationError(f"free_tier.{key} must be a whole number, got {value!r}")
+    if value < minimum:
+        raise ConfigValidationError(f"free_tier.{key} must be {minimum} or more, got {value}")
+
+
 def _require_share(block: Dict[str, Any], section: str, key: str, *, strictly_positive: bool = False) -> None:
     """A share is a fraction in [0, 1] -- or (0, 1] when it divides something."""
     if key not in block:
@@ -532,24 +546,10 @@ def validate_pricing_config(config: Dict[str, Any], *, warn=None) -> None:
         raise ConfigValidationError("Malformed 'free_tier' mapping.")
     _require_whole_mu(free, "free_tier", "CREDIT_MU_PER_NEW_CLIENT")
     _require_share(free, "free_tier", "FREE_WHILE_SCARCITY_BELOW")
-    if "MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY" in free:
-        raw_free_clients = free["MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY"]
-        try:
-            free_clients = int(raw_free_clients)
-        except (TypeError, ValueError) as exc:
-            raise ConfigValidationError(
-                "free_tier.MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY must be an integer, got "
-                f"{raw_free_clients!r}"
-            ) from exc
-        # It is the size of a difficulty step, and the difficulty is a division by it,
-        # so 0 is not "unlimited" -- it has no meaning at all. An operator who wants
-        # every client to be free sets no proof of work by leaving the node's client
-        # count below one step, not by zeroing the step.
-        if free_clients <= 0:
-            raise ConfigValidationError(
-                "free_tier.MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY must be positive, got "
-                f"{free_clients}. It is how many clients fit in one difficulty level."
-            )
+    # 0 free clients means that each client needs a proof of work. The step is a
+    # divisor, so it is 1 or more.
+    _require_client_count(free, "WORK_FREE_CLIENTS", minimum=0)
+    _require_client_count(free, "CLIENTS_PER_DIFFICULTY_STEP", minimum=1)
 
     deposits = config.get("deposits") or {}
     if not isinstance(deposits, dict):

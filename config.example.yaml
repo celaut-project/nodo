@@ -446,7 +446,7 @@ reputation:
   PULL_CALLS_PER_CLIENT_PER_HOUR: 24
   PULL_BYTES_PER_CLIENT_PER_HOUR: 16777216
   # The calls in a minute of all clients together. Making a client costs little at first
-  # (free_tier.MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY), so one operator can hold many.
+  # (free_tier.WORK_FREE_CLIENTS), so one operator can hold many.
   PULL_GLOBAL_CALLS_PER_MINUTE: 60
   # GetObject gives the Signed of a claim that this node published, by its digest. The calls
   # of one client in an hour and of all clients in a minute. The bytes count in
@@ -1041,14 +1041,18 @@ free_tier:
   # 1.0). 0.0 disables it (always charge); 0.5 means "free while the node is under half
   # load". This is how you run a node that is free until it is actually busy.
   FREE_WHILE_SCARCITY_BELOW: 0.0
-  # How many clients GenerateClient hands out per proof-of-work difficulty level
-  # (issue #361). GenerateClient takes no authentication -- it is how a caller gets its
-  # first identity here -- so this is what stops one from being farmed: the first 500
-  # clients cost nothing, the next 500 cost one Blake2b zero each, and so on without a
-  # ceiling. Each step multiplies the work by 16, so the difference between a real
-  # client and a flood shows up quickly. Lower it on a node that expects few clients;
-  # raising it makes the node more welcoming and more farmable.
-  MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY: 500
+  # A client needs no proof of work while the node holds fewer clients than this
+  # (issue #361). The dev clients of the node count, and a deleted client does not.
+  # GenerateClient takes no authentication -- it is how a caller gets its first
+  # identity here -- so this is what stops one from being farmed. 0 means that each
+  # client needs a proof of work. A larger number makes the node more welcoming and
+  # more farmable.
+  WORK_FREE_CLIENTS: 500
+  # How many clients there are between two increases of the difficulty, at least 1.
+  # After the free clients, a client costs one Blake2b zero. Each step of this many
+  # clients adds one zero, and each zero is 16x the work. Above 64 zeros the node
+  # gives no new client.
+  CLIENTS_PER_DIFFICULTY_STEP: 500
 
 # What the operator reads and types. Purely presentational: changing it never changes
 # what anybody is charged.
