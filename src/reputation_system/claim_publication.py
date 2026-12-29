@@ -5,8 +5,12 @@ opinion (``claim_box``). The node signs it, keeps it, and writes the box with a 
 of its reputation proof. A new claim of the same type about the same pair replaces the box
 of the earlier one. A reader gets the ``Signed`` from a peer by its digest (``published``).
 """
+import os
+import shutil
 import time
 from typing import Optional
+
+from bee_rpc.client import Dir, generate_random_dir
 
 from protos import celaut_pb2
 from src.database.sql_connection import SQLConnection
@@ -38,18 +42,27 @@ def _earlier(sql: SQLConnection, type_name: str, pair: tuple) -> frozenset:
     return frozenset(found)
 
 
-def published(wanted: celaut_pb2.Hash) -> Optional[bytes]:
+def published(wanted: celaut_pb2.Hash) -> Optional[Dir]:
     """The object with the digest ``wanted`` that this node publishes, or None.
 
     Now the one kind of object is the ``Signed`` of a claim of this node. The bytes are the
-    ones that the digest is of (``claim_box.signed_bytes``).
+    ones that the digest is of (``claim_box.signed_bytes``). They are in a file, which is
+    alone in its directory: the caller removes the directory.
     """
     if wanted.type != BLAKE2B_ID or len(wanted.value) != opinion_types.SIGNED_DIGEST_BYTES:
         return None
-    data = SQLConnection().get_claim_signed(wanted.value.hex())
-    if data is None:
+    signed = SQLConnection().get_claim_signed(wanted.value.hex())
+    if signed is None:
         return None
-    return claim_box.signed_bytes(celaut_pb2.Signed.FromString(data))
+    directory = generate_random_dir()
+    try:
+        path = os.path.join(directory, "object")
+        with open(path, "wb") as f:
+            f.writelines(claim_box.signed_chunks(signed))
+    except BaseException:
+        shutil.rmtree(directory, ignore_errors=True)
+        raise
+    return Dir(dir=path, _type=bytes)
 
 
 def publish(type_name: str, first: celaut_pb2.Descriptor, second: celaut_pb2.Descriptor,

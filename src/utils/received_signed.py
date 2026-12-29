@@ -26,7 +26,7 @@ import mmap
 import os
 import shutil
 import weakref
-from typing import Dict, Iterator, List, NamedTuple, Optional, Tuple, Union
+from typing import Dict, Iterable, Iterator, List, NamedTuple, Optional, Tuple, Union
 
 from bee_rpc.client import Dir, generate_random_dir
 from bee_rpc.reader import read_multiblock_directory
@@ -248,6 +248,22 @@ class ReceivedSigned:
                 whole[offset:offset + length] as body:
             yield body
 
+    @property
+    def body_length(self) -> int:
+        return self._range[1]
+
+    def body_chunks(self) -> Iterator[bytes]:
+        """The bytes of ``Signed.body`` in pieces, read from the file. Unlike a map, this
+        does not count in the memory of the process."""
+        return _FileText(self, *self._range).chunks()
+
+    def text_places(self) -> Dict[bytes, Tuple[str, int, int]]:
+        """``(file, offset, length)`` of each text that is in the file, by its mark in the
+        light body (``Parsed.light``). The file is there while this object is."""
+        start = self._range[0]
+        return {mark: (self._file, start + offset, length)
+                for mark, (offset, length) in self._values.items()}
+
     def parsed(self) -> Optional[Parsed]:
         """The body, or None if it does not parse."""
         if self._parsed is None:
@@ -285,12 +301,47 @@ class ReceivedSigned:
         """The ``Signed``, with its texts in memory."""
         return _in_memory(self._file)
 
+    def inline_file(self) -> Dir:
+        """The ``Signed`` with its texts inline, in a file of a new directory: the bytes of
+        ``message().SerializeToString()``. It reads the texts in pieces. It is for a send
+        with no transport form. The caller removes the folder of the file."""
+        folder = generate_random_dir()
+        try:
+            path = os.path.join(folder, "signed")
+            with open(path, "wb") as f:
+                if self.body_length:
+                    f.write(b"\x0a" + _encode(self.body_length))  # Signed.body
+                    f.writelines(self.body_chunks())
+                f.write(celaut.Signed(signature=self.signature).SerializeToString())
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        return Dir(dir=path, _type=celaut.Signed)
+
     def envelope(self, body: bytes) -> celaut.Signed:
         """The ``Signed`` with ``body`` in place of its body."""
         out = celaut.Signed()
         out.CopyFrom(self._envelope)
         out.body = body
         return out
+
+
+def from_chunks(chunks: Iterable[bytes]) -> Union[ReceivedSigned, celaut.Signed]:
+    """The ``Signed`` whose bytes ``chunks`` gives, as :func:`receive` gives it, with no
+    limit of size: for a message that this node keeps."""
+    directory = generate_random_dir()
+    try:
+        expanded = os.path.join(directory, "expanded")
+        with open(expanded, "wb") as f:
+            f.writelines(chunks)
+        walk = _walk(expanded)
+        if walk is None:
+            return _in_memory(expanded)
+        received, directory = ReceivedSigned(directory, walk), None
+        return received
+    finally:
+        if directory is not None:
+            shutil.rmtree(directory, ignore_errors=True)
 
 
 def receive(item: Dir) -> Union[ReceivedSigned, celaut.Signed]:

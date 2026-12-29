@@ -124,6 +124,7 @@ from src.utils.block_tree import InvalidBlockIdError, manifest_block_ids
 from src.utils.logger import LOGGER
 from src.utils.stored_form import TAIL_BYTES, Block, StoredFormError, trailing_length
 from src.utils.formal_parts import parts_of
+from src.utils.received_signed import ReceivedSigned
 
 # A text part of this size or more goes as a block, in each entry. Two nodes do not have to
 # agree on it: the receiver expands the blocks of any sender to the same bytes. A smaller text
@@ -569,6 +570,42 @@ def _signed_to_wire(signed: celaut.Signed) -> Optional[Dir]:
     if body_id is None:
         return None
     return _signed_directory(signed.signature, body_id, len(raw))
+
+
+def _received_to_wire(signed: ReceivedSigned) -> Optional[Dir]:
+    """:func:`_signed_to_wire` of a ``Signed`` whose big texts are in a file. It reads them
+    in pieces."""
+    parsed = signed.parsed()
+    if parsed is None:
+        return None
+    body = celaut.Signed.Body.FromString(parsed.light)
+    places = signed.text_places()
+    parts = [part for part in _texts(body) if part.text in places]
+    if not parts:
+        return None
+    wanted = [(_file_block_id(*places[part.text]), places[part.text][2],
+               lambda place=places[part.text]: _range_chunks(*place)) for part in parts]
+    blocks: List[bytes] = []
+    for part, block_id in zip(parts, map(bytes.fromhex, _ensure_blocks(wanted))):
+        if block_id not in blocks:
+            blocks.append(block_id)
+        part.text = block_pointer(block_id=block_id).SerializeToString()
+    made = _multiblock(body, blocks, len(parts))
+    if made is None:
+        return None
+    body_id, directory = made
+    try:
+        # The id of the block is the hash of what it expands to. It must be the signed body:
+        # another order of its fields, for example, gives other bytes.
+        hasher = Enviroment.hash_factory()
+        for piece in signed.body_chunks():
+            hasher.update(piece)
+        if hasher.digest() != body_id:
+            return None
+        _install_directory(body_id, directory)
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+    return _signed_directory(signed.signature, body_id, signed.body_length)
 
 
 def _signed_directory(signature: bytes, body_id: bytes, length: int) -> Dir:
@@ -1032,6 +1069,7 @@ def to_wire(item) -> Optional[Dir]:
     - a message with the bibliography as its last field (``Payment``, ``PoWRequired``,
       ``Service``): the end of the message is a block.
     - a ``SignedBlocks``: a ``Signed`` that this node signed in the block form.
+    - a ``ReceivedSigned``: a ``Signed`` whose big texts are in a file.
     - a ``Dir`` of a message that has a bibliography (a service in the registry): the
       big texts are blocks beside the block of the filesystem.
 
@@ -1044,6 +1082,8 @@ def to_wire(item) -> Optional[Dir]:
             return _dir_to_wire(item)
         if isinstance(item, celaut.Signed):
             return _signed_to_wire(item)
+        if isinstance(item, ReceivedSigned):
+            return _received_to_wire(item)
         if isinstance(item, Message) and _has_bibliography(item):
             return _tail_to_wire(item)
         return None
@@ -1064,8 +1104,9 @@ def wire(items):
     """
     if items is None or (isinstance(items, (list, tuple)) and not items):
         return items
-    if isinstance(items, (Message, Dir, SignedBlocks, BlockedMessage)):
-        if isinstance(items, (Dir, SignedBlocks, BlockedMessage)) or isinstance(items, celaut.Signed) or _has_bibliography(items):
+    if isinstance(items, (Message, Dir, SignedBlocks, ReceivedSigned, BlockedMessage)):
+        if isinstance(items, (Dir, SignedBlocks, ReceivedSigned, BlockedMessage)) \
+                or isinstance(items, celaut.Signed) or _has_bibliography(items):
             return _each([items])
         return items
     if isinstance(items, (bytes, str)) or not hasattr(items, "__iter__"):
@@ -1078,9 +1119,9 @@ def _each(items: Iterable) -> Iterator:
         made = to_wire(item)
         if made is not None:
             folder = str(made.dir)
-        elif isinstance(item, SignedBlocks):
+        elif isinstance(item, (SignedBlocks, ReceivedSigned)):
             # The rule of each message: with no transport form, it goes inline.
-            # ``inline_file`` makes the body again, on disk, so it raises if the cache
+            # ``inline_file`` reads the texts on disk, so it raises if the cache
             # directory cannot be written: the send then fails.
             made = item.inline_file()
             folder = os.path.dirname(str(made.dir))

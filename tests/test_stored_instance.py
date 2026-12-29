@@ -18,7 +18,7 @@ from src.database import migrate  # noqa: E402
 from src.database.sql_connection import SQLConnection  # noqa: E402
 from src.manager import manager, networks  # noqa: E402
 from src.tunneling import delegated_endpoints, rpc_tunnel  # noqa: E402
-from src.utils import descriptor_file, policies  # noqa: E402
+from src.utils import descriptor_file, descriptor_store, policies  # noqa: E402
 from tests import network_fixtures  # noqa: E402
 from tests.bibliography_helper import reversed_bibliography, with_bibliography  # noqa: E402
 from tests.test_bibliography_messages import service_with_api  # noqa: E402
@@ -69,6 +69,10 @@ class _Database(_Store):
             serialized_instance=serialized, service_id="service")
 
 
+def expanded(stored):
+    return descriptor_store.expand(stored, celaut.ServiceInstance)
+
+
 class RowTests(_Database):
 
     def test_a_stored_instance_is_read_back_equal_and_the_row_has_no_document(self):
@@ -78,9 +82,9 @@ class RowTests(_Database):
             self.add_local(f"later-{foreign}")
             self.assertTrue(self.sc.set_local_instance_definition(f"later-{foreign}", data))
             for token in (f"at-insert-{foreign}", f"later-{foreign}"):
-                self.assertEqual(self.sc.get_internal_instance(token), data)
+                self.assertEqual(expanded(self.sc.get_internal_instance(token)), data)
         self.add_delegated(data)
-        self.assertEqual(self.sc.get_delegated_instance("token"), data)
+        self.assertEqual(expanded(self.sc.get_delegated_instance("token")), data)
         rows = [r[0] for table in ("local_instances", "delegated_instances")
                 for r in self.connection.execute(f"SELECT serialized_instance FROM {table}")]
         self.assertEqual(len(rows), 5)
@@ -130,7 +134,7 @@ class ReaderTests(_Database):
             self.sc.set_local_instance_definition("local", data)
             self.assertEqual(rpc_tunnel._resolve_target("local", "5000"),
                              (IP, 5000, rpc_tunnel.TransportProtocol.TCP))
-            stored = celaut.ServiceInstance.FromString(self.sc.get_internal_instance("local"))
+            stored = descriptor_store.stored_instance(self.sc.get_internal_instance("local"))
             self.assertEqual(rpc_tunnel._slot_settings(stored, 5000).wake, policies.WAKE_ON_TUNNEL)
             self.assertEqual(self.sc.find_instance_by_uri(IP, PORT), ("local", 5000))
 

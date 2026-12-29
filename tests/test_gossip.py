@@ -55,7 +55,9 @@ def database(*peers):
     rows = {signer_of(peer): peer.SerializeToString() for peer in peers}
     sc = MagicMock()
     sc.get_peers_id.side_effect = lambda: list(rows)
-    sc.get_peer_advertisement.side_effect = rows.get
+    # The database gives the Signed of the row, not its bytes.
+    sc.get_peer_advertisement.side_effect = \
+        lambda peer_id: pb.Signed.FromString(rows[peer_id]) if peer_id in rows else None
     return sc, rows
 
 

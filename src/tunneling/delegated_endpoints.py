@@ -51,7 +51,7 @@ from src.database.sql_connection import SQLConnection
 from src.routing.policy import hidden_mode
 from src.tunneling import logger
 from src.tunneling.tunnel_client import serve_tcp, serve_udp
-from src.utils import descriptor_file, utils
+from src.utils import descriptor_file, descriptor_store, utils
 from src.utils.config import ConfigManager
 from src.virtualizers.firewall import TransportProtocol, resolve_slot_transport_protocols
 from src.utils.short_key import short_key
@@ -542,7 +542,7 @@ def restore() -> int:
             continue
 
         try:
-            stored = celaut_pb2.ServiceInstance.FromString(serialized)
+            stored = descriptor_store.stored_instance(serialized)
             instance = stored.instance
             descriptor_file.into_catalog_form(instance, stored.bibliography)
         except Exception as e:
