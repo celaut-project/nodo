@@ -329,7 +329,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # reads the skip requests for them (issue #371) from the rest of the request, and
         # keeps nothing else of it.
         control = StreamControl()
-        if isinstance(answer, celaut_pb2.PoWRequired):
+        if not isinstance(answer, celaut_pb2.Client):  # A PoWRequired.
             control.watch(rest)
         yield from BeeClient.respond(
                 message_iterator=answer,

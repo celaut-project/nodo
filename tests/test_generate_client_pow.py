@@ -17,6 +17,7 @@ from uuid import uuid4
 IMPORT_ERROR = None
 try:
     from src.gateway import client_pow
+    from src.utils import descriptor_blocks
     from src.gateway.client_pow import (
         POW_FORMAL,
         PoWError,
@@ -355,6 +356,7 @@ class GenerateClientTests(unittest.TestCase):
 
         response = manager.generate_client_or_pow_required(client_seed=client_id)
 
+        response = descriptor_blocks.inline(response)
         self.assertIsInstance(response, celaut_pb2.PoWRequired)
         self.assertEqual(response.difficulty, 1)
         from src.utils import descriptor_file
@@ -374,6 +376,7 @@ class GenerateClientTests(unittest.TestCase):
         with patch.object(manager, "work_free_clients", return_value=0):
             response = manager.generate_client_or_pow_required(client_seed=_client_id())
 
+        response = descriptor_blocks.inline(response)
         self.assertIsInstance(response, celaut_pb2.PoWRequired)
         self.assertEqual(response.difficulty, 1)
         self.assertEqual(self.created, [])
@@ -569,6 +572,7 @@ class GenerateClientTests(unittest.TestCase):
         client_id = uuid4().hex
 
         first = manager.generate_client_or_pow_required(client_seed=client_id)
+        first = descriptor_blocks.inline(first)
         self.assertIsInstance(first, celaut_pb2.PoWRequired)
         self.assertEqual(first.difficulty, 2)
 

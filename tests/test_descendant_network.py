@@ -79,6 +79,11 @@ class _On:
 
 
 
+def _signed(*args, **kwargs):
+    """The ``Signed`` of ``balance_statement.answer``, as its caller gets it."""
+    return balance_statement.answer(*args, **kwargs).message()
+
+
 def _statement(signed):
     """The BalanceStatement inside the Signed that a node answers."""
     opened = signed_message.open_signed(signed, celaut_pb2.BalanceStatement)
@@ -158,7 +163,7 @@ class _Network(unittest.TestCase):
             if lie is not None:
                 return lie(client_id, token, from_seq, to_seq, instance_ref)
             try:
-                return balance_statement.answer(
+                return _signed(
                     client_id, token=token, from_seq=from_seq, to_seq=to_seq,
                     allow_debt=False, instance_ref=instance_ref,
                     remaining_hops=remaining_hops)
@@ -197,7 +202,7 @@ class _Network(unittest.TestCase):
     def read_signed(self, ref, token="p", from_seq=1):
         """g reads the descendant ``ref`` on A: the Signed BalanceStatement of A."""
         with self.on(self.a):
-            return balance_statement.answer("g", token=token, instance_ref=ref,
+            return _signed("g", token=token, instance_ref=ref,
                                             from_seq=from_seq, allow_debt=False)
 
     def read(self, ref, token="p", from_seq=1):
@@ -303,7 +308,7 @@ class BoundStatementTests(_Network):
 
     def test_a_read_without_ref_has_no_ref(self):
         with self.on(self.a):
-            statement = _statement(balance_statement.answer("g", token="p", from_seq=1))
+            statement = _statement(_signed("g", token="p", from_seq=1))
 
         self.assertFalse(statement.HasField("instance_ref"))
 

@@ -811,6 +811,17 @@ class SignedBlocks:
         self.signature = signature
         self.body_id = body_id
 
+    @property
+    def signer(self) -> bytes:
+        """``Signed.Body.signer``."""
+        return self._signer
+
+    @property
+    def content(self):
+        """The message that was signed, in catalog form: the references of its descriptors
+        are not the ones of the body. For a reader of its other fields."""
+        return self._content
+
     def install(self) -> None:
         """Put the block of the body in the block directory, if it is not there."""
         block_id = self.body_id.hex()
