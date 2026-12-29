@@ -22,10 +22,12 @@ COUNTED = FORBIDDEN | {"message_bibliography", "expand", "_expand", "wrap", "mes
 FULL_LOADS = {
     ("commands/invite.py", "message"): 1,
     ("commands/statement.py", "expand"): 1,
-    # Three of these are the claims (#849): get_claim_signeds, get_claim_signed and
-    # get_fetched_claims. A claim is verified, named and served by its whole bytes: its
-    # digest is of the Signed, and offchain_proof.read parses it whole.
-    ("database/sql_connection.py", "_expand"): 12,
+    # What stays needs the whole message in memory in its caller:
+    # - descendant_receipt, the kept pages (_expand_page) and get_fault_evidence: the
+    #   caller puts the message in a FaultEvidence, which holds its Signed messages.
+    # - get_start_ref, get_offchain_proof (GetReputationProofs) and _chat_signature: the
+    #   message is sent from memory.
+    ("database/sql_connection.py", "_expand"): 6,
     ("database/sql_connection.py", "expand"): 1,
     ("gateway/client_pow.py", "message_bibliography"): 1,
     ("gateway/iterables/resource_availability_iterable.py", "message_bibliography"): 1,

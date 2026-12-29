@@ -21,6 +21,7 @@ from tests.test_descriptor_store import descriptor, key_of, with_entries
 from protos import celaut_pb2 as celaut
 from src.database.sql_connection import SQLConnection
 from src.manager import chat
+from src.reputation_system.contracts.ergo import claim_box
 from src.gateway.store_full import DescriptorStoreFullInterceptor
 from src.utils import (
     descriptor_blocks, descriptor_limit, descriptor_store, partial_service,
@@ -150,7 +151,7 @@ class LimitTests(garbage.StoreFixture):
             self.store_text(5, len(garbage.TEXT))
         self.assertLessEqual({filesystem, text}, set(os.listdir(self.blocks)))
         self.assertLessEqual(row_keys, set(os.listdir(self.store)))
-        self.assertEqual(self.sc.get_peer_advertisement("a"), row)
+        self.assertEqual(b"".join(claim_box.signed_chunks(self.sc.get_peer_advertisement("a"))), row)
 
     def test_the_filesystem_of_a_service_does_not_count(self):
         service_id, (block,) = self.make_service("svc", b"S")

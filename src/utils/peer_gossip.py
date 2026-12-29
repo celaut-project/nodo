@@ -129,10 +129,10 @@ def iter_gossip_peers(sc, limit: int, exclude_peer_id=None):
         if peer_id == exclude_peer_id:
             continue
         try:
-            blob = sc.get_peer_advertisement(peer_id)
-            if not blob:
+            # A ReceivedSigned when it can be: its big texts stay in a file.
+            peer = sc.get_peer_advertisement(peer_id)
+            if peer is None:
                 continue
-            peer = celaut_pb2.Signed.FromString(blob)
             if not relayable_peer(peer, peer_id, now):
                 continue
         except Exception as exc:

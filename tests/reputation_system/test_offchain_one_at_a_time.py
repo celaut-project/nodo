@@ -30,7 +30,7 @@ class OneProofAtATimeTests(_Db, unittest.TestCase):
     def test_a_proof_is_read_when_its_turn_comes(self):
         from src.database import sql_connection
 
-        with patch.object(sql_connection, "_expand", wraps=sql_connection._expand) as read:
+        with patch.object(sql_connection, "_open", wraps=sql_connection._open) as read:
             rows = self.sql.get_offchain_proofs()
             next(rows)
             self.assertEqual(read.call_count, 1)
@@ -46,7 +46,7 @@ class OneProofAtATimeTests(_Db, unittest.TestCase):
                 f"big-{n}", NOW, celaut_pb2.Signed(body=os.urandom(size)).SerializeToString())
         tracemalloc.start()
         try:
-            read = sum(len(row["proof"]) > size for row in self.sql.get_offchain_proofs())
+            read = sum(len(row["proof"].body) == size for row in self.sql.get_offchain_proofs())
             peak = tracemalloc.get_traced_memory()[1]
         finally:
             tracemalloc.stop()

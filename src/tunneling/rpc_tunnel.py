@@ -128,7 +128,7 @@ from src.gateway.client_gate import simple_rpc_timeout_seconds
 from src.database.sql_connection import SQLConnection
 from src.identity import execution_receipt
 from src.tunneling import inbound, logger
-from src.utils import descriptor_file, host_limits, policies, receive_limits
+from src.utils import descriptor_file, descriptor_store, host_limits, policies, receive_limits
 from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 from src.utils.cost_functions.execution_cost import traffic_charge_mu
@@ -657,7 +657,7 @@ def _declared_slot_ports(instance: celaut_pb2.Instance) -> set:
 
 
 def _slot_transport(
-    stored: celaut_pb2.ServiceInstance, port: int
+    stored: descriptor_store.StoredInstance, port: int
 ) -> Optional[TransportProtocol]:
     """Transport declared for ``port`` in the API of the stored instance, if it resolves."""
     for api_slot in stored.instance.api.slot:
@@ -697,9 +697,8 @@ def _resolve_target(token: str, slot: str) -> Tuple[str, int, TransportProtocol]
             "node that runs it, or with a descendant TunnelRequest from an ancestor."
         )
 
-    stored = celaut_pb2.ServiceInstance()
     try:
-        stored.ParseFromString(serialized_instance)
+        stored = descriptor_store.stored_instance(serialized_instance)
     except Exception as e:
         logger(f"{LOG_PREFIX} Stored instance {_ref_label(token)} is unreadable: {e}")
         raise TunnelError("The stored instance is unreadable.")
@@ -730,7 +729,7 @@ def _resolve_target(token: str, slot: str) -> Tuple[str, int, TransportProtocol]
 
 
 def _slot_settings(
-    stored: celaut_pb2.ServiceInstance, port: int
+    stored: descriptor_store.StoredInstance, port: int
 ) -> Optional[policies.SlotAccess]:
     """The settings of the slot ``port`` of ``stored`` (#669). None if the instance has no
     such slot, or the slot holds a policy that this node does not accept."""
@@ -903,9 +902,8 @@ def _open_by_uri_or_fail(
     serialized_instance = sc.get_internal_instance(id=token)
     if not serialized_instance:
         raise TunnelUnavailable(_NOT_REACHABLE)
-    stored = celaut_pb2.ServiceInstance()
     try:
-        stored.ParseFromString(serialized_instance)
+        stored = descriptor_store.stored_instance(serialized_instance)
     except Exception:
         raise TunnelUnavailable(_NOT_REACHABLE) from None
 
@@ -945,9 +943,8 @@ def _wake_by_token(token: str, slot: str) -> float:
     0 for any other slot: the tunnel goes on as before, and ``_resolve_target`` gives the
     reason of a refusal.
     """
-    stored = celaut_pb2.ServiceInstance()
     try:
-        stored.ParseFromString(sc.get_internal_instance(id=token) or b"")
+        stored = descriptor_store.stored_instance(sc.get_internal_instance(id=token))
         settings = _slot_settings(stored, int(slot))
     except Exception:
         return 0.0

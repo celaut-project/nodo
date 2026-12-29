@@ -18,6 +18,7 @@ from protos import chat_pb2, observe_pb2, succession_pb2
 from src.database.migrate import TRIGGERS, create_tables, remove_old_descriptor_rows
 from src.database.sql_connection import SQLConnection
 from src.identity import signed as signed_mod
+from src.reputation_system.contracts.ergo import claim_box
 from src.utils import descriptor_file, descriptor_store, formal_parts
 
 
@@ -361,10 +362,12 @@ class DatabaseTests(_Store):
         data = peer(self.key)
         self.sc.add_peer("a", data)
         self.assertLess(len(self.column("peer", "advertisement")), len(data) // 10)
-        self.assertEqual(self.sc.get_peer_advertisement("a"), data)
+        self.assertEqual(b"".join(claim_box.signed_chunks(
+            self.sc.get_peer_advertisement("a"))), data)
         self.assertTrue(self.sc.store_offchain_proof("a", 1, data))
         self.assertEqual(self.sc.get_offchain_proof("a"), data)
-        self.assertEqual([r["proof"] for r in self.sc.get_offchain_proofs()], [data])
+        self.assertEqual([b"".join(claim_box.signed_chunks(r["proof"]))
+                          for r in self.sc.get_offchain_proofs()], [data])
         self.sc.put_succession("a", "b", 1, 0, data, data)
         self.assertEqual(self.sc.get_succession("a")["by_new"], data)
         self.sc.record_descendant_receipt("a", "ref", data)

@@ -7,7 +7,7 @@ import secrets
 import threading
 import time
 
-from src.utils import descriptor_file, quantities
+from src.utils import descriptor_file, descriptor_store, quantities
 from src.manager.resources import IOBigData
 from protos import celaut_pb2
 from protos import registry_pb2
@@ -1675,8 +1675,7 @@ def _stop_instance(token: str, credit: bool, reason: str) -> Optional[int]:
     # Block the parent's access to the ports of the removed service.
     if sc.internal_instance_exists(id=father_id):  # Check if the father is an internal instance.
         try:
-            stored = celaut_pb2.ServiceInstance()
-            stored.ParseFromString(serialized_instance)
+            stored = descriptor_store.stored_instance(serialized_instance)
             instance = stored.instance
             protocols_by_port: Dict[int, Optional[TransportProtocol]] = {}
             for api_slot in instance.api.slot:

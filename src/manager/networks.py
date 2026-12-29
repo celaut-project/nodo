@@ -15,7 +15,7 @@ from src.identity.node_identity import (
     parse_component_formal,
 )
 from src.identity.transport_stack import layer_subset
-from src.utils import descriptor_file, env_record, integer_text, network_domain
+from src.utils import descriptor_file, descriptor_store, env_record, integer_text, network_domain
 from src.utils.formal_parts import parts_of
 from src.utils.network_domain import names_of
 from src.manager.network_templates import Missing, find_placeholders, has_placeholders, substitute
@@ -381,9 +381,8 @@ def local_network_instances(
                 # Registered but its definition not yet stored: the guest is still
                 # booting and its published addresses are not known.
                 continue
-            stored = celaut.ServiceInstance()
             try:
-                stored.ParseFromString(serialized)
+                stored = descriptor_store.stored_instance(serialized)
             except Exception as e:
                 LOGGER(
                     f"[NETWORKS] skipping local instance {instance_id} as a network member: "

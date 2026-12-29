@@ -47,6 +47,7 @@ from src.utils.config import ConfigManager
 from src.utils.formal_parts import FormalPartsError
 from src.utils.short_key import short_key
 from src.utils.formal_parts import parts_of
+from src.utils.received_signed import ReceivedSigned
 
 env_manager = ConfigManager()
 
@@ -199,14 +200,15 @@ def type_name_of(descriptor: celaut_pb2.Descriptor, bibliography=None) -> Option
 
 
 def read(data, verify: bool = True) -> Optional[Kept]:
-    """``data`` (a ``Signed`` or its bytes) as a :class:`Kept`, or None.
+    """``data`` (a ``Signed``, its bytes or a ``received_signed.ReceivedSigned``) as a
+    :class:`Kept`, or None. The big texts of a ``ReceivedSigned`` stay in its file.
 
     With ``verify`` the signature, the scheme and the context are checked
     (``signed.open_signed``). Without it the bytes are only parsed: for a proof that this
     node verified when it kept it.
     """
     try:
-        signed = data if isinstance(data, celaut_pb2.Signed) else \
+        signed = data if isinstance(data, (celaut_pb2.Signed, ReceivedSigned)) else \
             celaut_pb2.Signed.FromString(bytes(data))
     except Exception:
         return None
@@ -214,13 +216,21 @@ def read(data, verify: bool = True) -> Optional[Kept]:
         opened = signed_mod.open_signed(signed, celaut_pb2.ReputationProof)
         if opened is None:
             return None
-        return Kept(opened.signer_hex, opened.content, signed, list(opened.body.bibliography))
+        # A ReceivedSigned has no body here: its bibliography is in ``parsed``.
+        bibliography = signed.parsed().bibliography if opened.body is None \
+            else list(opened.body.bibliography)
+        return Kept(opened.signer_hex, opened.content, signed, bibliography)
     try:
-        body = celaut_pb2.Signed.Body.FromString(signed.body)
+        if isinstance(signed, ReceivedSigned):
+            parsed = signed.parsed()
+            body, bibliography = parsed.body, parsed.bibliography
+        else:
+            body = celaut_pb2.Signed.Body.FromString(signed.body)
+            bibliography = list(body.bibliography)
         proof = celaut_pb2.ReputationProof.FromString(body.content)
     except Exception:
         return None
-    return Kept(bytes(body.signer).hex(), proof, signed, list(body.bibliography))
+    return Kept(bytes(body.signer).hex(), proof, signed, bibliography)
 
 
 def _body_bytes(data) -> bytes:
@@ -263,6 +273,12 @@ def pow_bits(data) -> int:
     """The work of a proof (a :class:`Kept`, a ``Signed`` or the bytes of a body): the
     leading zero bits of :func:`work_digest` of the signed bytes."""
     try:
+        signed = data.signed if isinstance(data, Kept) else data
+        if isinstance(signed, ReceivedSigned):
+            work = _work_hasher(b"")
+            for piece in signed.body_chunks():
+                work.update(piece)
+            return zero_bits(work.digest())
         return zero_bits(work_digest(_body_bytes(data)))
     except Exception:
         return 0
