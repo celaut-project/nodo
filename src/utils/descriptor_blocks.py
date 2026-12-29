@@ -42,8 +42,8 @@ What goes as blocks (to_wire), and where BeeClient calls it (wire):
 
 - A Signed that this node signs with ``sign_blocks`` (its announcement). To sign, keep and
   send it, the node does not read a text of a block into its own memory. ``message``
-  (``nodo offer``, ``nodo invite``, and a send with no transport form) does. The other
-  Signed messages have the body in memory.
+  (``nodo offer``, ``nodo invite``) does. A send with no transport form uses
+  ``inline_file``. The other Signed messages have the body in memory.
 - A Signed. Signed.body is a bytes field that holds a serialized Body. If the body has block
   pointers, the body is a block that holds blocks (a multiblock). The packer does the same
   for Service.container.filesystem. The signature goes before the body in the stream.
@@ -414,6 +414,40 @@ def _blocked(messages, blocks: List[bytes], extras: Sequence = ()) -> tuple:
         if block_id not in blocks:
             blocks.append(block_id)
     return entries, len(wanted)
+
+
+class NestedBlocks:
+    """The blocks of the services that a packer puts in a workload, each with its own
+    bibliography: ``blocks`` has the ids and ``pointers`` the number of block pointers."""
+
+    def __init__(self):
+        self.blocks: List[bytes] = []
+        self.pointers = 0
+
+    def bibliography(self, message) -> None:
+        """Write the bibliography of ``message`` (``blocked_bibliography``), which has
+        none."""
+        entries, pointers = _blocked([message], self.blocks)
+        message.bibliography.extend(entries)
+        self.pointers += pointers
+
+    def add(self, other: "NestedBlocks") -> None:
+        """``other`` has the blocks of a message that is now inside this one."""
+        self.blocks += [block for block in other.blocks if block not in self.blocks]
+        self.pointers += other.pointers
+
+    def expanded(self, message) -> Iterator[bytes]:
+        """The bytes of ``message`` with its texts, in pieces."""
+        if not self.pointers:
+            yield message.SerializeToString()
+            return
+        made = _multiblock(message, self.blocks, self.pointers)
+        if made is None:
+            raise OSError("A text of a dependency has the bytes of a block pointer.")
+        try:
+            yield from read_multiblock_directory(made[1], ignore_blocks=True)
+        finally:
+            shutil.rmtree(made[1], ignore_errors=True)
 
 
 def _multiblock(message, blocks: List[bytes], pointers: int):
@@ -812,6 +846,30 @@ class SignedBlocks:
             shutil.rmtree(directory, ignore_errors=True)
         return celaut.Signed(body=body, signature=self.signature)
 
+    def inline_file(self) -> Dir:
+        """The ``Signed`` with its texts inline, in a file of a new directory: the bytes of
+        ``message().SerializeToString()``. It reads the texts in pieces. It is for a send
+        with no transport form. The caller removes the folder of the file."""
+        _, directory = self._made()
+        folder = None
+        try:
+            def body() -> Iterator[bytes]:
+                return read_multiblock_directory(directory, ignore_blocks=True)
+
+            folder = generate_random_dir()
+            path = os.path.join(folder, "signed")
+            with open(path, "wb") as f:
+                f.write(b"\x0a" + encode_bytes(sum(map(len, body()))))  # Signed.body
+                f.writelines(body())
+                f.write(celaut.Signed(signature=self.signature).SerializeToString())
+        except BaseException:
+            if folder:
+                shutil.rmtree(folder, ignore_errors=True)
+            raise
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+        return Dir(dir=path, _type=celaut.Signed)
+
 
 def sign_blocks(content, signer: bytes, context,
                 sign: Callable[[object], bytes]) -> SignedBlocks:
@@ -1007,19 +1065,21 @@ def wire(items):
 def _each(items: Iterable) -> Iterator:
     for item in items:
         made = to_wire(item)
-        if made is None:
-            if isinstance(item, SignedBlocks):
-                # The rule of each message: with no transport form, it goes inline.
-                # ``message`` makes the body again, on disk, so it raises if the cache
-                # directory cannot be written: the send then fails.
-                item = item.message()
-            item = inline(item)
-            yield item
+        if made is not None:
+            folder = str(made.dir)
+        elif isinstance(item, SignedBlocks):
+            # The rule of each message: with no transport form, it goes inline.
+            # ``inline_file`` makes the body again, on disk, so it raises if the cache
+            # directory cannot be written: the send then fails.
+            made = item.inline_file()
+            folder = os.path.dirname(str(made.dir))
+        else:
+            yield inline(item)
             continue
         try:
             yield made
         finally:
-            shutil.rmtree(str(made.dir), ignore_errors=True)
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 # The tag of ``Descriptor.Part.text`` (field 1, bytes): a block with this tag is a text.

@@ -1,9 +1,11 @@
 """The nested bibliographies: ``descriptor_places``, ``nested_artifacts`` and ``validate`` (#784)."""
 import unittest
+from unittest.mock import patch
 
 from protos import celaut_pb2 as celaut
 from src.packers.service_json import populate_environment_workloads
 from src.utils import descriptor_file as df
+from src.utils import descriptor_blocks
 from src.utils import quantities, service_canonical
 from src.utils.cost_functions.workload_admission import group_request
 from src.utils.formal_parts import FormalPartsError
@@ -146,11 +148,13 @@ class ServiceOfAWorkloadTests(unittest.TestCase):
 
     def _service(self, **dependency):
         service = celaut.Service()
-        populate_environment_workloads(service.initial_environment_workload, [
-            {"any_of": [{"workloads": [{"count": 1, "dependency": {
-                "service": {"container": {"resources": {"at_init": {"mem_limit": 400}}}},
-                **dependency,
-            }}]}]}])
+        # These tests read the texts of the dependency: with no block, they are inline.
+        with patch.object(descriptor_blocks, "MIN_BLOCK_TEXT", 1 << 40):
+            populate_environment_workloads(service.initial_environment_workload, [
+                {"any_of": [{"workloads": [{"count": 1, "dependency": {
+                    "service": {"container": {"resources": {"at_init": {"mem_limit": 400}}}},
+                    **dependency,
+                }}]}]}], descriptor_blocks.NestedBlocks())
         # The outer service has another bibliography, as the packer writes it.
         _set_policy(service, df.load_message(READ_MODE))
         service.bibliography.extend(df.message_bibliography([service]))
