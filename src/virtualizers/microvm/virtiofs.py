@@ -241,14 +241,29 @@ def _lock_for(path: Path) -> threading.Lock:
         return _STATE_LOCKS[key]
 
 
-def load_share_state(base_dir: str, share_id_hex: str) -> Optional[dict]:
+def read_share_state(base_dir: str, share_id_hex: str) -> Optional[dict]:
+    """The state of a share, or None if the share has no state file.
+
+    Raises ``MicroVMError`` if the file is there and the node cannot read or parse it.
+    Use this where "no state" and "cannot tell" must not be the same answer."""
     path = share_state_path(base_dir, share_id_hex)
-    if not path.is_file():
-        return None
     try:
         with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
+            state = json.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        raise MicroVMError(f"cannot read the state of share {share_id_hex}: {e}") from e
+    if not isinstance(state, dict):
+        raise MicroVMError(f"the state of share {share_id_hex} is not valid")
+    return state
+
+
+def load_share_state(base_dir: str, share_id_hex: str) -> Optional[dict]:
+    """:func:`read_share_state`, with None also for a state that cannot be read."""
+    try:
+        return read_share_state(base_dir, share_id_hex)
+    except MicroVMError:
         return None
 
 
@@ -456,7 +471,12 @@ def ensure_share_backend(
         # pays for. Checked and reserved under the share's lock, so the exporter
         # cannot end it in between.
         with _lock_for(path):
-            if not (load_share_state(base_dir, sid) or {}).get("owner"):
+            if mount.external:
+                # A directory of the developer (rundev): no exporter reserves it, so
+                # its state cannot say that the share ended.
+                if not (read_share_state(base_dir, sid) or {}).get("owner"):
+                    raise MicroVMError(f"share {sid} has no exporter; vm={vmachine_id}")
+            elif not (read_share_state(base_dir, sid) or {}).get("owner"):
                 raise ShareGone(
                     f"share {sid} ended with its exporter; vm={vmachine_id} cannot mount it again"
                 )

@@ -24,7 +24,10 @@ try:
     from src.utils import dead_instances, quantities
     from src.virtualizers import interface
     from src.virtualizers.ch import execute as ch_execute
+    from src.manager import stopping
+    from src.utils.shared_filesystems import ShareRef
     from src.virtualizers.microvm import launch_spec
+    from src.virtualizers.microvm import virtiofs as vf
     from src.virtualizers.microvm.errors import MicroVMError
     from src.virtualizers.microvm.virtiofs import ShareGone
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -451,7 +454,13 @@ class ResumeRowTests(unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ShareGoneEndsTheGuestTests(unittest.TestCase):
-    """Issue #936: a share that ended with its exporter does not come back."""
+    """Issue #936: a share that ended with its exporter does not come back.
+
+    ``g`` started the exporter ``p``, and ``p`` started the guest ``a``. The share state
+    is real, and the revive of ``a`` mounts it as a real revive does.
+    """
+
+    SHARE = "f" * 64
 
     def setUp(self):
         self.sc = SQLConnection()
@@ -461,38 +470,122 @@ class ShareGoneEndsTheGuestTests(unittest.TestCase):
         create_tables(connection.cursor())
         connection.commit()
         SQLConnection._connection = connection
-        for token, father, ip, balance in (("p", "gone", "192.168.200.6", 1),
+        for token, father, ip, balance in (("g", "gone", "192.168.200.5", 1),
+                                           ("p", "g", "192.168.200.6", 2),
                                            ("a", "p", "192.168.200.7", 10)):
             self.sc.add_local_instance(
                 father_id=father, container_ip=ip, container_id=token, name=token,
                 balance_mu=balance, serialized_instance=b"", service_id="svc",
                 virtualizer="ch", disk_space=0, envs="{}")
-        self.sc.suspend_local_instance("a", dead_instances.PROCESS_LOST)
         for table in (maintain._revive_failures, maintain._revive_not_before, maintain._revived_at):
             table.clear()
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = str(Path(tmp.name) / "shares")
+        self.sockets = str(Path(tmp.name) / "s")
+        for token, exported in (("p", True), ("a", False)):
+            self._attach(token, exported=exported)
+
+        self.kill = self._patch(manager, "kill")
+        self.record = self._patch(manager.dead_instances, "write_death_record")
+        self.revive = self._patch(maintain, "revive_instance", side_effect=self._revive)
+        self._patch(maintain, "_can_pay_a_tick", return_value=True)
+        self._patch(maintain, "system_scarcity", return_value={})
 
     def tearDown(self):
         SQLConnection._connection.close()
         SQLConnection._connection = self._original_connection
 
-    def test_the_guest_is_stopped_and_its_deposit_goes_back(self):
-        with mock.patch.object(maintain, "_can_pay_a_tick", return_value=True), \
-                mock.patch.object(maintain, "system_scarcity", return_value={}), \
-                mock.patch.object(maintain, "revive_instance",
-                                  side_effect=ShareGone("share ended")) as revive, \
-                mock.patch.object(manager, "kill") as kill, \
-                mock.patch.object(manager.dead_instances, "write_death_record") as record:
-            self.assertEqual(maintain.revive_suspended_instances(now=0.0), 0)
-            maintain.revive_suspended_instances(now=1000.0)
-        revive.assert_called_once_with("a")
-        kill.assert_called_once_with(vmachine_id="a", archive=True)
-        self.assertEqual(record.call_args.args[1]["leftover_mu"], 10)
-        self.assertEqual(self.sc.get_suspended_local_instances(), [])
+    def _patch(self, target, name, **kwargs):
+        patch = mock.patch.object(target, name, **kwargs)
+        self.addCleanup(patch.stop)
+        return patch.start()
+
+    def _attach(self, token, *, exported=False, keep=False):
+        ref = ShareRef(share_id=self.SHARE, name="d", path="/d", readonly=False)
+        vf.attach_virtiofs_backends(
+            [vf.mount_for(ref, self.base, exported=exported)], token, base_dir=self.base,
+            socket_dir=self.sockets, virtiofsd_binary="x", spawn_fn=lambda cmd, log: 4242,
+            pid_alive_fn=lambda pid: False, kill_fn=lambda pid: None, keep=keep)
+
+    def _revive(self, token):
+        self._attach(token, keep=True)
+        return True
+
+    def _exporter_stops(self):
+        vf.teardown_virtiofs_for_vm(
+            "p", [{"share_id_hex": self.SHARE}], base_dir=self.base, kill_fn=lambda pid: None)
+        manager.stop_instance(token="p", reason=dead_instances.OPERATOR_KILL)
+
+    def _a(self, column):
+        return SQLConnection._connection.execute(
+            f"SELECT {column} FROM local_instances WHERE id = 'a'").fetchone()[0]
+
+    def _assert_stopped_once(self):
         self.assertFalse(self.sc.internal_instance_exists("a"))
-        self.assertEqual(self.sc.get_instance_balance("p"), 11)
-        self.assertEqual(SQLConnection._connection.execute(
-            "SELECT death_reason FROM local_instances WHERE id = 'a'").fetchone()[0],
-            dead_instances.PROCESS_LOST)
+        self.assertEqual(self._a("death_reason"), dead_instances.SHARE_ENDED)
+        # 1 of its own, 2 of the exporter and 10 of the guest, one time each.
+        self.assertEqual(self.sc.get_instance_balance("g"), 13)
+        self.assertEqual(self.record.call_args.args[1]["reason"], dead_instances.SHARE_ENDED)
+
+    def test_the_guest_is_stopped_at_once_and_its_balance_goes_back_once(self):
+        for cause in (dead_instances.PROCESS_LOST, dead_instances.OUT_OF_BALANCE):
+            with self.subTest(cause=cause):
+                if cause == dead_instances.OUT_OF_BALANCE:
+                    self.tearDown()
+                    self.setUp()
+                self.sc.suspend_local_instance("a", cause)
+                self._exporter_stops()
+                self.assertEqual(maintain.revive_suspended_instances(now=0.0), 0)
+                maintain.revive_suspended_instances(now=1000.0)
+                stopping.finish_due_stops()
+                self.revive.assert_called_once_with("a")
+                self.kill.assert_called_with(vmachine_id="a", archive=True)
+                self._assert_stopped_once()
+
+    def test_a_stop_that_fails_is_tried_again_with_the_same_reason(self):
+        for failure in ("settle", "kill"):
+            with self.subTest(failure=failure):
+                if failure == "kill":
+                    self.tearDown()
+                    self.setUp()
+                self.sc.suspend_local_instance("a", dead_instances.PROCESS_LOST)
+                self._exporter_stops()
+                broken = (mock.patch.object(SQLConnection, "settle_stop",
+                                            side_effect=sqlite3.Error("busy"))
+                          if failure == "settle" else
+                          mock.patch.object(manager, "kill", return_value=False))
+                with broken:
+                    maintain.revive_suspended_instances(now=0.0)
+                self.assertTrue(self.sc.internal_instance_exists("a"))
+                self.assertEqual(self.sc.get_instance_balance("a"), 10)
+                # The pending stop refuses a revive: the disk can be gone already.
+                self.assertFalse(manager.revive_instance("a"))
+                self.assertEqual(stopping.finish_due_stops(), 1)
+                self._assert_stopped_once()
+
+    def _assert_waits(self):
+        self.sc.suspend_local_instance("a", dead_instances.PROCESS_LOST)
+        maintain.revive_suspended_instances(now=0.0)
+        self.assertTrue(self.sc.is_local_instance_suspended("a"))
+        self.assertEqual(self.sc.get_instance_balance("a"), 10)
+        self.assertIsNotNone(self._a("revive_failing_since"))
+        self.assertIsNone(self._a("stopping_until"))
+
+    def test_a_state_that_cannot_be_read_does_not_stop_the_guest(self):
+        path = vf.share_state_path(self.base, self.SHARE)
+        for text in ("{", "[]", "null"):
+            with self.subTest(text=text):
+                self.sc.internal_instance_exists("p") and self._exporter_stops()
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+                maintain._revive_not_before.clear()
+                self._assert_waits()
+
+    def test_no_state_while_the_exporter_is_alive_does_not_stop_the_guest(self):
+        vf.share_state_path(self.base, self.SHARE).unlink()
+        self._assert_waits()
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

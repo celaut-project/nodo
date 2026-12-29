@@ -646,8 +646,8 @@ def revive_suspended_instances(now: Optional[float] = None) -> int:
     and one whose VM went down on its own. Both come back the same way, as the same
     instance, once they hold enough to pay a tick. One that fails to start is not given
     up: it stays suspended with its disk and waits longer before the next try. The one
-    exception is a guest whose share ended with its exporter (`ShareGone`): it can never
-    start again, so it is stopped, with the cause it was suspended for. At most
+    exception is a guest whose share ended with its exporter (#936): it can never start
+    again, so it is stopped at once (`_stop_guest_of_ended_share`). At most
     `REVIVES_PER_PASS` come back per pass. Returns how many came back.
     """
     now = time.monotonic() if now is None else now
@@ -682,14 +682,11 @@ def revive_suspended_instances(now: Optional[float] = None) -> int:
                 revived += 1
                 _revived_at[token] = time.monotonic()
                 log.LOGGER(f"Instance {token} is running again.")
-        except ShareGone as e:
-            log.LOGGER(f"Instance {token} can never start again; stopping it: {e}")
-            try:
-                stop_instance(token=token,
-                              reason=row.get("suspended_reason") or dead_instances.PROCESS_LOST)
-            except Exception as stop_error:
-                log.LOGGER(f"Error stopping suspended instance {token}: {stop_error}")
         except Exception as e:
+            if isinstance(e, ShareGone) and _exporter_is_stopped(token):
+                log.LOGGER(f"Instance {token} can never start again; stopping it: {e}")
+                _stop_guest_of_ended_share(token)
+                continue
             try:
                 sc.note_failed_revive(token)
             except Exception as db_error:
@@ -711,6 +708,35 @@ def revive_suspended_instances(now: Optional[float] = None) -> int:
         for token in [token for token in table if token not in alive]:
             table.pop(token, None)
     return revived
+
+
+def _exporter_is_stopped(token: str) -> bool:
+    """Whether the exporter of the shares of the guest ``token`` is stopped for ever.
+
+    The exporter of a share is the father of its guests. A share that has no state while
+    its exporter is alive is a fault of this node, and the guest is not stopped for it.
+    False when the node cannot tell.
+    """
+    try:
+        father_id = sc.get_internal_father_id(id=token)
+        return bool(father_id) and not sc.internal_instance_exists(id=father_id)
+    except Exception as e:
+        log.LOGGER(f"Could not read the exporter of {token}: {e}")
+        return False
+
+
+def _stop_guest_of_ended_share(token: str) -> None:
+    """Stop a suspended guest whose share ended, and give its balance back (#936).
+
+    The row gets a pending stop first (#949). A stop removes the disk before it settles
+    the balance, so a stop that fails keeps the mark, no revive starts, and the next tick
+    ends the stop with the same reason.
+    """
+    try:
+        sc.set_local_stop_pending(token, dead_instances.SHARE_ENDED, True)
+        stop_instance(token=token, reason=dead_instances.SHARE_ENDED)
+    except Exception as e:
+        log.LOGGER(f"Error stopping suspended instance {token}: {e}")
 
 
 def maintain_vmachines(debug_mode: bool=False):
