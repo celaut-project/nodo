@@ -25,8 +25,8 @@ CEILING = 1536 * MB
 #: The texts of the chain of a big service are not bigger than this.
 CHAIN_TEXT = 256 * MB
 
-ANNOUNCEMENT_OPS = ("announcement_build", "announcement_receive", "announcement_validate",
-                    "announcement_compare", "announcement_store",
+ANNOUNCEMENT_OPS = ("announcement_build", "announcement_receive", "announcement_introduce",
+                    "announcement_validate", "announcement_compare", "announcement_store",
                     "announcement_compare_stored", "announcement_relay")
 SERVICE_OPS = ("service_build", "service_send", "service_receive", "service_validate",
                "service_identify", "service_store", "service_compare", "service_decide", "service_define",
@@ -203,6 +203,50 @@ def announcement_receive(root, size):
         assert isinstance(received, received_signed.ReceivedSigned)
 
     return operation
+
+
+def announcement_introduce(root, size):
+    """The server side of ``IntroducePeer``: from the request stream of a peer to the rows
+    of the database."""
+    from bee_rpc.client import Dir, serialize_to_buffer
+
+    from protos import celaut_pb2 as pb
+    from bee_rpc.buffer_pb2 import Buffer
+    from src.gateway import client_gate
+    from src.gateway.gateway import Gateway
+    from src.manager import manager
+    from src.utils import peer_gossip
+    from tests.test_peer_identity_registration import _PeerFixture
+
+    _node(root, "receiver")
+    _warm()
+    database = _PeerFixture()
+    database.setUp()
+    small = _small_announcement()
+    signer = peer_gossip.signer_of(small)
+
+    def introduce(signed):
+        """Write the request with ``signed``, and give the call that serves it."""
+        stream = os.path.join(root, "introduce.stream")
+        with open(stream, "wb") as f:
+            for buffer in serialize_to_buffer(
+                    iter([pb.Client(client_id="c"), signed]),
+                    indices={1: pb.Signed, 2: pb.Client}):
+                data = buffer.SerializeToString()
+                f.write(len(data).to_bytes(4, "big") + data)
+
+        def serve():
+            with patch.object(client_gate, "require_caller",
+                              lambda context, client_id: client_id):
+                assert list(Gateway().IntroducePeer(_buffers(stream, Buffer), None))
+            assert manager.sc.get_peers_id() == [signer]
+
+        return serve
+
+    introduce(small)()  # The caches of a node are not part of the call.
+    database.tearDown()
+    database.setUp()
+    return introduce(Dir(dir=_announcement_file(root), _type=pb.Signed))
 
 
 def announcement_validate(root, size):

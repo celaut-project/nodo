@@ -42,6 +42,7 @@ from collections import OrderedDict, deque
 from typing import Deque, Dict, Iterator, NamedTuple, Optional, Union
 
 import grpc
+from bee_rpc.client import Dir
 from bee_rpc.control import StreamControl
 from google.protobuf.message import Message
 
@@ -51,7 +52,7 @@ from protos.succession_bee import SUCCESSION_RPCS
 from src.database.sql_connection import SQLConnection
 from src.gateway.client_pow import verify_client_id
 from src.manager.manager import get_internal_service_id_by_uri
-from src.utils import descriptor_file, logger as log, receive_limits
+from src.utils import descriptor_file, logger as log, receive_limits, received_signed
 from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 from src.utils.utils import get_only_the_ip_from_context
@@ -406,6 +407,7 @@ def parse_with_client_skipping(
         method: str,
         timeout: Optional[float] = None,
         control: Optional[StreamControl] = None,
+        keep_blocks: bool = False,
 ):
     """Like ``parse_with_client``, for a payload that holds bee-rpc blocks. Use it with
     ``yield from`` in a handler.
@@ -427,19 +429,34 @@ def parse_with_client_skipping(
     Give ``control`` if the answer holds blocks too. Then call ``control.watch()`` and give
     it to ``BeeClient.respond``, so that the node does not send the blocks that the caller
     holds.
+
+    ``keep_blocks`` is for a payload that is a ``Signed``, as ``keep_blocks`` of
+    ``BeeClient.call``. The payload is read in Dir mode, and the node saves its blocks. The
+    result is the one of ``received_signed.receive``: the big texts stay in a file. The
+    limit of the files is ``receive_limits.PEER_MESSAGE_BYTES``. A caller that is not
+    identified writes nothing to disk.
     """
     payload_type = _payload_type(method)
     caller, rest = read_caller(request_iterator, context, method, timeout=timeout)
     state = {"payload": None}
+    indices = rpc_input(method)
+    mode, max_dir_size = True, None
+    if keep_blocks and caller.id:
+        mode = {index: kind is not payload_type for index, kind in indices.items()}
+        max_dir_size = receive_limits.PEER_MESSAGE_BYTES
 
     def handle(message):
+        if isinstance(message, Dir) and message.type is payload_type:
+            message = received_signed.receive(message)
+            state["payload"] = message
         refuse_late_client(message)
         if isinstance(message, payload_type):
             state["payload"] = message
         return None if state["payload"] is None and caller.id else 0.0
 
     yield from read_request_skipping(
-        rest, rpc_input(method), control or StreamControl(), handle, timeout=timeout,
+        rest, indices, control or StreamControl(), handle, timeout=timeout,
+        partitions_message_mode=mode, max_dir_size=max_dir_size,
         max_inline_size=payload_limit(method, caller))
     return state["payload"], caller
 
