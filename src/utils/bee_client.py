@@ -28,7 +28,6 @@ blobs on disk -- from framing a gRPC call, and the files that do it keep importi
 from __future__ import annotations
 import concurrent.futures
 import itertools
-import itertools
 from typing import Any, Optional, Sequence, Union, TYPE_CHECKING
 
 from bee_rpc import client as bee
