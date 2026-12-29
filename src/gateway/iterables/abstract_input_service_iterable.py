@@ -146,6 +146,8 @@ class AbstractInputServiceIterable:
         if (not os.path.exists(os.path.join(REGISTRY, self.service_hash))
                 or is_partial(self.service_hash, REGISTRY)):
             service_canonical.verify_received_id(r.dir, self.service_hash)
+            service_canonical.block_inline_texts(
+                r.dir, f"The service {self.service_hash} that came with the request")
             service_canonical.enforce_spec_path(
                 r.dir, f"The service {self.service_hash} that came with the request")
             service_canonical.enforce_bibliography_path(

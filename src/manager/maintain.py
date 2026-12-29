@@ -439,6 +439,10 @@ def fetch_service_from_peers(wanted: str) -> bool:
             # (docs/CANONICAL_ENCODING.md). It is not the fault of the peer, so it is not
             # penalised.
             try:
+                # A filesystem that was not stored has its length only in the session.
+                with omit_session(session) if session else contextlib.nullcontext():
+                    service_canonical.block_inline_texts(
+                        service_dir, f"The service {wanted} that the peer {peer} sent")
                 service_canonical.enforce_spec_path(
                     service_dir, f"The service {wanted} that the peer {peer} sent")
                 service_canonical.enforce_bibliography_path(

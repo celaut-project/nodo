@@ -96,6 +96,7 @@ If the form cannot be made, the artifact goes inline. The inline form is always 
 """
 from __future__ import annotations
 
+import bisect
 import collections
 import hashlib
 import io
@@ -108,6 +109,7 @@ import uuid
 from typing import Callable, Container, Dict, Iterable, Iterator, List, NamedTuple, Optional, Sequence
 
 from bee_rpc import block_builder
+from bee_rpc import utils as bee_utils
 from bee_rpc.block_driver import generate_wbp_file
 from bee_rpc.client import Dir, generate_random_dir, serialize_to_buffer
 from bee_rpc.reader import block_exists, read_block, read_multiblock_directory
@@ -120,7 +122,9 @@ from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from protos import celaut_pb2 as celaut
-from src.utils import block_tree, descriptor_file, descriptor_limit, formal_parts, stored_form
+from src.utils import (
+    block_tree, descriptor_file, descriptor_limit, formal_parts, stored_form,
+    wire_texts)
 from src.utils.block_tree import InvalidBlockIdError, manifest_block_ids
 from src.utils.logger import LOGGER
 from src.utils.stored_form import TAIL_BYTES, Block, StoredFormError, trailing_length
@@ -1003,46 +1007,190 @@ def _tail_to_wire(message) -> Optional[Dir]:
                             message_type=type(message))
 
 
-def _stored_to_blocks(path: str, message_type) -> Optional[str]:
-    """A new multiblock directory for the message stored at ``path`` (a multiblock directory or
-    one file), with a block for each big text that is inline there. None if there is none. The
-    stored ``wbp.bin`` has the message with its own block pointers."""
-    stored, blocks = path, []
-    if os.path.isdir(path):
-        stored = os.path.join(path, WITHOUT_BLOCK_POINTERS_FILE_NAME)
-        if not os.path.isfile(os.path.join(path, METADATA_FILE_NAME)):
-            return None
-        blocks = [bytes.fromhex(name) for name in block_tree.manifest_block_ids(path)]
-    if not os.path.isfile(stored):
-        return None
-    with open(stored, "rb") as f:
-        raw = f.read()
-    message = message_type.FromString(raw)
-    if message.SerializeToString() != raw:
-        return None
-    pointers = len(blocks)
-    changed = block_texts(message, blocks)
-    if not changed:
-        return None
-    texts = changed + (_text_count(path, message_type) if os.path.isdir(path) else 0)
-    made = _multiblock(message, blocks, pointers + changed)
-    if made is None:
-        return None
-    # The builder can miss a pointer in an inline filesystem, and take a text for another one.
-    # The number of blocks is then right, and the bytes are not.
-    right = False
+def _segments(path: str) -> list:
+    """The message stored at ``path`` (a multiblock directory or one file) as
+    ``wire_texts.Segment``. A tail block (no positions) holds the last fields of the message,
+    so its bytes and its blocks are part of the message here, as after ``splice_tail_block``."""
+    segments: list = []
+    end = 0
+
+    def add(length: int, file: str, offset: int = 0, entry=None) -> None:
+        nonlocal end
+        segments.append(wire_texts.Segment(end, length, file, offset, entry))
+        end += length
+
+    def walk(directory: str, start: int, depth: int) -> None:
+        if depth > 8:
+            raise wire_texts.WireError("A message has too many tail blocks.")
+        manifest_block_ids(directory)  # A block id names a file: check each one.
+        with open(os.path.join(directory, METADATA_FILE_NAME)) as f:
+            entries = json.load(f)
+        for entry in entries:
+            if type(entry) is int:
+                part = os.path.join(directory, str(entry))
+                add(os.path.getsize(part), part)
+                continue
+            name, positions = entry
+            if positions:
+                add(_length_of_block(name, segments), _path(name),
+                    entry=[name, [start + position for position in positions]])
+            elif os.path.isdir(_path(name)):
+                walk(_path(name), end, depth + 1)
+            else:
+                place = bee_utils.locate_block(name)
+                if place is None:
+                    raise wire_texts.WireError(f"This node does not hold the block {name}.")
+                add(place.length, place.path, place.offset)
+
     try:
-        right = _text_count(made[1], message_type) == texts
+        if os.path.isdir(path):
+            walk(path, 0, 0)
+        else:
+            add(os.path.getsize(path), path)
+    except (wire_texts.WireError, InvalidBlockIdError):
+        raise
+    except Exception as e:  # bee-rpc raises a plain Exception for a wrong ``_.json``.
+        raise wire_texts.WireError(f"The message at '{path}' cannot be read: {e}") from e
+    return segments
+
+
+def _length_of_block(name: str, before: list) -> int:
+    """The length of the block ``name``, which comes after the segments ``before``. For a
+    block that this node does not hold (the filesystem of a partial service), it is the one
+    that the field of the block says."""
+    try:
+        # From bee-rpc at call time: ``omit_filesystem`` replaces it.
+        return bee_utils.get_expanded_block_length(name)
+    except OSError:
+        last = before[-1] if before else None
+        if last is None or last.entry is not None:
+            raise
+        tail = b"".join(_range_chunks(
+            last.path, last.offset + max(last.length - TAIL_BYTES, 0),
+            min(last.length, TAIL_BYTES)))
+        length, _ = trailing_length(tail)
+        if length is None:
+            raise
+        return length
+
+
+def _message_range(segments: list, start: int, end: int) -> Iterator[tuple]:
+    """``(segment, offset in its file, length)`` of each piece of the bytes from ``start`` to
+    ``end``."""
+    index = max(bisect.bisect_right(segments, start, key=lambda s: s.start) - 1, 0)
+    for segment in segments[index:]:
+        if segment.start >= end:
+            return
+        low, high = max(start, segment.start), min(end, segment.start + segment.length)
+        if high > low:
+            yield segment, segment.offset + low - segment.start, high - low
+
+
+def _range_of(segments: list, start: int, length: int) -> Iterator[bytes]:
+    for segment, offset, size in _message_range(segments, start, start + length):
+        yield from _range_chunks(segment.path, offset, size)
+
+
+def with_text_blocks(path: str, message_type) -> Optional[str]:
+    """A new multiblock directory for the message of ``message_type`` stored at ``path`` (a
+    multiblock directory or one file), with a block for each text of a bibliography that is
+    inline there and goes as a block (``MIN_BLOCK_TEXT``). None if there is none. ``path``
+    does not change.
+
+    The expanded bytes are the same, so the id is the same. The message is never parsed or
+    held in memory (``wire_texts``).
+
+    Raises ``wire_texts.WireError`` for bytes that are not such a message, and
+    ``DescriptorStoreFull`` if the texts do not fit in the limit of the descriptor store.
+    """
+    from src.utils import block_receive  # Not above: it imports this module.
+
+    segments = _segments(path)
+    texts = wire_texts.find(segments, message_type.DESCRIPTOR, MIN_BLOCK_TEXT)
+    if not texts:
+        return None
+    wanted = []
+    for text in texts:
+        hasher = Enviroment.hash_factory()
+        for piece in _range_of(segments, text.start, text.length):
+            hasher.update(piece)
+        wanted.append((hasher.hexdigest(), text.length,
+                       lambda text=text: _range_of(segments, text.start, text.length)))
+
+    new = [block_id for block_id, _, _ in wanted if not block_exists(block_id)]
+    directory = generate_random_dir().rstrip(os.sep)
+    try:
+        _ensure_blocks(wanted)
+        _write_split(directory, segments, texts, [block_id for block_id, _, _ in wanted])
+        generate_wbp_file(directory)
+        # The places of the blocks of the sender stay as the sender gave them. If they are
+        # wrong, the new files do not agree.
+        stored_form.read(directory, message_type.DESCRIPTOR)
+    except BaseException as e:
+        shutil.rmtree(directory, ignore_errors=True)
+        with block_receive.Receive(blockdir=Enviroment.block_dir):
+            block_receive.remove_later(new, Enviroment.block_dir)
+        if isinstance(e, StoredFormError):
+            raise wire_texts.WireError(str(e)) from e
+        raise
+    return directory
+
+
+def _write_split(directory: str, segments: list, texts: list, block_ids: list) -> None:
+    """Write in ``directory`` the parts and the ``_.json`` of the message of ``segments``, with
+    the block ``block_ids[i]`` in the place of ``texts[i]``."""
+    cuts = sorted(
+        [(t.start, t.length, [block_id, t.positions]) for t, block_id in zip(texts, block_ids)]
+        + [(s.start, s.length, s.entry) for s in segments if s.entry is not None],
+        key=lambda cut: cut[:2])
+    end = segments[-1].start + segments[-1].length
+    entries: list = []
+    at = 0
+    for number, (start, length, entry) in enumerate([*cuts, (end, 0, None)], 1):
+        part = os.path.join(directory, str(number))
+        pieces = list(_message_range(segments, at, start))
+        # A part that does not change is not copied, if the file system can do that.
+        if len(pieces) != 1 or not _link_whole(*pieces[0], part):
+            with open(part, "wb") as f:
+                for piece in _range_of(segments, at, start - at):
+                    f.write(piece)
+        entries.append(number)
+        if entry is not None:
+            entries.append(entry)
+        at = start + length
+    with open(os.path.join(directory, METADATA_FILE_NAME), "w") as f:
+        json.dump(entries, f)
+
+
+def _link_whole(segment, offset: int, length: int, destination: str) -> bool:
+    if offset or length != os.path.getsize(segment.path):
+        return False
+    try:
+        os.link(segment.path, destination)
+    except OSError:
+        return False
+    return True
+
+
+def block_inline_texts(path: str, message_type=celaut.Service) -> None:
+    """``with_text_blocks``, in the place of the message at ``path``. A message that is one
+    file becomes a directory."""
+    path = str(path).rstrip(os.sep)
+    directory = with_text_blocks(path, message_type)
+    if directory is None:
+        return
+    old = f"{path}.tmp-{uuid.uuid4().hex}"
+    try:
+        os.rename(path, old)
+        try:
+            shutil.move(directory, path)
+        except BaseException:
+            shutil.rmtree(path, ignore_errors=True)
+            os.rename(old, path)
+            raise
     finally:
-        if not right:
-            shutil.rmtree(made[1], ignore_errors=True)
-    return made[1] if right else None
-
-
-def _text_count(directory: str, message_type) -> int:
-    """The number of blocks of a stored message that are a text of a bibliography."""
-    return sum(isinstance(piece, Block) and piece.is_text
-               for piece in stored_form.read(directory, message_type.DESCRIPTOR))
+        shutil.rmtree(directory, ignore_errors=True)
+    shutil.rmtree(old) if os.path.isdir(old) else os.remove(old)
 
 
 def _dir_to_wire(item: Dir) -> Optional[Dir]:
@@ -1051,35 +1199,23 @@ def _dir_to_wire(item: Dir) -> Optional[Dir]:
     if (not isinstance(item.type, type) or not issubclass(item.type, Message)
             or not _has_bibliography(item.type())):
         return None
-    made = _stored_to_blocks(str(item.dir), item.type)
+    made = with_text_blocks(str(item.dir), item.type)
     return made and Dir(dir=made, _type=item.type)
 
 
 def store_texts_as_blocks(service_path: str) -> None:
     """Give the service at ``service_path`` the form of the registry: a block pointer in place
-    of each big text of each bibliography. A peer can send the texts inline.
+    of each big text of each bibliography. A peer can send the texts inline: the node calls
+    ``block_inline_texts`` when it receives the service, and this is for a service that the
+    node made or has.
 
     The expanded bytes do not change, so the id is the same. A service that is one file becomes
-    a directory. If the form cannot be made, the service stays as it is, and it is valid. This
-    is so for a service with inline texts and with no filesystem (``omit_filesystem``): its
-    lengths are not known.
+    a directory. If the form cannot be made, the service stays as it is, and it is valid.
     """
-    path = str(service_path).rstrip(os.sep)
     try:
-        made = _stored_to_blocks(path, celaut.Service)
-        if made is None:
-            return
-        old = f"{path}.tmp-{uuid.uuid4().hex}"
-        os.rename(path, old)
-        try:
-            shutil.move(made.rstrip(os.sep), path)
-        except BaseException:
-            shutil.rmtree(path, ignore_errors=True)
-            os.rename(old, path)
-            raise
-        shutil.rmtree(old) if os.path.isdir(old) else os.remove(old)
+        block_inline_texts(service_path)
     except Exception as e:
-        LOGGER(f"The texts of the service at {path} stay inline: {e}")
+        LOGGER(f"The texts of the service at {service_path} stay inline: {e}")
 
 
 def to_wire(item) -> Optional[Dir]:
