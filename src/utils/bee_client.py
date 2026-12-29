@@ -531,10 +531,9 @@ class BeeClient:
         side stops the blocks that the other holds, as in ``generate_client`` (no
         ``keep_blocks``, for the same reason). A call with no ``client_id`` has no
         ``block_skip``, as in ``locate_share``: it gets the answer in full."""
-        from src.utils import descriptor_file
-        request = celaut_pb2.NetworkResolutionRequest(network=network)
-        request.bibliography.extend(
-            descriptor_file.message_bibliography([request], extras=extras))
+        from src.utils import descriptor_blocks
+        request = descriptor_blocks.add_bibliography(
+            celaut_pb2.NetworkResolutionRequest(network=network), extras)
         input_messages = _with_client(request, client_id)
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).ResolveNetwork,

@@ -87,9 +87,11 @@ class FormalPartsError(ValueError):
 class Content:
     """The value of a text part that is not in memory (tuple form). ``size`` is its length.
     ``chunks`` gives the text in pieces, from the start at each call. ``key`` names the
-    content: two values with the same key that is not None have the same content."""
+    content: two values with the same key that is not None have the same content. ``block`` is
+    the id of the bee-rpc block that holds the text, if one does."""
     size = 0
     key = None
+    block = None
 
     def __len__(self) -> int:
         return self.size
