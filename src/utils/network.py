@@ -3,6 +3,8 @@ import random
 import socket
 from typing import Optional
 
+from src.utils.node_failure import NodeFailure
+
 
 def is_globally_routable(host: str) -> bool:
     """Public unicast address. A DNS name is accepted: it is the operator's choice."""
@@ -99,7 +101,7 @@ def get_free_port(free_port_ranges=None) -> int:
                 break
 
         if port is None:
-            raise RuntimeError("No free port found within configured FREE_PORTS_RANGE.")
+            raise NodeFailure("No free port found within configured FREE_PORTS_RANGE.")
     else:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.bind(("", 0))

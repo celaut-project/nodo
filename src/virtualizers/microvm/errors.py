@@ -1,3 +1,8 @@
+
+
+from src.utils.node_failure import NodeFailure
+
+
 class MicroVMError(RuntimeError):
     """A microVM could not be prepared, booted or torn down.
 
@@ -7,3 +12,7 @@ class MicroVMError(RuntimeError):
     shared between the backends had to pick one of them to raise, which is how
     a QEMU launch came to fail with a Cloud Hypervisor error.
     """
+
+
+class HostFailure(MicroVMError, NodeFailure):
+    """This host cannot start a guest, whatever the service is (#923)."""
