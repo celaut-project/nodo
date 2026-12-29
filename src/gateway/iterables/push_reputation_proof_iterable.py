@@ -11,7 +11,7 @@ from protos import celaut_pb2
 from protos.gateway_bee import rpc_output
 from src.utils.descriptor_store import DescriptorStoreFull
 from src.database.sql_connection import SQLConnection
-from src.gateway.client_gate import parse_with_client, require_caller
+from src.gateway.client_gate import parse_with_client
 from src.reputation_system import offchain_limits, offchain_proof
 from src.utils import logger as log
 from src.utils.bee_client import BeeClient
@@ -50,7 +50,7 @@ class PushReputationProofIterable:
         return _ack(why or "")
 
     def __iter__(self):
-        proof, client_id = parse_with_client(self.request_iterator, method="PushReputationProof")
-        caller = require_caller(self.context, client_id)
-        yield from BeeClient.respond(self._answer(proof, caller, client_id),
+        proof, caller = parse_with_client(
+            self.request_iterator, self.context, method="PushReputationProof")
+        yield from BeeClient.respond(self._answer(proof, caller.id, caller.client_id),
                                      indices=rpc_output("PushReputationProof"))

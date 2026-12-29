@@ -9,7 +9,8 @@ from protos import registry_pb2
 from protos import celaut_pb2
 from protos.gateway_bee import StartService_input_message_mode, rpc_input
 from src.gateway.client_gate import (
-    END, ClientRequired, next_message_skipping, require_caller, require_valid_bibliography)
+    END, Caller, next_message_skipping, read_caller, refuse_late_client,
+    require_valid_bibliography)
 from src.gateway.utils import save_service
 from src.utils import block_receive, logger as log, receive_limits, service_canonical, start_ref
 from src.utils.bee_client import BeeClient, Buffer, Dir, StreamControl
@@ -76,6 +77,9 @@ class AbstractInputServiceIterable:
     # reads "the sender gave no hop count" rather than failing on the attribute.
     recursion_guard_hops: Optional[int] = None
 
+    # Who sent the request. None until the Client is checked.
+    caller: Optional[Caller] = None
+
     # Also at class level: with no control, the request is read with no skip requests.
     control: Optional[StreamControl] = None
 
@@ -93,13 +97,9 @@ class AbstractInputServiceIterable:
         # in the response direction. A sender that asked for it (`block_skip`) stops
         # the body of the block. Any other sender gets a Buffer that its parser drops.
         self.control = StreamControl()
-        self.parser_iterator = BeeClient.parse(
-            request_iterator,
-            indices=rpc_input(self.RPC),
-            partitions_message_mode=StartService_input_message_mode,
-            control=self.control,
-            max_dir_size=receive_limits.service_bytes(),
-        )
+        # Read in __iter__, after the check of the Client.
+        self.request_iterator = request_iterator
+        self.parser_iterator = None
 
         self.context = context
 
@@ -110,7 +110,6 @@ class AbstractInputServiceIterable:
         # sender said (None when it did not -- a root, or a node predating the field).
         self.recursion_guard_token = None
         self.recursion_guard_hops = None
-        self._caller_checked = False
 
         self.service_hash: Optional[str] = None
         self.service_saved = False
@@ -162,7 +161,7 @@ class AbstractInputServiceIterable:
 
         match type(r):
             case celaut_pb2.Client:
-                self.client_id = r.client_id
+                refuse_late_client(r)
 
             case celaut_pb2.RecursionGuard:
                 require_valid_bibliography(self.context, r)
@@ -199,34 +198,6 @@ class AbstractInputServiceIterable:
                 return
 
         if self.service_saved and not self.generated:
-            # DDOS protection (issue #428): checked here rather than in start(),
-            # because a Client can arrive anywhere in this stream (order is the
-            # caller's choice, like every field of this envelope) and is not
-            # necessarily parsed yet the moment the service looks ready.
-            #
-            # A client_id already seen (right or wrong) is a real, final answer --
-            # refuse now. But *no* client_id yet is not the same as "will never send
-            # one": it may simply not have arrived on the wire yet, so this defers
-            # instead of refusing, and retries on every later message until either a
-            # client_id shows up or the stream ends (final(), below, makes the
-            # refusal definitive in the latter case). Nothing has been yielded yet at
-            # this point either way, so deferring never leaves a half-sent response.
-            if not self._caller_checked:
-                # The check runs once. After it gives an answer (a pass or a
-                # refusal), final() does not run it again: each call counts against
-                # the client's rate limit, and a second call could replace the real
-                # error of generate() with "calling too fast".
-                decided = True
-                try:
-                    require_caller(self.context, self.client_id or "")
-                except ClientRequired:
-                    if not self.client_id:
-                        decided = False
-                        return
-                    raise
-                finally:
-                    self._caller_checked = decided
-
             # The answer can last long, and the node reads nothing during it.
             self._end_receive()
 
@@ -274,6 +245,17 @@ class AbstractInputServiceIterable:
 
     def __iter__(self):
         self.start()
+        # Before the node reads the rest (issue #428): the rest can be a service, and the
+        # node saves no service for a caller that is not identified.
+        self.caller, request = read_caller(self.request_iterator, self.context, self.RPC)
+        self.client_id = self.caller.client_id or None
+        self.parser_iterator = BeeClient.parse(
+            request,
+            indices=rpc_input(self.RPC),
+            partitions_message_mode=dict(StartService_input_message_mode),
+            control=self.control,
+            max_dir_size=receive_limits.service_bytes(),
+        )
         try:
             self.receive = block_receive.Receive(REGISTRY)
             for r in self._parsed():
@@ -312,20 +294,12 @@ class AbstractInputServiceIterable:
         """Whether this request may make the node get the missing service from its published
         sources (``service_sources.AUTO_ACQUIRE``), and not only ask its peers (audit N5).
 
-        The caller must be one that the node knows (``require_caller``: a local instance, or
-        a client_id that this node minted, within the rate limit of the gateway), and within
+        The caller is one that the node knows (``client_gate.read_caller``). It must be within
         ``service_sources.WANTS_PER_CALLER_PER_HOUR``.
         """
-        try:
-            caller = require_caller(self.context, self.client_id or "")
-        except ClientRequired:
-            return False
-        except Exception as exc:
-            log.LOGGER(f"Could not identify the caller that wants {self.service_hash}: {exc}")
-            return False
         from src.core_services.source_application import caller_may_want
 
-        return caller_may_want(caller)
+        return caller_may_want(self.caller.id)
 
     def start(self):
         pass
@@ -341,10 +315,3 @@ class AbstractInputServiceIterable:
     def final(self):
         if self.service_hash and not self.service_saved:
             add_wanted(self.service_hash, from_sources=self._caller_may_want_sources())
-        elif self.service_saved and not self._caller_checked:
-            # The stream ended with the service ready to serve but no client_id ever
-            # arrived to confirm a caller -- what looked like "might still be coming"
-            # above never came. Nothing was sent for this request (the check above
-            # runs before the first byte of the response), so it is safe to refuse
-            # now instead of silently answering nothing.
-            require_caller(self.context, self.client_id or "")

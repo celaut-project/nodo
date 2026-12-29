@@ -4,7 +4,6 @@ from typing import Generator, Optional
 import grpc
 
 from src.gateway import nothing_ran, unknown_formal
-from src.gateway.client_gate import require_caller
 from src.gateway.iterables.abstract_input_service_iterable import AbstractInputServiceIterable
 from src.gateway.launcher.failed_start import stops_instance_on_failure
 from src.gateway.launcher.launch_service import launch_service
@@ -56,8 +55,8 @@ class StartServiceIterable(AbstractInputServiceIterable):
 
     def _caller(self) -> Optional[str]:
         """The caller that a StartReference is keyed by: the father of the instance, as
-        ``launch_service`` takes it. None while no Client arrived from a caller that is
-        not a local instance."""
+        ``launch_service`` takes it: the client_id of the Client, or the local instance of
+        a request with no Client."""
         if self.client_id:
             return self.client_id
         if self._caller_id is None:
@@ -106,9 +105,6 @@ class StartServiceIterable(AbstractInputServiceIterable):
         if known is None:
             return
         self.outcome.may_have_run()
-        if not self._caller_checked:
-            self._caller_checked = True
-            require_caller(self.context, self.client_id or "")
         yield from self._answer(known)
 
     def generate(self) -> Generator[Buffer, None, None]:
@@ -208,10 +204,3 @@ class StartServiceIterable(AbstractInputServiceIterable):
                 f"This is on registry -> {[h for h in os.listdir(REGISTRY)]} \n"
                 f"\n"
             )
-        elif not self._caller_checked:
-            # The service was ready but no client_id ever arrived: the gate in the base
-            # class deferred, waiting for one, and the stream ended first. Its final()
-            # makes that refusal definitive; overriding it without doing the same left
-            # such a caller with an empty response instead of an error. A caller
-            # already checked is not checked again, also when generate() failed.
-            require_caller(self.context, self.client_id or "")

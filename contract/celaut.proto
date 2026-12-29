@@ -1057,7 +1057,7 @@ message EstimatedCost {
 //   * after the first start failed, the node refuses with FAILED_PRECONDITION and the
 //     error of that start.
 // A request that the node answers from its reference needs no service: a Client and a
-// StartReference are enough. The StartReference must come before the hashes of the
+// StartReference are enough. The Client is first, as in each request. The StartReference must come before the hashes of the
 // service: the node can begin the start at the first one, and a reference that comes
 // after that is ignored.
 //
@@ -1754,10 +1754,13 @@ message ReputationProof {
 // celaut-gateway layer of each address gives, for each RPC, the message type at each
 // bee-rpc index and the kind of authentication (its line rpc.<method>), and what the
 // node checks for each kind (its lines auth.<kind>). A node refuses a request with a
-// status code. A message that a node signs travels as a Signed.
+// status code. A message that a node signs travels as a Signed. In each RPC that
+// identifies its caller with a Client, the Client is the first message of the request:
+// the node checks it before it reads the rest, and it saves nothing for a caller that it
+// does not identify. GenerateClient makes the Client, and this rule is not for it.
 service Gateway {
-    // Starts a service. The caller sends a Client and the service as content hashes or as
-    // the full Service. It can also send a Configuration, a RecursionGuard and a
+    // Starts a service. The caller sends a Client first, and the service as content hashes or
+    // as the full Service. It can also send a Configuration, a RecursionGuard and a
     // StartReference. The node returns a ServiceInstance. The node can start the service
     // on a peer and give the addresses of that instance. If the node does not have the
     // service and the caller does not send it, the node refuses with an error. When the
@@ -1771,12 +1774,12 @@ service Gateway {
     // instance can have run, and that the node can keep the charge.
     rpc StartService(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Stops an instance. The TokenMessage gives the instance token. If the parent of
-    // the instance is a client, the request must also have that Client. The node gives
+    // the instance is a client, the request must also have that Client, first. The node gives
     // the unused balance back to the parent, and returns a Refund with that amount. If
     // the node does not know the token, the Refund is 0.
     rpc StopService(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Changes the balance of an instance (ModifyDepositInput). If the parent is a
-    // client, the request must also have that Client, for a positive and for a negative
+    // client, the request must also have that Client, first, for a positive and for a negative
     // difference. The node returns an Ack.
     rpc ModifyDeposit(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Returns the Signed Peer of the node.
@@ -1794,8 +1797,8 @@ service Gateway {
     // takes with GetReputationProofs, and can refuse the call before it reads the proof.
     // The answer is an Ack. A node that does not accept pushed proofs refuses every call.
     rpc PushReputationProof(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Returns one object that the node publishes, by its digest. The caller sends a Hash
-    // and a Client. The answer is the bytes of the object: their digest, with the
+    // Returns one object that the node publishes, by its digest. The caller sends a Client
+    // and a Hash. The answer is the bytes of the object: their digest, with the
     // algorithm of Hash.type, is Hash.value. The caller checks this and does not trust the
     // node. The node gives only the objects that it publishes for others to read: for
     // example the Signed of a claim that it published on a ledger. If the node does not
@@ -1819,7 +1822,7 @@ service Gateway {
     // holds no such share, and this is not an error. The node does not ask other nodes.
     // It never reports a share from a parent to its children.
     rpc LocateShare(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Sends the Signed Peer of the caller, with a Client. The node returns an Ack:
+    // Sends a Client, and then the Signed Peer of the caller. The node returns an Ack:
     // accepted is true if the node knows the caller now.
     rpc IntroducePeer(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Returns a new Client. The caller sends a Client with a client_seed (required), and
@@ -1830,7 +1833,8 @@ service Gateway {
     // The Client that the node returns has the client_id to use from then on.
     rpc GenerateClient(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Binds a client_id to the identity of the caller, after IntroducePeer stored the
-    // caller as a peer. The caller sends a Signed Client. The node returns an Ack.
+    // caller as a peer. The caller sends the Client, and then a Signed Client. The node
+    // returns an Ack.
     rpc AssociateClient(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Returns a TokenMessage with a new deposit token for the client. A local instance
     // of the node can call it with an empty client_id: the token then pays into the
@@ -1844,7 +1848,7 @@ service Gateway {
     // Changes the resources and the devices of an instance, and hibernates or wakes it
     // (see ModifyServiceSystemResourcesInput). A local instance of the node can call it
     // for itself: the node identifies it by its address. Anyone can call it for another
-    // instance with its service_token (and the Client of its parent, if the parent is a
+    // instance with its service_token (and the Client of its parent, first, if the parent is a
     // client). The node takes a fee from the balance of the instance that changes. It
     // returns the InstanceState.
     rpc ModifyServiceSystemResources(stream buffer.Buffer) returns (stream buffer.Buffer) {}
