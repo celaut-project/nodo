@@ -36,10 +36,12 @@ class TapOwnerTests(unittest.TestCase):
             result.returncode = 1 if command[:3] == ["ip", "link", "show"] else 0
             return result
 
+        from src.virtualizers.microvm import firewall
+
         with mock.patch.object(network, "run", side_effect=fake_run), mock.patch.object(
             network.os, "geteuid", return_value=995
-        ):
-            tap = network.create_tap("vm-1")
+        ), mock.patch.object(firewall, "backend"):
+            tap = network.create_tap("vm-1", "192.168.200.10", "02:00:00:00:00:0a")
 
         self.assertIn(["ip", "tuntap", "add", "dev", tap, "mode", "tap", "user", "995"], calls)
         self.assertEqual(calls[-1], ["ip", "link", "set", tap, "up"])

@@ -63,7 +63,9 @@ Why these:
   is its only binary, so neither a busybox package nor `initramfs-tools`/`dracut`
   is needed here.
 - `iproute2`/`iproute` and `zip` are load-bearing at runtime: `ip` is a hard
-  preflight requirement for `execute` (CH networking), and `zip` builds the
+  preflight requirement for `execute` (CH networking), as is `bridge` of the same
+  package. The source address check of a guest needs Linux 5.18 or later (see
+  [`FIREWALL.md`](FIREWALL.md#source-address-of-a-guest)). `zip` builds the
   `.service.zip` a pack uploads (`generate_service_zip`) — without them the first
   `execute`/`pack` fails. `iptables` and `e2fsprogs` provide the
   `iptables`/`debugfs` tools also checked by that preflight. Note that only the

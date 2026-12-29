@@ -23,7 +23,10 @@ A guest starts with **no egress at all** and earns destinations one at a time:
   for the whole VM, still above the drop.
 - Return traffic is covered once, globally, by a `RELATED,ESTABLISHED` accept
   pinned to the head of the forward chain.
-- A guest gets IPv4 only. All IPv6 that comes in on the guest bridge is dropped on
+- A guest can use only its own address (see
+  [Source address of a guest](#source-address-of-a-guest)).
+- A guest gets IPv4 only. IPv6 is off on the guest bridge, so the host reads no IPv6
+  from a guest. All IPv6 that comes in there is also dropped on
   the forward hook by one global rule (`policy.guest_ipv6_drop_rule`): a guest can
   set its own IPv6 address, and no per-VM rule matches it. With iptables, this rule
   is in the FORWARD chain of `ip6tables`.
@@ -36,6 +39,7 @@ applies them.
 
 | Table | Chain | Hook / priority | Contents |
 |---|---|---|---|
+| `inet nodo` | `source` | filter prerouting, **-300** | source address check of each guest |
 | `inet nodo` | `input` | filter, **-5** | the gateway port accept |
 | `inet nodo` | `forward` | filter, **-5** | guest egress policy, published-port pass-through, guest IPv6 drop |
 | `ip nodo` | `prerouting` | nat, -100 | published-port DNAT |
@@ -43,7 +47,8 @@ applies them.
 
 NAT is a separate `ip` table because all of it is IPv4; filter is `inet`.
 
-With the `iptables` backend (a host where `nft` is not usable), the same rules are
+With the `iptables` backend (a host where `nft` is not usable), the source address
+check is in `PREROUTING` of the `raw` table. The other rules are
 in the built-in chains: there is no table of nodo's, and the guest drops are rules
 of `FORWARD` itself. `NODO_FWD` (see below) accepts all the traffic that a guest
 sends, so the jump into it must be below each drop of nodo's. nodo appends the jump
@@ -53,6 +58,7 @@ nodo's and the backend is nftables, the jump is at the head.
 Every rule carries a comment that identifies what it is and who it belongs to:
 
 ```
+nodo;vm=<vmachine_id>;source;192.168.200.57
 nodo;vm=<vmachine_id>;block_all
 nodo;vm=<vmachine_id>;allow;192.168.200.1:58614/tcp
 nodo;vm=<vmachine_id>;dnat;tcp;57545
@@ -73,6 +79,33 @@ compatibility tables by a pre-nftables node are swept once at start-up
 masquerade is harmless, a missing one is not. The drop of an instance that the node
 has is also excluded: after a change of backend, it can be the only block of a guest
 that still runs.
+
+## Source address of a guest
+
+Each rule of a guest matches its IPv4 address, and the gateway identifies an
+instance by the address of the connection. A guest with root can change its address
+and its MAC. So `create_tap` (`src/virtualizers/microvm/network.py`) sets these
+before the hypervisor starts, for cloud-hypervisor and qemu:
+
+| State | What it stops |
+|---|---|
+| The tap port is `locked on`, `learning off`, with one static FDB entry | each frame with a different source MAC |
+| `source` rule: MAC of the guest and a different source address → drop | IPv4 from an address of a different guest, or of no guest |
+| Permanent neighbour entry: address of the guest → its MAC | ARP that would move the address to a different guest |
+| `net.ipv6.conf.nodo-br-ch.disable_ipv6=1` | IPv6 from the guest to the host |
+
+The bridge has a fixed MAC. Without one, it takes the MAC of one of its taps, and
+each change removes its neighbour entries.
+
+The stop of an instance removes its tap, rule and neighbour entry. All of this is in
+the kernel, so it stays while the node restarts.
+
+The port lock needs Linux 5.18 or later. On an older kernel, the start of an
+instance fails. If something sets the bridge down, the kernel removes the neighbour
+entries: stop the instances and start them again.
+
+Because the neighbour entry is permanent, only a ping answer shows that a guest is
+ready.
 
 ## The three paths out of a guest
 

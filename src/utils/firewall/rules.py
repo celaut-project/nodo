@@ -10,6 +10,7 @@ handle and ``iptables`` by reconstructing the rule from its own ``-S`` output, s
 neither has to re-derive the exact arguments a previous version of nodo used.
 """
 
+import re
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional, Tuple
@@ -34,6 +35,10 @@ class Chain(Enum):
     the same ``inet nodo`` forward chain, and the rule gets ``meta nfproto ipv6``.
     Under ``IptablesBackend`` it is the FORWARD chain of ``ip6tables``. A rule
     there must not match an IPv4 address.
+
+    ``SOURCE`` is prerouting, before connection tracking and NAT, for both input
+    and forward. It holds the source address check of each guest (#939). Under
+    ``IptablesBackend`` it is the PREROUTING chain of the ``raw`` table.
     """
 
     INPUT = "input"
@@ -42,6 +47,7 @@ class Chain(Enum):
     POSTROUTING = "postrouting"
     FORWARD_COMPAT = "forward_compat"
     FORWARD_V6 = "forward_v6"
+    SOURCE = "source"
 
     @property
     def is_nat(self) -> bool:
@@ -58,6 +64,7 @@ class Verdict(Enum):
 
 # IFNAMSIZ leaves 15 usable characters.
 MAX_INTERFACE_LENGTH = 15
+_MAC = re.compile(r"[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}")
 _UNSAFE_INTERFACE_CHARS = " \t\n\"';`$|&<>*?!"
 
 
@@ -107,6 +114,8 @@ class Rule:
     comment: str
     verdict: Verdict = Verdict.ACCEPT
     source: Optional[str] = None
+    source_is_negated: bool = False
+    source_mac: Optional[str] = None
     destination: Optional[str] = None
     destination_is_negated: bool = False
     protocol: Optional[str] = None
@@ -133,6 +142,8 @@ class Rule:
             raise RuleError(f"Unsupported protocol {self.protocol!r}. Supported: tcp, udp.")
         if (self.dport is not None or self.sport is not None) and not self.protocol:
             raise RuleError("A port match needs a protocol.")
+        if self.source_mac is not None and not _MAC.fullmatch(self.source_mac):
+            raise RuleError(f"source_mac {self.source_mac!r} is not a MAC address.")
         _validate_port(self.dport, "dport")
         _validate_port(self.sport, "sport")
         if self.verdict is Verdict.DNAT and not self.dnat_to:

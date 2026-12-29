@@ -168,6 +168,28 @@ def block_all_rules(vmachine_id: str, vm_ip: str) -> List[Rule]:
     ]
 
 
+def source_check_rule(vmachine_id: str, vm_ip: str, mac: str, bridge: str) -> Rule:
+    """Drop each IPv4 packet that has the MAC of a guest and not its address (#939).
+
+    Every other rule of a guest matches its address, so a guest that uses a
+    different one is outside all of them. The MAC identifies the guest here because
+    its bridge port is locked to that MAC (``microvm.network.create_tap``).
+    """
+    name = str(bridge or "").strip()
+    if not name:
+        raise RuleError("The source check needs a bridge name.")
+    source = validate_address(vm_ip, "VM address")
+    return Rule(
+        chain=Chain.SOURCE,
+        comment=_comment(vmachine_id, f"source;{source}"),
+        verdict=Verdict.DROP,
+        in_interface=name,
+        source_mac=mac,
+        source=source,
+        source_is_negated=True,
+    )
+
+
 def guest_ipv6_drop_rule(bridge: str) -> Rule:
     """Drop all IPv6 that a guest sends through the host.
 
