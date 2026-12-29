@@ -361,7 +361,8 @@ subset in the two directions.
   hash is an implementation detail and not a part of the contract. The formals are in
   the bibliography, so a party can check a claim.
 - **A derived claim needs no trust.** The formal B is the formal A with some references
-  replaced, and each replaced reference is a synonym pair that the party accepts. The meaning
+  replaced, and each replaced reference is a synonym pair that the party accepts. Each pair of
+  the derivation replaces one reference or more of A. The meaning
   of a formal is its text and the meaning of the ids that it names (rules 3.11 and 3.14
   of `contract/descriptors/REASON.md`), so the replacement cannot change it. A party
   checks it with the two formals. This is what stops the cascade: a fix of one formal

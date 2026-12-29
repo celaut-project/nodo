@@ -165,6 +165,27 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual(self.verify(bibliography=[_descriptor(b"x", 0), self.two]),
                          dc.REFUSED)                                # a cycle
 
+    def test_a_pair_that_replaces_nothing_is_refused(self):
+        self.accept_pair()
+        three = _descriptor(b"leaf three")
+        for unused in ((three, self.one), (three, three)):  # a pair of equal ones too
+            self.assertEqual(self.verify(_derivation((self.one, self.two), unused)),
+                             dc.REFUSED, unused)
+        self.assertEqual(dc.waiting_claims(), [])
+        self.assertIsNone(self.sql.get_descriptor_claim(self.a, self.b, dc.EQUAL))
+
+    def test_a_pair_for_a_nested_reference_is_refused(self):
+        self.accept_pair()
+        three = _descriptor(b"leaf three")
+        # The leaf one is in the entry 2 only, and not a direct reference of the first one.
+        bibliography = self.bibliography + [_descriptor(b"mid=", 0), three]
+        first, second = _descriptor(2, b" ", 3), _descriptor(2, b" ", 1)
+        self.local = {_id(second, bibliography)}
+        self.assertEqual(self.verify(
+            _derivation((three, self.two), (self.one, self.two)),
+            pair=_pair(first, second), bibliography=bibliography), dc.REFUSED)
+        self.assertEqual(dc.waiting_claims(), [])
+
     def test_the_replacement_is_one_pass(self):
         swap = _derivation((self.one, self.two), (self.two, self.one))
         read = dc.read_derivation(
@@ -302,6 +323,27 @@ class DerivedReputationTests(unittest.TestCase):
             {local, self.b}, self.sql), dc.VERIFIED)
         row = self.sql.get_descriptor_claim(_id(third, bibliography), local, dc.EQUAL)
         self.assertEqual(row["reputation"], 0.8)
+
+    def test_a_cycle_of_derivations_is_refused(self):
+        # B is A with the leaf one replaced by the leaf two. D is C with A replaced by B.
+        self._leaf(0.8)
+        self.assertEqual(self._derive(), dc.VERIFIED)
+        third, fourth = _descriptor(b"over=", 2), _descriptor(b"over=", 3)
+        bibliography = [self.one, self.two, self.first, self.second]
+        c, d = _id(third, bibliography), _id(fourth, bibliography)
+        local = {self.l2, self.b, d}
+        self.assertEqual(dc.verify_derivation(
+            _pair(third, fourth), _derivation((self.first, self.second)), bibliography,
+            local, self.sql), dc.VERIFIED)
+        # The pair (C, D) replaces nothing in A: it would close a cycle.
+        self.assertEqual(dc.verify_derivation(
+            _pair(self.first, self.second),
+            _derivation((self.one, self.two), (third, fourth)), bibliography,
+            local, self.sql), dc.REFUSED)
+        self.assertEqual(self._derived(), [0.8] * 3)
+        for kind in dc.KINDS:
+            self.assertEqual(
+                self.sql.get_descriptor_claim(c, d, kind)["reputation"], 0.8)
 
     def test_a_stored_score_is_calculated_again(self):
         self._leaf(0.8)

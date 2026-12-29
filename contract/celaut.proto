@@ -1687,6 +1687,10 @@ message DescriptorPair {
 // descriptors. A reader takes the first descriptor of the object. It replaces each
 // reference to the old descriptor of a pair by a reference to the new one. It does not
 // replace any other part. It does this one time: it does not replace again in the result.
+// Each pair must replace one reference or more in the parts of the first descriptor,
+// also a pair of two equal descriptors. A reference in a bibliography entry that the
+// first descriptor names does not count. If one pair replaces nothing, the reader
+// refuses the derivation.
 // The result must be equal to the second descriptor of the object by structure. The
 // opinion does not affirm a pair. The reader must accept each pair as a synonym, by its
 // own decision. One subset claim is not sufficient. A pair of two equal descriptors needs
