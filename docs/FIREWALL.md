@@ -107,6 +107,21 @@ entries: stop the instances and start them again.
 Because the neighbour entry is permanent, only a ping answer shows that a guest is
 ready.
 
+### Linux older than 5.18
+
+The node does not support these kernels. The only part that needs Linux 5.18 is the
+`locked` flag of the tap port. To support an older kernel, make this change:
+
+1. Do not set `locked` on the tap port.
+2. For each tap, drop the frames with a source MAC other than the MAC of the guest.
+   On a host with `nft`, use a table of the `bridge` family.
+3. On a host without `nft`, use `ebtables`. This is a new host dependency.
+4. Remove these rules when the instance stops.
+5. Test the change with real packets, on both backends.
+
+Do not remove the MAC check. Without it, a guest changes its MAC and its address, and
+the `source` rule does not match it.
+
 ## The three paths out of a guest
 
 Which hook a packet takes decides whether the policy above applies to it. This is

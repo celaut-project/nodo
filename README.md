@@ -66,6 +66,9 @@ curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/celaut-pr
 
 - **Requirements**: `git`, `curl`, `sudo`, `iptables`, `bc`.
 
+- **Kernel**: Linux 5.18 or later. On an older kernel, no instance starts. To use an older
+  kernel, see [what is necessary](docs/FIREWALL.md#linux-older-than-518).
+
 - **Supported distributions**: any Linux with `apt` or `dnf`. Tested on Ubuntu 22.04/24.04 and
   Fedora (including Fedora Asahi Remix on Apple Silicon). Other package managers need one entry
   added to `bash/lib_pkg.sh`.
