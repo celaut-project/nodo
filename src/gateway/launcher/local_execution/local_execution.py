@@ -589,9 +589,10 @@ def local_execution(
                 on_guest=on_guest,
             )
     except Exception:
-        # A launch that failed after the guest started leaves a row for an instance
-        # that is not running: the backend has already torn the VM down, so the row
-        # would be billed for a machine nobody can reach.
+        # A launch that failed after the guest started leaves a row for an instance that
+        # nobody can reach, so it must not be billed. The backend has torn the VM down, or
+        # it could not and kept its runtime state: the janitor then tries again, which it
+        # does only for an instance with no live row (#949).
         if registered_id:
             log.LOGGER(f"Launch failed after registering {registered_id}; marking it dead.")
             sc.mark_local_killed(id=registered_id, reason=dead_instances.LAUNCH_FAILED)

@@ -639,13 +639,14 @@ def wait_guest_network_ready(
 
     while time.monotonic() < deadline:
         attempt += 1
-        if check_host:
-            check_host()
         initramfs_fatal = serial.detect_initramfs_fatal(serial_log_path=serial_log_path)
         if initramfs_fatal:
             raise MicroVMError(
                 f"Guest initramfs boot error before network ready: {initramfs_fatal}"
             )
+        # After the serial log: a guest that gave up stops its daemons too.
+        if check_host:
+            check_host()
 
         ping_result = run(["ping", "-4", "-c", "1", "-W", "1", vm_ip], check=False)
 

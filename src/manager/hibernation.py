@@ -15,7 +15,7 @@ from typing import Optional
 
 from protos import celaut_pb2
 from protos import registry_pb2
-from src.database.sql_connection import SQLConnection
+from src.database.sql_connection import STOP_PENDING_KINDS, SQLConnection
 from src.manager.manager import _revive_locked, get_sysresources
 from src.manager.modify_resources import modify_sysreq
 from src.utils import dead_instances
@@ -33,6 +33,10 @@ STAY = "stay"
 
 class HibernationRefused(Exception):
     """The instance cannot be hibernated, and the message says why."""
+
+
+class VmNotStopped(HibernationRefused):
+    """The VM did not stop. The instance can still be hibernated later."""
 
 
 def plan(token: str, sysreq: registry_pb2.Sysresources,
@@ -64,6 +68,9 @@ def check_can_hibernate(token: str) -> None:
     """
     if sc.is_local_instance_hibernated(id=token):
         return
+    stopping = sc.get_local_stopping(token)
+    if stopping and stopping["kind"] in STOP_PENDING_KINDS:
+        raise HibernationRefused("This instance is stopping, so it cannot be hibernated.")
     if not revivable(token):
         raise HibernationRefused(
             "This instance cannot be started again from its own disk, so it cannot be hibernated."
@@ -89,7 +96,7 @@ def hibernate_instance(token: str, reason: str = dead_instances.HIBERNATED) -> b
         check_can_hibernate(token)
         log.LOGGER(f"Hibernate instance {token}: keeping its disk.")
         if not kill(vmachine_id=token, archive=False, keep_disk=True):
-            raise HibernationRefused("The node could not stop the VM, so it is not hibernated.")
+            raise VmNotStopped("The node could not stop the VM, so it is not hibernated.")
         sc.hibernate_local_instance(token, reason=reason)
         return True
 
