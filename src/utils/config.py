@@ -87,6 +87,7 @@ GATEWAY_PLAINTEXT_NOTICE_PORT_FILE = ".gateway_plaintext_notice.port"
 # exists; cleared by that same setup once the bridge has a zone, and by `nodo
 # doctor` when a real guest-to-guest packet gets through.
 FORWARD_NOTICE_FILE = ".forward_notice"
+FIREWALLD_REFUSAL_NOTICE_FILE = ".firewalld_refusal_notice"
 
 
 def _command_file_for(notice_file: str) -> str:
@@ -631,6 +632,18 @@ class ConfigManager(metaclass=Singleton):
         with self._lock:
             self.ensure_loaded()
             self._clear_notice_unlocked(FORWARD_NOTICE_FILE)
+
+    def emit_firewalld_refusal_notice(self, title: str, body: str) -> None:
+        """Record why no instance starts, for `nodo info` and the TUI (#941)."""
+        with self._lock:
+            self.ensure_loaded()
+            self._gateway_notice_unlocked(title, body, notice_file=FIREWALLD_REFUSAL_NOTICE_FILE)
+
+    def clear_firewalld_refusal_notice(self) -> None:
+        """Remove that notice, if any. Idempotent."""
+        with self._lock:
+            self.ensure_loaded()
+            self._clear_notice_unlocked(FIREWALLD_REFUSAL_NOTICE_FILE)
 
     def assign_gateway_port_if_unset(self) -> Optional[int]:
         """Assign the gateway port if there is none. Returns the port in force, or None.

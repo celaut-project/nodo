@@ -58,6 +58,7 @@ from src.virtualizers.interface import kill
 from src.virtualizers.interface import execute as vm_execute
 from src.virtualizers.interface import revivable
 from src.virtualizers.interface import hotplug
+from src.virtualizers.microvm.errors import HostFailure
 from src.virtualizers.firewall import (
     TransportProtocol,
     resolve_slot_transport_protocols,
@@ -1470,6 +1471,12 @@ def _revive_locked(token: str) -> bool:
     service = read_service_outline(service_hash=service_id)
     if not service:
         raise RuntimeError(f"Service {service_id} of instance {token} is not on the local registry.")
+
+    from src.virtualizers.microvm.network import firewalld_refusal
+
+    reason = firewalld_refusal()
+    if reason:
+        raise HostFailure(reason)
 
     if not kill(vmachine_id=token, archive=False, keep_disk=True):
         raise RuntimeError(f"The old VM of {token} did not stop, so no other VM starts on its disk.")

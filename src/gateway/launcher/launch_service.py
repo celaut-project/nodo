@@ -44,6 +44,7 @@ from src.manager.shares import ShareAuthorizationError, authorize_network_shares
 from src.manager.share_location import LOCAL, ShareLocationConflict, locate_network_shares
 from src.utils.shared_filesystems import declarations_for_service, service_requires_parent_colocation
 from src.virtualizers.microvm import virtiofsd
+from src.virtualizers.microvm.network import firewalld_refusal
 from src.utils.short_key import short_key
 from src.utils.node_failure import node_failure_in
 from src.utils.descriptor_store import full_in
@@ -796,6 +797,10 @@ def launch_service(
             )
             log.LOGGER(f"Service {service_id} cannot run on this node: {local_partial_failure}")
 
+        # firewalld with the iptables backend (#941): this node starts no instance. A
+        # peer still can, so only the local candidate is skipped, before any charge.
+        local_firewall_failure = firewalld_refusal()
+
         # `nodo force_execution` bypass (testing/dev only): the call carries a
         # forced-peer hint correlated via `recursion_guard_token`, never
         # `father_id` -- dev client ids are drawn from a small reusable pool
@@ -813,6 +818,8 @@ def launch_service(
             )
         if pin_local and local_partial_failure:
             raise Exception(f"Unable to launch service {service_id}: {local_partial_failure}.")
+        if pin_local and local_firewall_failure:
+            raise Exception(f"Unable to launch service {service_id}: {local_firewall_failure}")
         if pin_local:
             log.LOGGER(f"Service {service_id} is pinned to the local node (no delegation).")
         elif forced_peer:
@@ -903,11 +910,12 @@ def launch_service(
                     )
                     continue
                 if peer == 'local' and (
-                        local_virtiofsd_failure or local_hidden_failure or local_partial_failure):
+                        local_virtiofsd_failure or local_hidden_failure or local_partial_failure
+                        or local_firewall_failure):
                     # Every reason, not the first: a node without virtiofsd that is
                     # also hidden has two, and the operator must fix both.
                     for failure in (local_virtiofsd_failure, local_hidden_failure,
-                                    local_partial_failure):
+                                    local_partial_failure, local_firewall_failure):
                         if failure:
                             launch_failures.append(f"local: {failure}")
                     continue
