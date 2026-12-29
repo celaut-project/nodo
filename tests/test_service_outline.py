@@ -233,12 +233,16 @@ def test_a_site_gives_the_result_of_the_full_load(site, stored):
 
 
 def _peak(action) -> int:
-    tracemalloc.start()
-    try:
-        action()
-        return tracemalloc.get_traced_memory()[1]
-    finally:
-        tracemalloc.stop()
+    """The peak of the memory that ``action`` allocates."""
+    # A memory reservation logs the state of the machine. For that, psutil keeps the command
+    # line of each process: megabytes on a busy machine, which are not memory of ``action``.
+    with patch("src.manager.resources._get_nodo_ch_memory_stats", lambda: (0, 0)):
+        tracemalloc.start()
+        try:
+            action()
+            return tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
 
 
 def _peaks(stored, action, architecture: bool):
