@@ -136,8 +136,12 @@ The check is at the start of an instance. If you start firewalld while instances
 run, it can remove their rules, and nodo does not put them back. Stop the instances
 first.
 
-A suspended instance that cannot start for longer than
-`instances.REVIVE_FAILURE_GRACE_SECONDS` is stopped with a refund.
+A suspended instance that the node refuses to start for this reason stays suspended
+and keeps its disk. `instances.REVIVE_FAILURE_GRACE_SECONDS` does not run for it: the
+node does not stop it, and the time of the refusal does not count later. It pays
+nothing while it is suspended. It still holds its disk and its address, until you
+remove the cause or stop it. A hibernated instance also stays as it is, and continues
+to pay for its disk.
 
 ## Linux older than 5.18
 

@@ -1846,6 +1846,12 @@ class SQLConnection(metaclass=Singleton):
             WHERE id = ? AND killed_at IS NULL AND suspended_at IS NOT NULL
         ''', (id,))
 
+    def clear_failed_revive(self, id: str) -> None:
+        """Forget the run of failed revives of an instance that the node itself refuses to
+        start (#941): that time does not count in the grace."""
+        self._execute('UPDATE local_instances SET revive_failing_since = NULL WHERE id = ?',
+                      (id,))
+
     def get_suspended_local_instances(self) -> List[dict]:
         """The suspended local instances, oldest suspension first, with their balance,
         why they are suspended, how many seconds ago each was suspended and, for one
