@@ -22,13 +22,14 @@ def main(root: str, index: int) -> None:
     from protos import celaut_pb2_grpc
     from src.gateway import extension_services
     from src.gateway.gateway import Gateway
-    from src.identity.grpc_transport import server_credentials
+    from src.identity.grpc_transport import NO_COMPRESSION_OPTIONS, server_credentials
     from src.manager import maintain
     from src.payment_system import payment_process
     from src.gateway.store_full import DescriptorStoreFullInterceptor
 
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=16),
-                         interceptors=[DescriptorStoreFullInterceptor()])
+                         interceptors=[DescriptorStoreFullInterceptor()],
+                         options=NO_COMPRESSION_OPTIONS)
     celaut_pb2_grpc.add_GatewayServicer_to_server(Gateway(), server)
     extension_services.add_to_server(server)
     assert server.add_secure_port(f"127.0.0.1:{port}", server_credentials()) == port

@@ -63,6 +63,20 @@ from src.utils.utils import format_uri, generate_uris_by_peer_id
 # which is an ip:port. Overriding it is what makes an IP-addressed peer verifiable.
 _CHANNEL_OPTIONS = (("grpc.ssl_target_name_override", TLS_SERVER_NAME),)
 
+#: The node does not accept and does not send compressed gRPC messages. Each server and each
+#: channel of the node has these options. Without them, gRPC decompresses a whole message before
+#: it examines the size, so a message of 0.4 MB made the receiver hold 400 MiB (grpcio 1.56.0).
+#:
+#: * The bitset with the value 1 permits only ``identity``: a compressed call ends with
+#:   UNIMPLEMENTED.
+#: * A channel can decompress a message before that end has an effect, if the message and the
+#:   status of a peer arrive together: 1.5 MB made a channel hold 1.5 GiB. So decompression is
+#:   off also. The channel can then give the compressed bytes to the caller, as they arrived.
+NO_COMPRESSION_OPTIONS = (
+    ("grpc.compression_enabled_algorithms_bitset", 1),
+    ("grpc.per_message_decompression", 0),
+)
+
 
 def split_target(target: str) -> Tuple[str, int]:
     """``host, port`` of a gRPC target, including ``[::1]:8080`` for IPv6 literals.
@@ -129,7 +143,8 @@ def channel_and_peer_id(
     )
     host, _ = split_target(target)
     options = list(_CHANNEL_OPTIONS) + registry.backend_for_host(host).grpc_channel_options(host)
-    return grpc.secure_channel(target, credentials, options=options), peer_id
+    return grpc.secure_channel(
+        target, credentials, options=[*NO_COMPRESSION_OPTIONS, *options]), peer_id
 
 
 def node_channel(target: str, expected_peer_id: str) -> grpc.Channel:
