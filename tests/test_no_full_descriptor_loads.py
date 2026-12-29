@@ -21,7 +21,6 @@ COUNTED = FORBIDDEN | {"message_bibliography", "expand", "_expand", "wrap", "mes
 
 FULL_LOADS = {
     ("commands/invite.py", "message"): 1,
-    ("commands/statement.py", "expand"): 1,
     # Three of these are the claims (#849): get_claim_signeds, get_claim_signed and
     # get_fetched_claims. A claim is verified, named and served by its whole bytes: its
     # digest is of the Signed, and offchain_proof.read parses it whole.

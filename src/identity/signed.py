@@ -222,8 +222,15 @@ def verify(signed: celaut.Signed) -> bool:
 
     A scheme that this node does not know or does not accept, or an empty formal of the
     scheme, reads as not signed (``Signed.Signature``). The signer must have the size of a
-    key of that scheme.
+    key of that scheme. ``signed`` can be a ``received_signed.ReceivedSigned``.
     """
+    if isinstance(signed, ReceivedSigned):
+        parsed = signed.parsed()
+        if parsed is None or not signed.signature:
+            return False
+        with signed.body_bytes() as raw:
+            return bool(len(raw)) and _verifies(
+                parsed.body, parsed.bibliography, signed.signature, raw)
     return verified_body(signed) is not None
 
 
@@ -266,12 +273,9 @@ def open_signed(signed: celaut.Signed, cls) -> Optional[Opened]:
 
 
 def _open_received(signed: ReceivedSigned, cls) -> Optional[Opened]:
-    parsed = signed.parsed()
-    if parsed is None or not signed.signature:
+    if not verify(signed):
         return None
-    with signed.body_bytes() as raw:
-        if not len(raw) or not _verifies(parsed.body, parsed.bibliography, signed.signature, raw):
-            return None
+    parsed = signed.parsed()
     message = _content_of_body(parsed.body, parsed.bibliography, cls)
     return None if message is None else Opened(bytes(parsed.body.signer).hex(), None, message)
 
