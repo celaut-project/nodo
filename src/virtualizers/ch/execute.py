@@ -236,6 +236,7 @@ def execute(
     father_id: str,
     register_instance: Optional[Callable[[str, str, registry_pb2.Sysresources], None]] = None,
     revive_id: Optional[str] = None,
+    on_guest: Optional[Callable[[], None]] = None,
 ) -> Tuple[str, str, registry_pb2.Sysresources]:
     """Boot ``service`` as a microVM and return (vmachine_id, vm_ip, resolved).
 
@@ -596,6 +597,9 @@ def execute(
                 stdout=stdout_file,
                 stderr=stderr_file,
             )
+            # The guest runs from here, before any record of it (#904).
+            if on_guest is not None:
+                on_guest()
         log.LOGGER(
             f"[CH][{vmachine_id}] process started: pid={process.pid}, visible_name={process_args[0]}, "
             f"api_socket={api_socket_path}, "

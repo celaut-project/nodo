@@ -150,13 +150,15 @@ def local_execution(
         refund_container: List[Callable],
         price: Optional[offer_honor.StartPrice] = None,
         on_instance: Optional[Callable[[], None]] = None,
+        on_guest: Optional[Callable[[], None]] = None,
 ) -> celaut_pb2.ServiceInstance:
     """Start the service on this node.
 
     ``price`` is the load and the bound of the whole launch: those of the offer that the
     caller accepts (#657), or the ones that ``launch_service`` read for the check of the
     amount (#821). Omitted (a direct call), they are the ones of now. ``on_instance`` is
-    called when the instance is on record.
+    called when the instance is on record. ``on_guest`` is called when the guest runs,
+    before its row is written: from then on the charge stays (#904).
     """
     requested_instance_name, sanitized_config = extract_instance_name(config)
     config = sanitized_config or celaut_pb2.Configuration()
@@ -472,6 +474,8 @@ def local_execution(
             device_chips: Sequence[str] = (),
     ) -> None:
         nonlocal registered_id
+        if on_guest is not None:
+            on_guest()
         # The receipt names what the node reserved: the resolved resources, the guest
         # kernel and the chips attached at the start (#419).
         # The facts of the guest kernel and of the device models are not written yet
@@ -559,6 +563,7 @@ def local_execution(
                 system_resources=resources,
                 father_id=father_id,
                 register_instance=_register_instance,
+                on_guest=on_guest,
             )
         except Exception as e:
             # Every address of the guest subnet is taken. One held by a suspended
@@ -580,6 +585,7 @@ def local_execution(
                 system_resources=resources,
                 father_id=father_id,
                 register_instance=_register_instance,
+                on_guest=on_guest,
             )
     except Exception:
         # A launch that failed after the guest started leaves a row for an instance

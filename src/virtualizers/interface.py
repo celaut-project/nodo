@@ -251,6 +251,7 @@ def execute(
         father_id: str,
         register_instance: Optional[Callable[[str, str, registry_pb2.Sysresources], None]] = None,
         revive_id: Optional[str] = None,
+        on_guest: Optional[Callable[[], None]] = None,
 ) -> Tuple[str, str, registry_pb2.Sysresources]:
     """
     Execute a built service and return (vmachine_id, vmachine_ip, resolved_resources).
@@ -275,6 +276,9 @@ def execute(
     headroom back resolves to ``at_init``, and only a guest that kept it resolves to
     the ceiling it was booted with.
 
+    ``on_guest`` is called as soon as the hypervisor process exists, before the node
+    records anything of the guest (#904).
+
     ``register_instance`` is how the launcher gets those three values *before* this
     returns: every backend calls it the instant the guest starts running, which is
     also the instant the guest can call the node back. Waiting for the return value
@@ -288,6 +292,8 @@ def execute(
     available, else ``select_virtualizer`` raises ``UnsupportedArchitectureException``.
     """
     extra = {"revive_id": revive_id} if revive_id is not None else {}
+    if on_guest is not None:
+        extra["on_guest"] = on_guest
     return backend(select_virtualizer(service=service)).execute(
         assigment_ports=assigment_ports,
         by_local=by_local,
