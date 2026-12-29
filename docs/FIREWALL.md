@@ -181,6 +181,10 @@ packet and its replies. `output` is deliberately not involved — it only sees
 traffic the host itself originates, which is why a published port does **not**
 answer from the node itself. Test it from another machine.
 
+The DNAT takes only a packet that is addressed to the host (`fib daddr type local`;
+`-m addrtype --dst-type LOCAL` with iptables). The port answers on each address of
+the host, and a guest keeps that port on each other machine.
+
 The inbound accept is at the head of the forward chain, so that a `REJECT` of the
 host does not come before it. It takes only a DNAT connection that does not come
 from the guest bridge: a guest does not pass its block through the published port

@@ -283,12 +283,12 @@ class PortForwardTests(unittest.TestCase):
         translation = self.rules[0]
         self.assertEqual(
             iptables(translation),
-            f"-p tcp --dport 59629 -j DNAT --to-destination {VM_IP}:5000 "
+            f"-p tcp -m addrtype --dst-type LOCAL --dport 59629 -j DNAT --to-destination {VM_IP}:5000 "
             f"-m comment --comment nodo;vm={VM};dnat;tcp;59629",
         )
         self.assertEqual(
             _render_nft(translation),
-            f'tcp dport 59629 dnat to {VM_IP}:5000 comment "nodo;vm={VM};dnat;tcp;59629"',
+            f'fib daddr type local tcp dport 59629 dnat to {VM_IP}:5000 comment "nodo;vm={VM};dnat;tcp;59629"',
         )
 
     def test_every_rule_is_reachable_from_the_vm_prefix(self):
