@@ -581,3 +581,5 @@ Every instance can be hibernated and revived, with or without shares (issue #690
   A guest that is hibernated when its share ends stays hibernated: the node refuses
   each wake of it, with the reason that the share ended, and does not make the share
   again (promise `share-lifetime`). Its client can stop it.
+  A suspended guest (its VM stopped, or it ran out of MU) whose share ended cannot be
+  revived. At its first revive the node stops it and returns its deposit.

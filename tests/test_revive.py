@@ -26,6 +26,7 @@ try:
     from src.virtualizers.ch import execute as ch_execute
     from src.virtualizers.microvm import launch_spec
     from src.virtualizers.microvm.errors import MicroVMError
+    from src.virtualizers.microvm.virtiofs import ShareGone
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     SQLConnection = None  # type: ignore[assignment]
@@ -449,8 +450,69 @@ class ResumeRowTests(unittest.TestCase):
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class ShareGoneEndsTheGuestTests(unittest.TestCase):
+    """Issue #936: a share that ended with its exporter does not come back."""
+
+    def setUp(self):
+        self.sc = SQLConnection()
+        self._original_connection = SQLConnection._connection
+        connection = sqlite3.connect(":memory:", check_same_thread=False)
+        connection.row_factory = sqlite3.Row
+        create_tables(connection.cursor())
+        connection.commit()
+        SQLConnection._connection = connection
+        for token, father, ip, balance in (("p", "gone", "192.168.200.6", 1),
+                                           ("a", "p", "192.168.200.7", 10)):
+            self.sc.add_local_instance(
+                father_id=father, container_ip=ip, container_id=token, name=token,
+                balance_mu=balance, serialized_instance=b"", service_id="svc",
+                virtualizer="ch", disk_space=0, envs="{}")
+        self.sc.suspend_local_instance("a", dead_instances.PROCESS_LOST)
+        for table in (maintain._revive_failures, maintain._revive_not_before, maintain._revived_at):
+            table.clear()
+
+    def tearDown(self):
+        SQLConnection._connection.close()
+        SQLConnection._connection = self._original_connection
+
+    def test_the_guest_is_stopped_and_its_deposit_goes_back(self):
+        with mock.patch.object(maintain, "_can_pay_a_tick", return_value=True), \
+                mock.patch.object(maintain, "system_scarcity", return_value={}), \
+                mock.patch.object(maintain, "revive_instance",
+                                  side_effect=ShareGone("share ended")) as revive, \
+                mock.patch.object(manager, "kill") as kill, \
+                mock.patch.object(manager.dead_instances, "write_death_record") as record:
+            self.assertEqual(maintain.revive_suspended_instances(now=0.0), 0)
+            maintain.revive_suspended_instances(now=1000.0)
+        revive.assert_called_once_with("a")
+        kill.assert_called_once_with(vmachine_id="a", archive=True)
+        self.assertEqual(record.call_args.args[1]["leftover_mu"], 10)
+        self.assertEqual(self.sc.get_suspended_local_instances(), [])
+        self.assertFalse(self.sc.internal_instance_exists("a"))
+        self.assertEqual(self.sc.get_instance_balance("p"), 11)
+        self.assertEqual(SQLConnection._connection.execute(
+            "SELECT death_reason FROM local_instances WHERE id = 'a'").fetchone()[0],
+            dead_instances.PROCESS_LOST)
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ChReviveKeepsTheDiskTests(unittest.TestCase):
     def test_a_revive_that_cannot_start_never_removes_the_disk(self):
+        self._revive_fails(MicroVMError)
+
+    def test_a_share_that_ended_reaches_the_caller_as_it_is(self):
+        spec = mock.Mock(assigment_ports={}, by_local=True, network_resolution=[], shares=[])
+        for target, name, effect in (
+            (ch_execute.launch_spec, "load_for_revive", {"return_value": (spec, None)}),
+            (ch_execute, "restore_shares", {"side_effect": ShareGone("share ended")}),
+            (ch_execute.limits, "resolve_initial_resources", {"return_value": (1, 1, 1, 1)}),
+        ):
+            patch = mock.patch.object(target, name, **effect)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self._revive_fails(ShareGone)
+
+    def _revive_fails(self, expected):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         runtime_dir = Path(tmp.name) / "vm"
@@ -479,7 +541,7 @@ class ChReviveKeepsTheDiskTests(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        with self.assertRaises(MicroVMError):
+        with self.assertRaises(expected):
             ch_execute.execute(
                 assigment_ports=None, by_local=True, service_id="svc",
                 service=celaut.Service(), config=None,

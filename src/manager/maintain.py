@@ -48,6 +48,7 @@ from src.utils.service_content import read_service_content
 from src.utils.config import ConfigManager
 from src.utils.java_dependency import JavaDependencyMissing, log_java_dependency_warning
 from src.virtualizers.microvm.shares import resolved_disk_bytes
+from src.virtualizers.microvm.virtiofs import ShareGone
 from src.virtualizers.interface import (
     janitor_cleanup_orphans as vm_janitor_cleanup_orphans,
     maintain as vm_maintain,
@@ -644,7 +645,9 @@ def revive_suspended_instances(now: Optional[float] = None) -> int:
     Two kinds wait here with the same disk: one that ran out of MU and was topped up,
     and one whose VM went down on its own. Both come back the same way, as the same
     instance, once they hold enough to pay a tick. One that fails to start is not given
-    up: it stays suspended with its disk and waits longer before the next try. At most
+    up: it stays suspended with its disk and waits longer before the next try. The one
+    exception is a guest whose share ended with its exporter (`ShareGone`): it can never
+    start again, so it is stopped, with the cause it was suspended for. At most
     `REVIVES_PER_PASS` come back per pass. Returns how many came back.
     """
     now = time.monotonic() if now is None else now
@@ -679,6 +682,13 @@ def revive_suspended_instances(now: Optional[float] = None) -> int:
                 revived += 1
                 _revived_at[token] = time.monotonic()
                 log.LOGGER(f"Instance {token} is running again.")
+        except ShareGone as e:
+            log.LOGGER(f"Instance {token} can never start again; stopping it: {e}")
+            try:
+                stop_instance(token=token,
+                              reason=row.get("suspended_reason") or dead_instances.PROCESS_LOST)
+            except Exception as stop_error:
+                log.LOGGER(f"Error stopping suspended instance {token}: {stop_error}")
         except Exception as e:
             try:
                 sc.note_failed_revive(token)

@@ -53,6 +53,7 @@ from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Union
 from src.utils.privileges import without_capabilities
 from src.utils.shared_filesystems import ShareRef
 from src.virtualizers.microvm import paths
+from src.virtualizers.microvm.errors import MicroVMError
 from src.virtualizers.microvm.host import ensure_private_dir
 
 # Guest metadata file injected into the rootfs: a JSON list of the virtiofs
@@ -64,8 +65,11 @@ _STATE_LOCKS: Dict[str, threading.Lock] = {}
 _LOCK_GUARD = threading.Lock()
 
 
-class ShareGone(Exception):
-    """A guest is revived, and the share it mounts ended with its exporter."""
+class ShareGone(MicroVMError):
+    """A guest is revived, and the share it mounts ended with its exporter.
+
+    This failure is permanent. It is a ``MicroVMError``, so a launch does not change it
+    into another error and the caller can know it."""
 
 
 class SharedMount(NamedTuple):
