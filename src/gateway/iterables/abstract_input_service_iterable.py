@@ -243,10 +243,11 @@ class AbstractInputServiceIterable:
             # A worker that waits for the request is not killed. It ends with the call.
             executor.shutdown(wait=False)
 
-    def __iter__(self):
-        self.start()
-        # Before the node reads the rest (issue #428): the rest can be a service, and the
-        # node saves no service for a caller that is not identified.
+    def _open_request(self) -> None:
+        """Check the ``Client``, the first message, and then make the parser of the rest.
+
+        The node checks it before it reads the rest (issue #428): the rest can be a
+        service, and the node saves no service for a caller that is not identified."""
         self.caller, request = read_caller(self.request_iterator, self.context, self.RPC)
         self.client_id = self.caller.client_id or None
         self.parser_iterator = BeeClient.parse(
@@ -256,6 +257,10 @@ class AbstractInputServiceIterable:
             control=self.control,
             max_dir_size=receive_limits.service_bytes(),
         )
+
+    def __iter__(self):
+        self.start()
+        self._open_request()
         try:
             self.receive = block_receive.Receive(REGISTRY)
             for r in self._parsed():

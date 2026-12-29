@@ -213,7 +213,7 @@ class RpcTests(_ShareTree):
 
     def setUp(self):
         super().setUp()
-        patcher = patch.object(gateway_module, "require_caller",
+        patcher = patch("src.gateway.client_gate.require_caller",
                                side_effect=lambda context, client_id: client_id or "anonymous")
         patcher.start()
         self.addCleanup(patcher.stop)

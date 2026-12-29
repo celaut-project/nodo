@@ -595,7 +595,7 @@ class DelegationCarryThroughTests(unittest.TestCase):
             BeeClient.get_resource_availability(object(), request)
 
         with_client, without_client = (call.kwargs["input"] for call in call_one.call_args_list)
-        for sent in (with_client[0], without_client):
+        for sent in (with_client[1], without_client):
             # The wire message is a ResourceAvailabilityRequest, with its bibliography.
             message = celaut.ResourceAvailabilityRequest.FromString(sent.SerializeToString())
             wire, bibliography = message.container, message.bibliography

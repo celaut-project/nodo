@@ -61,7 +61,7 @@ class _Served(_Db, unittest.TestCase):
         offchain_limits.reset()
         claim_fetch.forget_misses()
         self.addCleanup(mock.patch.stopall)
-        mock.patch.object(get_object_iterable, "require_caller",
+        mock.patch("src.gateway.client_gate.require_caller",
                           side_effect=lambda context, client_id: client_id).start()
         self.asked = []
         if self.objects is not None:

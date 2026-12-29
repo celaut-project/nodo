@@ -9,7 +9,7 @@ from tests.reputation_system.test_offchain_reputation import (
 
 if IMPORT_ERROR is None:
     from protos import celaut_pb2
-    from src.gateway.client_gate import ClientRequired
+    from src.gateway.client_gate import Caller, ClientRequired
     from src.gateway.iterables import push_reputation_proof_iterable as push_module
     from src.gateway.iterables import reputation_proofs_iterable as pull_module
     from src.reputation_system import offchain_indexer, offchain_limits, offchain_proof
@@ -229,7 +229,7 @@ class PullIterableTests(unittest.TestCase):
         context.is_active.return_value = True
         with patch.object(pull_module.BeeClient, "parse_one",
                           return_value=celaut_pb2.Client(client_id=caller)), \
-                patch.object(pull_module, "require_caller", return_value=caller):
+                patch("src.gateway.client_gate.require_caller", return_value=caller):
             return list(pull_module.ReputationProofsIterable(iter(()), context))
 
     def test_a_client_over_the_limit_gets_an_error_and_no_proofs(self):
@@ -268,8 +268,8 @@ class PushIterableTests(_Db, unittest.TestCase):
     def _push(self, proof, client_id="client", peer_of_client=True):
         context = MagicMock()
         patches = [
-            patch.object(push_module, "parse_with_client", return_value=(proof, client_id)),
-            patch.object(push_module, "require_caller", return_value=client_id),
+            patch.object(push_module, "parse_with_client", return_value=(proof, Caller(client_id, client_id))),
+            patch("src.gateway.client_gate.require_caller", return_value=client_id),
             patch.object(push_module.sc, "get_peer_id_by_local_client",
                          return_value="peer" if peer_of_client else None),
         ]

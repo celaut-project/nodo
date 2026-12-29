@@ -19,6 +19,7 @@ try:
     from protos import celaut_pb2 as celaut, succession_pb2
     from protos import succession_bee
     from protos.gateway_bee import rpc_input, rpc_output
+    from src.gateway import client_gate
     from src.gateway.iterables import abstract_input_service_iterable as aisi
     from src.gateway.iterables import start_service_iterable
     from src.gateway.iterables.estimated_cost_iterable import GetServiceEstimatedCostIterable
@@ -122,9 +123,11 @@ class ReceiveLimitTests(unittest.TestCase):
         self.assertEqual(got.signature, b"s")
 
     def test_push_succession(self):
-        request = _stream(succession_pb2.Succession(by_old=celaut.Signed(body=b"x" * BIG)),
+        request = _stream([celaut.Client(client_id="c"),
+                           succession_pb2.Succession(by_old=celaut.Signed(body=b"x" * BIG))],
                           succession_bee.rpc_input("Push"))
-        with self.assertRaises(MessageTooLarge):
+        with patch.object(client_gate, "require_caller", return_value="c"), \
+                self.assertRaises(MessageTooLarge):
             list(PushSuccessionIterable(iter(request), Mock()))
         self.assert_nothing_left()
 
@@ -135,9 +138,11 @@ class ReceiveLimitTests(unittest.TestCase):
         return celaut.Service(container=celaut.Service.Container(filesystem=b"x" * BIG))
 
     def _request_with_a_service(self, iterable):
-        request = _stream([celaut.Hash(type=aisi.CONFIGURED_HASH_ID, value=b"\1" * 32),
+        request = _stream([celaut.Client(client_id="c"),
+                           celaut.Hash(type=aisi.CONFIGURED_HASH_ID, value=b"\1" * 32),
                            self._big_service()], rpc_input("StartService"))
-        with patch.object(aisi, "add_wanted"), \
+        with patch.object(client_gate, "require_caller", return_value="c"), \
+                patch.object(aisi, "add_wanted"), \
                 patch.object(aisi.AbstractInputServiceIterable, "_caller_may_want_sources",
                              lambda _: False), \
                 self.assertRaises(MessageTooLarge):
@@ -179,9 +184,11 @@ class ReceiveLimitTests(unittest.TestCase):
     def _request_with_two_services(self, iterable):
         """Each service of a request is removed when the node does not keep it."""
         service = celaut.Service(container=celaut.Service.Container(filesystem=b"x" * 100))
-        request = _stream([celaut.Hash(type=aisi.CONFIGURED_HASH_ID, value=b"\1" * 32),
+        request = _stream([celaut.Client(client_id="c"),
+                           celaut.Hash(type=aisi.CONFIGURED_HASH_ID, value=b"\1" * 32),
                            service, service], rpc_input("StartService"))
-        with patch.object(aisi, "add_wanted"), \
+        with patch.object(client_gate, "require_caller", return_value="c"), \
+                patch.object(aisi, "add_wanted"), \
                 patch.object(aisi.AbstractInputServiceIterable, "_caller_may_want_sources",
                              lambda _: False), \
                 patch.object(aisi.service_canonical, "verify_received_id"), \

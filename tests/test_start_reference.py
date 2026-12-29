@@ -89,8 +89,8 @@ class StartReferenceTests(unittest.TestCase):
         self.stopped = []
         for patcher in (
                 patch.object(aisi, "find_service_hash", return_value=("service", True)),
-                patch.object(aisi, "require_caller"),
-                patch.object(ssi, "require_caller"),
+                patch("src.gateway.client_gate.require_caller"),
+                patch("src.gateway.client_gate.require_caller"),
                 patch.object(ssi, "read_service_outline", return_value=celaut_pb2.Service()),
                 patch.object(ssi, "get_service_hex_main_hash", return_value="service"),
                 patch.object(ssi, "launch_service", side_effect=self._launch),

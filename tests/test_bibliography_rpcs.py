@@ -28,6 +28,7 @@ from src.utils import (  # noqa: E402
     architecture_match, descriptor_file, network_domain, policies, quantities)
 from src.utils.bee_client import BeeClient  # noqa: E402
 from src.utils.tools import query_cache  # noqa: E402
+from src.gateway import client_gate  # noqa: E402
 from tests import network_fixtures  # noqa: E402
 from tests.bibliography_helper import (  # noqa: E402
     broken, reversed_bibliography, stored_instance, with_bibliography)
@@ -38,8 +39,7 @@ TIMEOUT = 60
 class RpcCase(unittest.TestCase):
 
     def setUp(self):
-        for module in (gateway, availability):
-            self.patch(module, "require_caller", side_effect=lambda context, client_id: client_id)
+        self.patch(client_gate, "require_caller", side_effect=lambda context, client_id: client_id)
         server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
         celaut_pb2_grpc.add_GatewayServicer_to_server(gateway.Gateway(), server)
         port = server.add_insecure_port("127.0.0.1:0")
@@ -56,7 +56,7 @@ class RpcCase(unittest.TestCase):
         """The answer of ``method`` to exactly ``message``, with a ``Client``."""
         return BeeClient.call_one(
             method=getattr(celaut_pb2_grpc.GatewayStub(self.channel), method),
-            input=[message, celaut.Client(client_id="c")],
+            input=[celaut.Client(client_id="c"), message],
             indices_serializer=rpc_input(method), indices_parser=rpc_output(method),
             timeout=TIMEOUT, block_skip=block_skip)
 
@@ -64,7 +64,7 @@ class RpcCase(unittest.TestCase):
         """The request that ``call`` gives to the transport."""
         with patch.object(BeeClient, "call_one") as call_one:
             call()
-        return call_one.call_args.kwargs["input"][0]
+        return call_one.call_args.kwargs["input"][-1]
 
     def assert_refused(self, method, message):
         """The RPC refuses ``message`` with each fault of its bibliography."""

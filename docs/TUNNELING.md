@@ -71,6 +71,10 @@ instead (see *A tunnel with no token*, below):
 * `slot` — the target port as a **decimal string**, and it must be a slot the
   service declares (see *Slot validation*).
 
+The first message has a limit of 4 MiB in memory, its bee-rpc blocks included. The node
+checks it before it reads anything else, so a caller that is not authorized cannot send a
+large message. After the check, the payload has the normal limit.
+
 beeRPC delivers each message whole — one message in is one message out, never
 merged or split. That property is what lets datagram slots work (below); on a TCP
 slot the boundaries are meaningless anyway, because the service's own writes get

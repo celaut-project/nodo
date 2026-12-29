@@ -259,7 +259,7 @@ class PartialEntryTests(StoreFixture):
         ]
         request = iter(list(bee.serialize_to_buffer(
             message_iterator=messages, indices=dict(StartService_input_indices))))
-        with patch.object(aisi, "require_caller"), self.assertRaises(Exception):
+        with patch("src.gateway.client_gate.require_caller"), self.assertRaises(Exception):
             list(Request(request, Mock()))
         self.assertTrue(partial_service.is_partial(self.service_id))
         self.assertEqual(files_of(self.entry), {**self.files, ".nofs": b""})

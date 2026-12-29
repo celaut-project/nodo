@@ -457,7 +457,7 @@ class AStartThatFailsGivesTheOfferBack(_Node):
         request = start_service_iterable.StartServiceIterable.__new__(
             start_service_iterable.StartServiceIterable)
         request.client_id, request.start_ref = FATHER, reference
-        request._caller_checked = True
+        request._open_request = lambda: None
         request.configuration = celaut.Configuration(offer=self.accepted)
         with patch.object(start_service_iterable, "launch_service") as start, \
                 patch.object(start_service_iterable.BeeClient, "respond", return_value=iter(())):

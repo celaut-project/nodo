@@ -12,6 +12,7 @@ from unittest.mock import patch
 from tests.config_bootstrap import load_example_config
 
 load_example_config()
+from src.gateway.client_gate import Caller
 
 import grpc  # noqa: E402
 
@@ -89,7 +90,7 @@ class TunnelRequestTests(MessageCase):
         from src.gateway import gateway
 
         def call(message):
-            with patch.object(gateway.BeeClient, "parse", return_value=iter([message])):
+            with patch.object(gateway, "request_messages", return_value=iter([message])):
                 list(gateway.Gateway().ServiceTunnel(iter(()), ActiveContext()))
         self.assert_refused(call, self.request())
 
@@ -107,7 +108,9 @@ def iterable_for(messages, cls=None):
     out.parser_iterator, out.context = iter(messages), Context()
     out.configuration = out.client_id = out.metadata = out.service_hash = None
     out.recursion_guard_token = out.recursion_guard_hops = None
-    out.service_saved = out.generated = out._caller_checked = False
+    out.service_saved = out.generated = False
+    # The messages are the parse of the request after the check of the Client.
+    out._open_request = lambda: None
     out.hashes = set()
     return out
 
@@ -149,13 +152,13 @@ class BalanceStatementRequestTests(MessageCase):
         with patch.object(BeeClient, "call_one") as call, \
                 patch("src.utils.bee_client.celaut_pb2_grpc.GatewayStub"):
             BeeClient.get_balance_statement(None, "client", token="child", remaining_hops=6)
-        return call.call_args.kwargs["input"][0]
+        return call.call_args.kwargs["input"][1]
 
     def hops(self, message):
         """The hops that ``GetBalanceStatement`` reads from ``message``."""
         from src.gateway import gateway
-        with patch.object(gateway, "parse_with_client", return_value=(message, "client")), \
-                patch.object(gateway, "require_caller", return_value="client"), \
+        with patch.object(gateway, "parse_with_client", return_value=(message, Caller("client", "client"))), \
+                patch("src.gateway.client_gate.require_caller", return_value="client"), \
                 patch.object(gateway.BeeClient, "respond", return_value=iter(())), \
                 patch.object(gateway.balance_statement, "answer") as answer:
             list(gateway.Gateway().GetBalanceStatement(iter(()), Context()))
@@ -207,7 +210,7 @@ class ModifyServiceSystemResourcesTests(MessageCase):
 
         class Stop(Exception):
             pass
-        with patch.object(gateway, "parse_with_client", return_value=(message, "")), \
+        with patch.object(gateway, "parse_with_client", return_value=(message, Caller("", ""))), \
                 patch.object(gateway, "get_internal_service_id_by_uri", return_value="token"), \
                 patch.object(gateway.activity_window, "is_open", return_value=True), \
                 patch.object(gateway, "sc"), patch.object(gateway, "spend_mu", return_value=True), \
@@ -835,7 +838,7 @@ class StartServiceOverGrpcTests(unittest.TestCase):
         channel = node_channel(f"127.0.0.1:{port}", expected_peer_id=get_node_public_key_hex())
         self.addCleanup(channel.close)
         with patch.object(abstract, "find_service_hash", return_value=("ab" * 32, True)), \
-                patch.object(abstract, "require_caller", return_value="client"):
+                patch("src.gateway.client_gate.require_caller", return_value="client"):
             got = BeeClient.start_service(channel, iter([
                 celaut.Client(client_id="client"), guard, config,
                 celaut.Hash(type=b"t", value=b"v")]), timeout=30)

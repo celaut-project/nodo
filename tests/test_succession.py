@@ -347,7 +347,7 @@ class RpcTests(_Database):
             os.makedirs(os.path.join(root, name))
         modify_env(cache_dir=os.path.join(root, "cache") + "/",
                    block_dir=os.path.join(root, "blocks") + "/", block_depth=10)
-        patcher = patch.object(succession_iterables, "require_caller",
+        patcher = patch("src.gateway.client_gate.require_caller",
                                side_effect=lambda context, client_id: client_id or "anonymous")
         patcher.start()
         self.addCleanup(patcher.stop)

@@ -14,7 +14,9 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
 
+    from bee_rpc import client as bee
     from protos import celaut_pb2
+    from protos.gateway_bee import rpc_input
     from protos.gateway_bee import GATEWAY_RPCS
     from src.gateway import client_gate
     from src.gateway import gateway as gateway_module
@@ -35,6 +37,12 @@ class _Context:
         raise AssertionError(f"{code}: {details}")
 
 
+def _request(rpc, client_id, payload):
+    """The request of ``rpc``: the Client first, when there is a ``client_id``."""
+    messages = [celaut_pb2.Client(client_id=client_id)] if client_id else []
+    return bee.serialize_to_buffer(message_iterator=messages + [payload], indices=rpc_input(rpc))
+
+
 def _caller_is(identity):
     """``require_caller`` for a request whose client_id is ``identity``."""
     def require_caller(context, client_id=""):
@@ -47,49 +55,35 @@ def _caller_is(identity):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class RequireFatherTests(unittest.TestCase):
 
-    def check(self, *, father, father_is_client, caller_client_id):
+    def check(self, *, father, father_is_client, caller_id, refusal=None):
+        caller = client_gate.Caller(caller_id, caller_id, refusal)
         with patch.object(client_gate.sc, "father_of", return_value=father), \
                 patch.object(client_gate, "verify_client_id", return_value=True), \
                 patch.object(client_gate.sc, "client_exists",
-                             side_effect=lambda client_id: father_is_client and client_id == father), \
-                patch.object(client_gate, "require_caller",
-                             side_effect=_caller_is(caller_client_id)) as require_caller:
-            client_gate.require_father(_Context(), TOKEN, caller_client_id)
-        return require_caller
+                             side_effect=lambda client_id: father_is_client and client_id == father):
+            client_gate.require_father(caller, TOKEN)
 
     def test_the_father_that_is_a_client_may_call(self):
-        self.check(father=FATHER, father_is_client=True, caller_client_id=FATHER)
+        self.check(father=FATHER, father_is_client=True, caller_id=FATHER)
 
     def test_another_client_is_refused_even_though_it_is_a_valid_client(self):
         with self.assertRaises(client_gate.ClientRequired):
-            self.check(father=FATHER, father_is_client=True, caller_client_id=OTHER)
+            self.check(father=FATHER, father_is_client=True, caller_id=OTHER)
 
-    def test_no_client_is_refused_when_the_father_is_a_client(self):
-        with patch.object(client_gate.sc, "father_of", return_value=FATHER), \
-                patch.object(client_gate.sc, "client_exists", return_value=True), \
-                patch.object(client_gate, "verify_client_id", return_value=True), \
-                patch.object(client_gate, "require_caller",
-                             side_effect=client_gate.ClientRequired("missing")):
-            with self.assertRaises(client_gate.ClientRequired):
-                client_gate.require_father(_Context(), TOKEN, "")
+    def test_a_caller_that_is_not_identified_is_refused_with_its_reason(self):
+        with self.assertRaisesRegex(client_gate.ClientRequired, "missing"):
+            self.check(father=FATHER, father_is_client=True, caller_id="",
+                       refusal=client_gate.ClientRequired("missing"))
 
     def test_a_local_instance_is_not_the_client_that_is_the_father(self):
-        # require_caller lets a local instance through with its own token as identity.
-        with patch.object(client_gate.sc, "father_of", return_value=FATHER), \
-                patch.object(client_gate.sc, "client_exists", return_value=True), \
-                patch.object(client_gate, "verify_client_id", return_value=True), \
-                patch.object(client_gate, "require_caller", return_value="some-instance"):
-            with self.assertRaises(client_gate.ClientRequired):
-                client_gate.require_father(_Context(), TOKEN, "")
+        with self.assertRaises(client_gate.ClientRequired):
+            self.check(father=FATHER, father_is_client=True, caller_id="some-instance")
 
     def test_a_father_that_is_not_a_client_leaves_the_token_as_the_credential(self):
-        require_caller = self.check(father="father-instance", father_is_client=False,
-                                    caller_client_id="")
-        require_caller.assert_not_called()
+        self.check(father="father-instance", father_is_client=False, caller_id="")
 
     def test_a_token_that_this_node_does_not_know_passes_to_the_call(self):
-        require_caller = self.check(father=None, father_is_client=False, caller_client_id="")
-        require_caller.assert_not_called()
+        self.check(father=None, father_is_client=False, caller_id="")
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -112,27 +106,26 @@ class FatherGatedGatewayTests(unittest.TestCase):
                 self.addCleanup(patcher.stop)
 
     def stop(self, client_id):
-        request = (celaut_pb2.TokenMessage(token=TOKEN), client_id)
-        with patch.object(gateway_module, "parse_with_client", return_value=request), \
-                patch.object(client_gate, "require_caller", side_effect=_caller_is(client_id)), \
+        request = _request("StopService", client_id, celaut_pb2.TokenMessage(token=TOKEN))
+        with patch.object(client_gate, "require_caller", side_effect=_caller_is(client_id)), \
                 patch.object(gateway_module.stopping, "request_stop", return_value=7) as stop_instance, \
                 patch.object(gateway_module.BeeClient, "respond",
                              side_effect=lambda message_iterator: iter([message_iterator])):
             try:
-                return list(self.gateway.StopService(iter(()), _Context())), stop_instance
+                return list(self.gateway.StopService(request, _Context())), stop_instance
             except client_gate.ClientRequired as e:
                 return e, stop_instance
 
     def modify(self, client_id, difference):
         amount = celaut_pb2.Amount(n=str(difference))
-        request = (celaut_pb2.ModifyDepositInput(difference=amount, service_token=TOKEN), client_id)
-        with patch.object(gateway_module, "parse_with_client", return_value=request), \
-                patch.object(client_gate, "require_caller", side_effect=_caller_is(client_id)), \
+        request = _request("ModifyDeposit", client_id,
+                           celaut_pb2.ModifyDepositInput(difference=amount, service_token=TOKEN))
+        with patch.object(client_gate, "require_caller", side_effect=_caller_is(client_id)), \
                 patch.object(gateway_module, "modify_deposit", return_value=(True, "ok")) as modify, \
                 patch.object(gateway_module.BeeClient, "respond",
                              side_effect=lambda message_iterator: iter([message_iterator])):
             try:
-                return list(self.gateway.ModifyDeposit(iter(()), _Context())), modify
+                return list(self.gateway.ModifyDeposit(request, _Context())), modify
             except client_gate.ClientRequired as e:
                 return e, modify
 
@@ -191,9 +184,8 @@ class MetricsSplitTests(unittest.TestCase):
 class GetClientMetricsGatewayTests(unittest.TestCase):
 
     def read(self, sent_client_id, identified_as):
-        with patch.object(gateway_module.BeeClient, "parse_one",
-                          return_value=celaut_pb2.Client(client_id=sent_client_id)), \
-                patch.object(gateway_module, "require_caller", return_value=identified_as), \
+        with patch.object(gateway_module, "read_caller", return_value=(
+                    client_gate.Caller(identified_as, sent_client_id), iter(()))), \
                 patch.object(gateway_module, "get_client_metrics",
                              return_value=celaut_pb2.InstanceState()) as read, \
                 patch.object(gateway_module.BeeClient, "respond",
