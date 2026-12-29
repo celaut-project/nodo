@@ -21,6 +21,7 @@ from protos import celaut_pb2 as celaut  # noqa: E402
 
 from tests import network_fixtures
 from src.utils import quantities
+from src.virtualizers.microvm.errors import HostFailure
 from protos import registry_pb2
 from src.gateway.launcher.local_execution import local_execution as local_execute
 from src.payment_system.mu_conversion import MatchingPaymentSystem, configuration_for_peer
@@ -212,13 +213,21 @@ class TheLaunchOnThisNodeTests(unittest.TestCase):
         self.assertEqual(r.refunded, [True])
         r.build.assert_not_called()
 
-    def test_a_build_that_fails_gives_the_whole_charge_back(self):
-        # The father never loses `initial_mu` on a failure.
+    def test_a_build_that_fails_for_the_node_gives_the_whole_charge_back(self):
         r = self._launch(initial_mu=1_500, build_mu=300, minimum_mu=500,
-                         build_error=RuntimeError("the build failed"))
+                         build_error=HostFailure("no guest kernel"))
+
+        self.assertIsInstance(r.error, HostFailure)
+        self.assertEqual(r.refunded, [True])
+        r.add.assert_not_called()
+
+    def test_a_build_that_the_service_makes_fail_keeps_the_charge(self):
+        """Else a service that cannot be built gets the work of the build for free (#923)."""
+        r = self._launch(initial_mu=1_500, build_mu=300, minimum_mu=500,
+                         build_error=RuntimeError("above its at_init.disk_space"))
 
         self.assertIsInstance(r.error, RuntimeError)
-        self.assertEqual(r.refunded, [True])
+        self.assertEqual(r.refunded, [])
         r.add.assert_not_called()
 
 

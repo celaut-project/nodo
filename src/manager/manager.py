@@ -850,6 +850,13 @@ def replace_child_start(movement: List[Tuple[str, int]], old_mu: int, new_mu: in
     return [(account_id, new_seq)]
 
 
+def refund_child_start(movement: List[Tuple[str, int]], amount_mu: int) -> bool:
+    """Give back the ``child_start`` of ``movement``, of ``amount_mu``. True if the
+    father has the money."""
+    (account_id, seq), = movement
+    return _give_back(account_id, amount_mu, seq, None)
+
+
 def bind_child_token(movement: List[Tuple[str, int]], token: str,
                      service_id: Optional[str] = None) -> None:
     """Name the child on the ``child_start`` that paid for it, with a ``child_bound`` row.
