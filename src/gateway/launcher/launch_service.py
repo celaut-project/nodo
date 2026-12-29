@@ -12,7 +12,7 @@ from src.gateway.launcher.delegate_execution.delegate_execution import delegate_
 from src.gateway.launcher.failed_start import InstanceStillRuns, stops_instance_on_failure
 from src.gateway.launcher.local_execution.local_execution import local_execution
 from src.database import ledger
-from src.manager.manager import bind_child_token, descends_from_dev_client, spend_mu
+from src.manager.manager import bind_child_token, replace_child_start, descends_from_dev_client, spend_mu
 from src.manager.networks import NetworkAuthorizationError, refuse_wider_child
 from src.utils import activity_window, demand_history, keyvalue, utils, logger as log
 from src.utils.partial_service import is_partial
@@ -480,13 +480,15 @@ def _force_delegate(
 class _Charge:
     """One ``child_start`` of the father, and whether it stays."""
 
-    def __init__(self, amount_mu: int, refund_container: list, movement: list):
+    def __init__(self, amount_mu: int, refund_container: list, movement: list,
+                 detail: Optional[dict] = None):
         self.amount_mu = amount_mu
         self.movement = movement  # For `bind_child_token`.
+        self.detail = detail
         self.given_back = False
-        self.give_back: Optional[Callable[[], bool]] = None
+        self.can_go_back = bool(refund_container)  # `spend_mu` puts the function.
         self.refund_container: list = []  # What the attempt gets, to give it back.
-        if refund_container:  # `spend_mu` puts the function that gives it back.
+        if self.can_go_back:
             give_back = refund_container.pop()
 
             def tracked() -> bool:
@@ -494,8 +496,18 @@ class _Charge:
                 self.given_back = self.given_back or bool(done)
                 return done
 
-            self.give_back = tracked
             self.refund_container.append(tracked)
+
+    def replace(self, amount_mu: int) -> bool:
+        """Change what stays charged to ``amount_mu``, in one step. False if the earlier
+        charge stays as it was."""
+        if amount_mu == self.amount_mu:
+            return True
+        movement = replace_child_start(self.movement, self.amount_mu, amount_mu, self.detail)
+        if movement is None:
+            return False
+        self.amount_mu, self.movement = amount_mu, movement
+        return True
 
 
 def _charge_father(father_id: str, amount_mu: int, start_ref: Optional[str],
@@ -505,18 +517,19 @@ def _charge_father(father_id: str, amount_mu: int, start_ref: Optional[str],
     # The child does not exist yet, so its token is set on the row once it does
     # (`bind_child_token`).
     movement = []
+    detail = {"start_ref": start_ref} if start_ref else None
     if not spend_mu(
             id=father_id,
             amount_mu=amount_mu,
             refund_function_container=refund_container,
             kind=ledger.CHILD_START,
-            detail={"start_ref": start_ref} if start_ref else None,
+            detail=detail,
             movement=movement,
     ):
         return None
     if outcome is not None:
         outcome.charged(refund_container)
-    return _Charge(amount_mu, refund_container, movement)
+    return _Charge(amount_mu, refund_container, movement, detail)
 
 
 def launch_service(
@@ -539,9 +552,11 @@ def launch_service(
     keeps (#852).
 
     The father pays once for one request (#904). When a guest possibly ran, the charge
-    stays and no other candidate is tried. When a charge stays and no guest ran, the
-    next candidate replaces it with its own: the earlier charge goes back before that
-    one is taken, and it is taken again if that candidate leaves no charge.
+    stays and no other candidate is tried. When a charge stays and no guest ran, it stays
+    while the other candidates are tried, and it becomes the charge of the candidate that
+    starts the service or possibly ran it. A dearer candidate takes its charge before
+    the start, so that the father has the difference, and gives back the difference if it
+    leaves no charge. Each change is one transaction.
     """
 
     with RecursionGuard(
@@ -850,8 +865,8 @@ def launch_service(
                 own=own,
                 price=price,
         ):
-            charge = None  # The charge of this candidate.
-            replaced = None  # The earlier charge that this candidate gave back.
+            charge = None  # The charge that this candidate takes, with no earlier one.
+            kept_mu = kept.amount_mu if kept is not None else None
             guest_ran = False  # A guest of this candidate runs, or possibly ran.
 
             def on_guest() -> None:
@@ -923,17 +938,16 @@ def launch_service(
 
                 log.LOGGER(f'Service balancer select peer {short_key(peer)}')
 
-                if kept is not None:
-                    if not kept.give_back():
-                        # A new charge would be a second one.
-                        raise InstanceStillRuns(Exception(
-                            f"could not give back the charge of an earlier attempt to "
-                            f"{father_id}"))
-                    replaced, kept = kept, None
-
-                charge = _charge_father(father_id, initial_mu, start_ref, outcome)
-                if charge is None:
-                    raise Exception('Launch service error charging ' + father_id)
+                if kept is None:
+                    charge = _charge_father(father_id, initial_mu, start_ref, outcome)
+                    if charge is None:
+                        raise Exception('Launch service error charging ' + father_id)
+                    refund_container = charge.refund_container
+                else:
+                    if initial_mu > kept.amount_mu and not kept.replace(initial_mu):
+                        raise Exception('Launch service error charging ' + father_id)
+                    # What stays charged is not this candidate's to give back.
+                    refund_container = [lambda: True]
 
                 # The configuration of this candidate carries what the father paid. The
                 # configuration of the launch keeps the balance that the quotes ask for,
@@ -953,7 +967,7 @@ def launch_service(
                         metadata=metadata,
                         config=paid_configuration,
                         recursion_guard_token=recursion_guard_token,
-                        refund_container=charge.refund_container,
+                        refund_container=refund_container,
                         # Needed to pick which of our addresses to advertise if the
                         # instance has to be tunnelled through this node.
                         father_ip=father_ip,
@@ -975,15 +989,18 @@ def launch_service(
                         resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)),
                         father_id=father_id, father_ip=father_ip,
                         metadata=metadata, service=service, service_id=service_id,
-                        refund_container=charge.refund_container,
+                        refund_container=refund_container,
                         # The price that the amount was checked at, and the end of the
                         # hold of the offer: the instance has its price now (#821).
                         price=price, on_instance=held_offer.used,
                         on_guest=on_guest,
                     )
                 on_guest()  # Also for a peer, and for a backend that did not call it.
+                if kept is not None:
+                    kept.replace(initial_mu)
+                movement = (kept or charge).movement
                 with stops_instance_on_failure(instance.token):
-                    bind_child_token(charge.movement, instance.token, service_id=service_id)
+                    bind_child_token(movement, instance.token, service_id=service_id)
 
                     #  If the service was from an internal instance, allow it to connect to it's new dependency.
                     #   There is an exception for instances with the "rundev" refix. In such cases there is no container.
@@ -1009,23 +1026,25 @@ def launch_service(
                 return instance
 
             except InstanceStillRuns as e:
+                # The guest ran or possibly ran: this candidate's charge stays.
+                if kept is not None:
+                    kept.replace(initial_mu)
                 # Another candidate would give this request a second instance.
                 log.LOGGER(f"The launch of {service_id} on {short_key(peer)} failed: {e}. No "
                            f"other candidate is tried.")
                 raise
             except Exception as e:
                if guest_ran:
+                   if kept is not None:
+                       kept.replace(initial_mu)
                    # The guest possibly used what the father paid, so the charge stays.
                    log.LOGGER(f"The start of {service_id} on {short_key(peer)} failed after "
                               f"its guest ran: {e}. No other candidate is tried.")
                    raise InstanceStillRuns(e) from e
-               if charge is not None and charge.give_back and not charge.given_back:
+               if kept is not None:
+                   kept.replace(kept_mu)  # A dearer candidate gives back the difference.
+               elif charge is not None and charge.can_go_back and not charge.given_back:
                    kept = charge
-               elif replaced is not None:
-                   kept = _charge_father(father_id, replaced.amount_mu, start_ref, outcome)
-                   if kept is None:
-                       log.LOGGER(f"Could not take again the charge of an earlier attempt "
-                                  f"from {father_id}.")
                store_full = full_in(e) or store_full
                log.LOGGER(f"Exception launching service on peer {short_key(peer)}: {str(e)}")
                log.LOGGER(traceback.format_exc())

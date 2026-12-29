@@ -831,6 +831,23 @@ def spend_mu(
         return False
 
 
+def replace_child_start(movement: List[Tuple[str, int]], old_mu: int, new_mu: int,
+                        detail: Optional[dict] = None) -> Optional[List[Tuple[str, int]]]:
+    """Change the ``child_start`` of ``movement`` (as ``spend_mu`` gave it) from
+    ``old_mu`` to ``new_mu`` in one step (#904). Returns the movement of the new row, or
+    None if the earlier charge stays."""
+    (account_id, seq), = movement
+    try:
+        new_seq = sc.replace_charge(account_id, seq, old_mu, new_mu,
+                                    allow_debt=ALLOW_DEBT, detail=detail)
+    except Exception as e:
+        log.LOGGER(f"Manager error changing the charge of {account_id} from "
+                   f"{format_mu(old_mu)} to {format_mu(new_mu)}: {e}")
+        return None
+    log.LOGGER(f"The start charge of {account_id} is now {format_mu(new_mu)}.")
+    return [(account_id, new_seq)]
+
+
 def bind_child_token(movement: List[Tuple[str, int]], token: str,
                      service_id: Optional[str] = None) -> None:
     """Name the child on the ``child_start`` that paid for it, with a ``child_bound`` row.

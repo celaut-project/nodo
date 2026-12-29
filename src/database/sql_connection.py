@@ -699,6 +699,26 @@ class SQLConnection(metaclass=Singleton):
             instance_token=instance_token, detail=detail, write_zero=write_zero,
         ))
 
+    def replace_charge(self, account_id: str, seq: Optional[int], old_mu: int, new_mu: int,
+                       allow_debt: bool = True,
+                       detail: Optional[Mapping] = None) -> Optional[int]:
+        """Give back the ``child_start`` ``seq`` of ``old_mu`` and take one of ``new_mu``,
+        in one transaction: a ``refund`` row, then a ``child_start`` row (#904).
+
+        So no other spend can take the money that stays charged, and a node that stops
+        leaves one of the two charges. Returns the seq of the new row. Raises as
+        ``_move`` does, and then the earlier charge stays.
+        """
+        def work(cursor):
+            self._move(cursor, account_id, int(old_mu), ledger.REFUND,
+                       detail=None if seq is None else {"refunds_seq": str(seq)})
+            # A cheaper charge gives money back: an account in debt can do that.
+            return self._move(cursor, account_id, -int(new_mu), ledger.CHILD_START,
+                              allow_debt=allow_debt or int(new_mu) <= int(old_mu),
+                              detail=detail)
+
+        return self._transaction(work)
+
     def record_tunnel_close(self, account_id: str, detail: Mapping) -> Optional[int]:
         """Write the row that anchors the ``close`` receipt of a tunnel stream (#419).
 

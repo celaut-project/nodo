@@ -563,6 +563,7 @@ def local_execution(
                 system_resources=resources,
                 father_id=father_id,
                 register_instance=_register_instance,
+                on_guest=on_guest,
             )
         except Exception as e:
             # Every address of the guest subnet is taken. One held by a suspended
@@ -584,6 +585,7 @@ def local_execution(
                 system_resources=resources,
                 father_id=father_id,
                 register_instance=_register_instance,
+                on_guest=on_guest,
             )
     except Exception:
         # A launch that failed after the guest started leaves a row for an instance
