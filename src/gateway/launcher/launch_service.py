@@ -12,7 +12,7 @@ from src.gateway.launcher.delegate_execution.delegate_execution import delegate_
 from src.gateway.launcher.failed_start import InstanceStillRuns, stops_instance_on_failure
 from src.gateway.launcher.local_execution.local_execution import local_execution
 from src.database import ledger
-from src.manager.manager import bind_child_token, replace_child_start, descends_from_dev_client, spend_mu
+from src.manager.manager import bind_child_token, refund_child_start, replace_child_start, descends_from_dev_client, spend_mu
 from src.manager.networks import NetworkAuthorizationError, refuse_wider_child
 from src.utils import activity_window, demand_history, keyvalue, utils, logger as log
 from src.utils.partial_service import is_partial
@@ -45,6 +45,7 @@ from src.manager.share_location import LOCAL, ShareLocationConflict, locate_netw
 from src.utils.shared_filesystems import declarations_for_service, service_requires_parent_colocation
 from src.virtualizers.microvm import virtiofsd
 from src.utils.short_key import short_key
+from src.utils.node_failure import node_failure_in
 from src.utils.descriptor_store import full_in
 
 sc = SQLConnection()
@@ -498,6 +499,13 @@ class _Charge:
 
             self.refund_container.append(tracked)
 
+    def refund(self) -> bool:
+        """Give back what stays charged now: ``replace`` can change the first charge."""
+        if self.given_back or not self.can_go_back:
+            return False
+        self.given_back = refund_child_start(self.movement, self.amount_mu)
+        return self.given_back
+
     def replace(self, amount_mu: int) -> bool:
         """Change what stays charged to ``amount_mu``, in one step. False if the earlier
         charge stays as it was."""
@@ -550,6 +558,10 @@ def launch_service(
     ``child_start`` of each candidate carries it, so that the father can tell which of
     its requests each start comes from. ``outcome`` counts the charges that this launch
     keeps (#852).
+
+    When no candidate starts the service, the charge stays, unless each failure that
+    left it is known to be the node's own (``NodeFailure``, #923). Then the node gives it
+    back.
 
     The father pays once for one request (#904). When a guest possibly ran, the charge
     stays and no other candidate is tried. When a charge stays and no guest ran, it stays
@@ -827,6 +839,7 @@ def launch_service(
         store_full = None  # A candidate that failed because a descriptor did not fit (#819).
         local_attempted = False
         kept: Optional[_Charge] = None  # The charge that an earlier candidate left.
+        not_ours = False  # A failure that is not known to be the node's left the charge.
 
         # A service that inherits any directory from its parent (a `guest=true`
         # xattr) must run on the same node as that parent, because the shared
@@ -868,6 +881,8 @@ def launch_service(
             charge = None  # The charge that this candidate takes, with no earlier one.
             kept_mu = kept.amount_mu if kept is not None else None
             guest_ran = False  # A guest of this candidate runs, or possibly ran.
+            asked = False  # This candidate was asked to start the service.
+            own_returned = False  # It said to give the charge back.
 
             def on_guest() -> None:
                 nonlocal guest_ran
@@ -947,7 +962,13 @@ def launch_service(
                     if initial_mu > kept.amount_mu and not kept.replace(initial_mu):
                         raise Exception('Launch service error charging ' + father_id)
                     # What stays charged is not this candidate's to give back.
-                    refund_container = [lambda: True]
+
+                    def keep_the_earlier_charge() -> bool:
+                        nonlocal own_returned
+                        own_returned = True
+                        return True
+
+                    refund_container = [keep_the_earlier_charge]
 
                 # The configuration of this candidate carries what the father paid. The
                 # configuration of the launch keeps the balance that the quotes ask for,
@@ -956,6 +977,7 @@ def launch_service(
                 paid_configuration.CopyFrom(configuration)
                 paid_configuration.initial_mu.CopyFrom(to_amount(initial_mu))
 
+                asked = True
                 # Delegate the service instance execution.
                 if peer != 'local':
                     own_build_mu, peer_build_value = _delegation_terms(
@@ -1041,6 +1063,11 @@ def launch_service(
                    log.LOGGER(f"The start of {service_id} on {short_key(peer)} failed after "
                               f"its guest ran: {e}. No other candidate is tried.")
                    raise InstanceStillRuns(e) from e
+               if charge is not None:
+                   own_returned = charge.given_back
+               # A candidate that gives its charge back does not make the start keep it.
+               if asked and not own_returned and not node_failure_in(e):
+                   not_ours = True
                if kept is not None:
                    kept.replace(kept_mu)  # A dearer candidate gives back the difference.
                elif charge is not None and charge.can_go_back and not charge.given_back:
@@ -1068,6 +1095,12 @@ def launch_service(
                 f"network share: the share is held on {', '.join(share_nodes)}, and the "
                 f"balancer did not offer any of those nodes as a candidate."
             )
+
+        if kept is not None and not not_ours and kept.refund():
+            log.LOGGER(f"The launch of {service_id} failed on this node's own account: "
+                       f"{father_id} gets the charge back.")
+            if outcome is not None:
+                outcome.gave_back()
 
         _err_msg = _format_launch_failure(
             service_id=service_id,
