@@ -359,17 +359,26 @@ def port_forward_rules(
     protocol: str,
     external_port: int,
     internal_port: int,
+    bridge: str,
 ) -> List[Rule]:
     """Publish a guest port on the host: the DNAT plus the two it needs to work.
 
     PREROUTING is where the translation happens; the FORWARD pair is what lets
     the translated packet and its replies through the guest policy. OUTPUT is
     deliberately not involved -- it only sees traffic the host itself originates.
+
+    The inbound accept goes to the head: a foreign ``REJECT`` in FORWARD must not
+    come before it. There it is above the drop of each older guest, so it takes no
+    packet that comes from ``bridge``: a guest could use it to pass its block. It
+    takes only a translated (DNAT) connection.
     """
     destination = validate_address(vm_ip, "VM address")
     resolved = _validate_protocol(protocol)
     external = int(external_port)
     internal = int(internal_port)
+    name = str(bridge or "").strip()
+    if not name:
+        raise RuleError("A published port needs the name of the guest bridge.")
 
     return [
         Rule(
@@ -387,7 +396,10 @@ def port_forward_rules(
             destination=destination,
             protocol=resolved,
             dport=internal,
-            ct_states=("NEW", "ESTABLISHED", "RELATED"),
+            in_interface=name,
+            in_interface_is_negated=True,
+            ct_states=("DNAT",),
+            at_head=True,
         ),
         Rule(
             chain=Chain.FORWARD,

@@ -479,6 +479,7 @@ def add_dnat_rule(
         protocol=protocol,
         external_port=external_port,
         internal_port=internal_port,
+        bridge=NETWORK_BRIDGE_NAME,
     ):
         try:
             active.ensure(rule)

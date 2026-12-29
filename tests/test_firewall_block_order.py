@@ -11,6 +11,7 @@ kernel does not give one. No test reads or writes the firewall of the host.
 import shlex
 import shutil
 import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -114,6 +115,10 @@ class NamespaceHost:
         self(["iptables", "-I" if head else "-A", "FORWARD", *shlex.split(line)])
 
 
+def _published(vm):
+    return 40000 + int(vm[1].rsplit(".", 1)[1])
+
+
 def _position(forward, *needles):
     return [i for i, line in enumerate(forward) if all(n in line for n in needles)]
 
@@ -143,7 +148,7 @@ class Scenarios:
         for rule in policy.block_all_rules(vm_id, ip):
             backend.ensure(rule)
         backend.ensure(policy.allow_connection_rule(vm_id, ip, "10.1.1.1", 443, "tcp"))
-        for rule in policy.port_forward_rules(vm_id, ip, "tcp", 40000 + len(vm_id), 80):
+        for rule in policy.port_forward_rules(vm_id, ip, "tcp", _published(vm), 80, BRIDGE):
             backend.ensure(rule)
 
     def assert_each_drop_is_above_the_jump(self, *vms):
@@ -193,6 +198,105 @@ class Scenarios:
         self.host.add_foreign("-i docker0 -j ACCEPT", head=True)
         self.launch(NEW)
         self.assert_each_drop_is_above_the_jump(OLD, NEW)
+
+
+    def test_a_published_port_is_before_a_reject_and_takes_nothing_from_a_guest(self):
+        self.host.add_foreign("-j REJECT")
+        self.launch(OLD)
+        self.launch(NEW)
+        forward = self.host.forward()
+        [reject] = _position(forward, "-j REJECT")
+        for vm_id, _ in (OLD, NEW):
+            [inbound] = _position(forward, f"vm={vm_id};dnat_in")
+            self.assertLess(inbound, reject, forward)
+            self.assertIn(f"! -i {BRIDGE} ", " ".join(shlex.split(forward[inbound])) + " ")
+        self.assert_each_drop_is_above_the_jump(OLD, NEW)
+
+
+class PublishedPortPacketTests(unittest.TestCase):
+    """Real packets on a host that ends FORWARD with a REJECT: two guests on an isolated
+    bridge and a client off the node, each in a network namespace of its own."""
+
+    LISTEN = (
+        "import socket\ns = socket.create_server(('', 80))\nprint('ready', flush=True)\n"
+        "while True: s.accept()[0].close()\n"
+    )
+    CONNECT = "import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 2)"
+
+    def setUp(self):
+        self.host = NamespaceHost()
+        self.addCleanup(self.host.stop)
+        if not self.host.start() or not shutil.which("ip"):
+            self.skipTest("This kernel does not give an unprivileged network namespace.")
+
+    def spawn(self, namespace, *command):
+        """A process that runs in ``namespace`` and printed ``ready``."""
+        process = subprocess.Popen(
+            ["nsenter", "-U", "-n", "--preserve-credentials", "-t", str(namespace), *command],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        )
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        self.assertEqual(process.stdout.readline().strip(), "ready", command)
+        return process.pid
+
+    def run_in(self, namespace, command):
+        return subprocess.run(
+            ["nsenter", "-U", "-n", "--preserve-credentials", "-t", str(namespace),
+             *shlex.split(command)],
+            capture_output=True, text=True, check=False,
+        )
+
+    def configure(self, namespace, *commands):
+        for command in commands:
+            result = self.run_in(namespace, command)
+            self.assertEqual(result.returncode, 0, f"{command}: {result.stderr}")
+
+    def connects(self, namespace, ip, port):
+        return subprocess.run(
+            ["nsenter", "-U", "-n", "--preserve-credentials", "-t", str(namespace),
+             sys.executable, "-I", "-c", self.CONNECT, ip, str(port)],
+            capture_output=True, check=False,
+        ).returncode == 0
+
+    def test_a_published_port_answers_off_the_node_and_no_guest_passes_its_block(self):
+        router = self.host.holder.pid
+        own_namespace = ("unshare", "-n", "sh", "-c", "echo ready; exec sleep 300")
+        old, new, client = (self.spawn(router, *own_namespace) for _ in range(3))
+        self.configure(router, f"ip link add {BRIDGE} type bridge",
+                       f"ip addr add 192.168.200.1/24 dev {BRIDGE}", f"ip link set {BRIDGE} up",
+                       "sysctl -qw net.ipv4.ip_forward=1",
+                       f"sysctl -qw net.ipv4.conf.{BRIDGE}.proxy_arp=1",
+                       f"sysctl -qw net.ipv4.conf.{BRIDGE}.proxy_arp_pvlan=1")
+        for name, guest, (_, ip) in (("old", old, OLD), ("new", new, NEW)):
+            self.configure(router, f"ip link add {name} type veth peer name eth0 netns {guest}",
+                           f"ip link set {name} master {BRIDGE}",
+                           f"ip link set dev {name} type bridge_slave isolated on",
+                           f"ip link set {name} up")
+            self.configure(guest, f"ip addr add {ip}/24 dev eth0", "ip link set eth0 up",
+                           "ip route add default via 192.168.200.1")
+        self.configure(router, f"ip link add out type veth peer name eth0 netns {client}",
+                       "ip addr add 10.9.0.1/24 dev out", "ip link set out up")
+        self.configure(client, "ip addr add 10.9.0.2/24 dev eth0", "ip link set eth0 up",
+                       "ip route add default via 10.9.0.1")
+        self.spawn(new, sys.executable, "-I", "-c", self.LISTEN)
+        self.host.add_foreign("-j REJECT")
+
+        with patch("src.utils.firewall.backends.shutil.which",
+                   side_effect=lambda name: f"/usr/sbin/{name}"):
+            for vm_id, ip in (OLD, NEW):
+                self.assertIsNone(ensure_compat(BRIDGE, CompatMode.ON, run=self.host).error)
+                backend = IptablesBackend(run=self.host)
+                backend.ensure_first(policy.forward_related_established_rule())
+                for rule in policy.block_all_rules(vm_id, ip) + policy.port_forward_rules(
+                        vm_id, ip, "tcp", _published((vm_id, ip)), 80, BRIDGE):
+                    backend.ensure(rule)
+
+        self.assertTrue(self.connects(client, "10.9.0.1", _published(NEW)))
+        self.assertFalse(self.connects(client, NEW[1], 80), "a connection with no DNAT")
+        self.assertFalse(self.connects(old, "10.9.0.1", _published(NEW)))
+        self.assertFalse(self.connects(old, NEW[1], 80))
 
 
 class FakeIptablesBackendTests(Scenarios, unittest.TestCase):

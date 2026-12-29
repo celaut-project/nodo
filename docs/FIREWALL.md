@@ -70,8 +70,9 @@ instance.
 On a host where nftables is the active backend, rules left in the `iptables`
 compatibility tables by a pre-nftables node are swept once at start-up
 (`src/utils/firewall/legacy.py`). `POSTROUTING` is excluded — a duplicate
-masquerade is harmless, a missing one is not. A drop is also excluded: after a
-change of backend, it can be the only block of a guest that still runs.
+masquerade is harmless, a missing one is not. The drop of an instance that the node
+has is also excluded: after a change of backend, it can be the only block of a guest
+that still runs.
 
 ## The three paths out of a guest
 
@@ -121,6 +122,11 @@ three rules: the DNAT in `prerouting`, and a pair in `forward` for the translate
 packet and its replies. `output` is deliberately not involved — it only sees
 traffic the host itself originates, which is why a published port does **not**
 answer from the node itself. Test it from another machine.
+
+The inbound accept is at the head of the forward chain, so that a `REJECT` of the
+host does not come before it. It takes only a DNAT connection that does not come
+from the guest bridge: a guest does not pass its block through the published port
+of another guest.
 
 Publishing depends on the host being willing to *forward*. Nothing else does: a
 node whose services are reached through [`ServiceTunnel`](TUNNELING.md) needs only

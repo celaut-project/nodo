@@ -551,7 +551,8 @@ def _render_nft(rule: Rule) -> str:
     """The nft expression for ``rule``, matches first, then verdict, then comment."""
     parts: List[str] = []
     if rule.in_interface:
-        parts.append(f'iifname "{rule.in_interface}"')
+        operator = "!= " if rule.in_interface_is_negated else ""
+        parts.append(f'iifname {operator}"{rule.in_interface}"')
     if rule.out_interface:
         operator = "!= " if rule.out_interface_is_negated else ""
         parts.append(f'oifname {operator}"{rule.out_interface}"')
@@ -569,7 +570,10 @@ def _render_nft(rule: Rule) -> str:
             parts.append(f"{rule.protocol} sport {rule.sport}")
     elif rule.protocol:
         parts.append(f"meta l4proto {rule.protocol}")
-    if rule.ct_states:
+    if rule.ct_states == ("DNAT",):
+        # A status in nft, not a state: ``ct state dnat`` does not parse.
+        parts.append("ct status dnat")
+    elif rule.ct_states:
         parts.append("ct state " + ",".join(state.lower() for state in rule.ct_states))
 
     if rule.verdict is Verdict.DNAT:
@@ -733,7 +737,10 @@ def _render_iptables(rule: Rule) -> List[str]:
     """
     args: List[str] = []
     if rule.in_interface:
-        args += ["-i", rule.in_interface]
+        if rule.in_interface_is_negated:
+            args += ["!", "-i", rule.in_interface]
+        else:
+            args += ["-i", rule.in_interface]
     if rule.out_interface:
         if rule.out_interface_is_negated:
             args += ["!", "-o", rule.out_interface]
