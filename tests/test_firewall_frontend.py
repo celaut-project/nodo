@@ -37,8 +37,11 @@ class DetectFrontendTests(unittest.TestCase):
         found = self._detect({"firewall-cmd"}, {"firewall-cmd": "running\n"})
         self.assertEqual(found.name, "firewalld")
         self.assertIn("--add-port=58443/tcp", found.command)
-        # One paste, not a procedure: permanent rule plus the reload it needs.
-        self.assertIn("--reload", found.command)
+        # One paste, not a procedure: the running rule and the permanent one, and
+        # no reload, which can remove the drops of the guests (#941).
+        self.assertIn("sudo firewall-cmd --add-port=58443/tcp", found.command)
+        self.assertIn("--permanent --add-port=58443/tcp", found.command)
+        self.assertNotIn("--reload", found.command)
 
     def test_a_stopped_firewalld_is_not_named(self):
         # 'not running' means something else is rejecting the packet; pointing the
@@ -110,7 +113,9 @@ class DetectScopedFrontendTests(unittest.TestCase):
         self.assertEqual(found.name, "firewalld")
         self.assertIn('source address="192.168.200.0/24"', found.command)
         self.assertIn('port="58443"', found.command)
-        self.assertIn("--reload", found.command)
+        self.assertIn("sudo firewall-cmd --add-rich-rule=", found.command)
+        self.assertIn("sudo firewall-cmd --permanent --add-rich-rule=", found.command)
+        self.assertNotIn("--reload", found.command)
         # Never the wide-open form: no bare --add-port for this port.
         self.assertNotIn("--add-port=58443", found.command)
 

@@ -64,6 +64,8 @@ class FakeFirewalld:
     def __call__(self, command):
         command = list(command)
         self.calls.append(command)
+        if command[0] == "iptables":
+            return _proc(0, "-P FORWARD ACCEPT\n")  # No guest runs.
         if command[:2] == ["ip", "-4"]:
             return _proc(0, self.routes)
         args = [a for a in command[1:] if a != "--permanent"]

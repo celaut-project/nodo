@@ -1497,6 +1497,7 @@ def _doctor_firewalld_verdict(between, egress):
     )
     for command in commands:
         print(f"    {command}", flush=True)
+    print(f"  {fwd.RELOAD_WARNING}", flush=True)
     try:
         env_manager.emit_forward_notice(
             fwd.notice_title(bridge, verdict),

@@ -74,6 +74,7 @@ def main(argv) -> int:
         # configuration. The commands below skip what is there, so re-running is safe.
         print(f"firewalld setup did not finish: {e}", file=sys.stderr, flush=True)
         print("Run these yourself (safe to re-run):", file=sys.stderr, flush=True)
+        print(fwd.RELOAD_WARNING, file=sys.stderr, flush=True)
         for command in fwd.setup_commands(bridge, ports):
             print(f"  {command}", file=sys.stderr, flush=True)
         return 0

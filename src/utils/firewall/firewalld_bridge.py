@@ -36,6 +36,8 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from src.utils.firewall.policy import VM_COMMENT_ROOT
+
 Runner = Callable[[Sequence[str]], subprocess.CompletedProcess]
 
 #: Name of the zone the suggested commands create. Its own zone, not ``trusted``:
@@ -51,6 +53,12 @@ EGRESS_POLICY = "nodo-egress"
 FIREWALLD_CHAIN = "inet firewalld filter_FORWARD"
 
 _ANY = "ANY"
+
+#: Printed with each instruction that has a reload (#941).
+RELOAD_WARNING = (
+    "If nodo uses iptables (nft is not usable), stop all instances before "
+    "'firewall-cmd --reload': it can remove the drops of the guests."
+)
 
 
 def _default_runner(command: Sequence[str]) -> subprocess.CompletedProcess:
@@ -447,8 +455,23 @@ def apply(bridge: str, ports: Sequence[int], *, run: Optional[Runner] = None) ->
         must([*fc, f"--policy={policy}", "--set-target=ACCEPT"])
         done.append(f"policy {policy}: {zone} -> ANY, target ACCEPT")
     if done:
-        must(["firewall-cmd", "--reload"])
+        if _iptables_holds_guest_drops(run):
+            done.append(f"did not run 'firewall-cmd --reload'. {RELOAD_WARNING}")
+        else:
+            must(["firewall-cmd", "--reload"])
     return done
+
+
+def _iptables_holds_guest_drops(run: Runner) -> bool:
+    """Whether a reload of firewalld can remove the drop of a guest (#941)."""
+    try:
+        proc = run(["iptables", "-S", "FORWARD"])
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any(
+        VM_COMMENT_ROOT in line and "-j DROP" in line
+        for line in (proc.stdout or "").splitlines()
+    )
 
 
 def notice_title(bridge: str, assessment: Optional[Assessment] = None) -> str:
@@ -482,6 +505,8 @@ def notice_body(
             "Give the bridge a zone of its own and a policy out of it (not 'trusted': "
             "that would expose every port this host listens on to every guest). "
             "nodo's per-VM rules still decide what each guest may reach:",
+            "",
+            RELOAD_WARNING,
             "",
         ]
     )

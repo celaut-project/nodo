@@ -287,7 +287,8 @@ be present **and** report itself active (`firewall-cmd --state` says `running`,
 `ufw status` says `active`), because an installed-but-stopped firewalld is not what
 rejected the packet.
 
-- **firewalld:** `sudo firewall-cmd --permanent --add-port=<port>/tcp && sudo firewall-cmd --reload`.
+- **firewalld:** `sudo firewall-cmd --add-port=<port>/tcp && sudo firewall-cmd --permanent --add-port=<port>/tcp`.
+  It has no `--reload` (see [Reload of firewalld](#reload-of-firewalld)).
   When the guest bridge is in a zone of its own (below), the command also opens the
   port in that zone (`--zone=<zone>`), and the guest-only plaintext port's rule goes
   only there: the default zone never sees a packet from a bridge it does not handle.
@@ -386,6 +387,22 @@ firewall-cmd --reload
 commands join the list of steps that need it), and skips what is already there.
 `NODO_SKIP_FIREWALLD=1` makes it leave firewalld alone. Policies need firewalld 0.9
 or later, `--add-forward` 1.0 or later.
+
+### Reload of firewalld
+
+With the `iptables` backend of nodo (a host where `nft` is not usable), the drops
+of the guests are rules of `FORWARD`. `firewall-cmd --reload` removes them when
+firewalld also uses `iptables` (`FirewallBackend=iptables`), or has direct rules.
+A guest that runs then has no block, and the zone and policy above accept its
+traffic. A start or restart of firewalld does the same. **Stop all instances
+before.** nodo does not put the rules back.
+
+For this reason, the commands that open a port change the running configuration
+and the permanent one, with no reload. A new zone needs a reload: `install.sh`
+does not do it while `FORWARD` holds a drop of a guest, and tells you.
+
+With the nftables backend of nodo, its drops are in its own tables, and a reload
+does not remove them.
 
 **The policy does not open the Internet to every guest.** It only stops firewalld
 from rejecting what nodo already allowed. nodo's per-VM `block_all` drops a guest's
