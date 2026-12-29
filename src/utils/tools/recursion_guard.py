@@ -121,7 +121,8 @@ def recursion_guard_message(token: Optional[str]):
     """The ``RecursionGuard`` to send downstream with ``token``, or None without one.
 
     The one place a forwarded guard is built, so every RPC that passes a request on
-    decrements the budget the same way. ``token`` is forwarded unchanged.
+    decrements the budget the same way. ``token`` is forwarded unchanged. The result is
+    the message, or its ``descriptor_blocks.BlockedMessage``.
     """
     if not token:
         return None
@@ -129,9 +130,9 @@ def recursion_guard_message(token: Optional[str]):
     message = celaut_pb2.RecursionGuard(token=token)
     hops = Registry().forward_hops(token)
     if hops is not None:
-        from src.utils import descriptor_file, policies
+        from src.utils import descriptor_blocks, policies
         message.policies.append(policies.hops_policy(hops))
-        message.bibliography.extend(descriptor_file.message_bibliography([message]))
+        return descriptor_blocks.add_bibliography(message)
     return message
 
 

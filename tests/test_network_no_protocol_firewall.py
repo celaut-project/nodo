@@ -23,13 +23,20 @@ except Exception as exc:  # pragma: no cover
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class NoProtocolTests(unittest.TestCase):
     def opened(self, instances):
-        """What the firewall opens for ``instances``, with their references as on the wire."""
+        """What the firewall opens for ``instances``, in catalog form (the start of the
+        guest) and with their references as on the wire. The two must be equal."""
+        catalog = self.allowed(instances, lambda instance: None)
+        wire = self.allowed(instances, lambda instance: descriptor_file.message_bibliography(
+            [instance]))
+        self.assertEqual(catalog, wire)
+        return catalog
+
+    def allowed(self, instances, bibliography_for):
         opened = []
         for instance in instances:
-            bibliography = descriptor_file.message_bibliography([instance])
             with patch.object(microvm, "allow_connection", return_value=True) as allow:
                 self.assertTrue(microvm.allow_connection_to_instance(
-                    "guest", instance, bibliography=bibliography))
+                    "guest", instance, bibliography=bibliography_for(instance)))
             opened += [(c.kwargs["ip"], c.kwargs["port"], c.kwargs["protocol"].value)
                        for c in allow.call_args_list]
         return opened

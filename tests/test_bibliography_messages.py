@@ -20,13 +20,14 @@ from protos import celaut_pb2 as celaut  # noqa: E402
 from protos import registry_pb2  # noqa: E402
 from src.gateway.launcher import failed_start  # noqa: E402
 from src.tunneling import rpc_tunnel  # noqa: E402
-from src.utils import descriptor_file, network_domain, policies, quantities  # noqa: E402
+from src.utils import descriptor_blocks, descriptor_file, network_domain, policies, quantities  # noqa: E402
 from tests import network_fixtures  # noqa: E402
 from tests.bibliography_helper import (  # noqa: E402
     broken, descriptor_of, reversed_bibliography, stored_instance, with_bibliography)
 
 
 def over_the_wire(message):
+    message = descriptor_blocks.inline(message)
     return type(message).FromString(message.SerializeToString())
 
 
@@ -132,7 +133,7 @@ class RecursionGuardTests(MessageCase):
     def guard(self):
         from src.utils.tools import recursion_guard
         with recursion_guard.RecursionGuard("tok-784", True, remaining_hops=5):
-            return recursion_guard.recursion_guard_message("tok-784")
+            return descriptor_blocks.inline(recursion_guard.recursion_guard_message("tok-784"))
 
     def test_the_round_trip_in_two_orders(self):
         guard = over_the_wire(self.guard())
@@ -187,7 +188,7 @@ class InstanceStateTests(MessageCase):
             sc.get_sys_req.return_value = held
             sc.get_instance_balance.return_value = 7
             sc.is_local_instance_hibernated.return_value = False
-            return manager.get_sysresources("instance")
+            return descriptor_blocks.inline(manager.get_sysresources("instance"))
 
     def test_the_round_trip_in_two_orders(self):
         state = over_the_wire(self.state())
@@ -264,6 +265,11 @@ class ServiceInstanceTests(MessageCase):
 
     def assert_stored(self, serialized, answer):
         """The node stores the instance of ``answer`` with its bibliography, and nothing else."""
+        if isinstance(serialized, descriptor_blocks.BlockedMessage):
+            # The node stored it before it put the token in the same message.
+            held = serialized.inline()
+            held.ClearField("token")
+            serialized = held.SerializeToString()
         stored = celaut.ServiceInstance.FromString(serialized)
         self.assertEqual([f.name for f, _ in stored.ListFields()], ["instance", "bibliography"])
         self.assertEqual(stored.instance, answer.instance)
@@ -481,7 +487,16 @@ class NetworkResolutionTests(MessageCase):
         with patch.object(rootfs, "enforce_network_policy"), \
                 patch.object(rootfs, "enforce_hidden_mode"):
             resolution, = rootfs.build_network_resolution(self.guest, "")
-        self.assert_resolution(over_the_wire(resolution), self.guest)
+        # With extras, the launch keeps the catalog form: no document is read.
+        self.assertIsInstance(resolution, descriptor_file.CatalogForm)
+        self.assertEqual(self.opened(resolution), [("10.0.0.2", "tcp")])
+        written = celaut.ConfigurationFile.NetworkResolution()
+        written.CopyFrom(resolution.message)
+        written.bibliography.extend(descriptor_file.message_bibliography(
+            [written], extras=resolution.bibliography._extras))
+        self.assertEqual(descriptor_file.digest_form(resolution),
+                         descriptor_file.digest_form(written))
+        self.assert_resolution(over_the_wire(written), self.guest)
         self.assertEqual(self.guest.SerializeToString(), before, "the service is shared")
 
     def test_a_launch_with_only_files_of_the_contract_loads_no_document(self):
@@ -514,7 +529,9 @@ class NetworkResolutionTests(MessageCase):
             networks.sc.get_local_instance_id_by_uri.return_value = "guest"
             networks.sc.get_internal_father_id.return_value = ""
             resolution = networks.resolve_network_for_peer(request, caller_ip="10.0.0.9")
-        self.assertEqual(allow.call_args.kwargs["bibliography"], resolution.bibliography)
+        # The grant reads the catalog form: this request names no extra.
+        self.assertIsNone(allow.call_args.kwargs["bibliography"])
+        resolution = descriptor_blocks.inline(resolution)
         self.assertFalse(any(True for d in descriptor_file.descriptor_places(request) if not d.parts))
         declared = with_bibliography(celaut.Service(network=[request]))
         self.assert_resolution(over_the_wire(resolution), declared)
@@ -829,7 +846,7 @@ class StartServiceOverGrpcTests(unittest.TestCase):
                 yield from Probe(request_iterator, context)
 
         with recursion_guard.RecursionGuard("tok-785", True, remaining_hops=5):
-            guard = recursion_guard.recursion_guard_message("tok-785")
+            guard = descriptor_blocks.inline(recursion_guard.recursion_guard_message("tok-785"))
         server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
         celaut_pb2_grpc.add_GatewayServicer_to_server(ProbeGateway(), server)
         port = server.add_secure_port("127.0.0.1:0", server_credentials())

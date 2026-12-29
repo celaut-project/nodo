@@ -19,6 +19,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from src.utils import descriptor_blocks
     from tests import network_fixtures
     from protos import registry_pb2
     import src.gateway.launcher.local_execution.local_execution as local_execute
@@ -152,7 +153,10 @@ class RegistrationOrderTests(unittest.TestCase):
         self.assertIsNone(dict(self.events[0][1])["serialized_instance"])
         definition = dict(self.events[-1][1])
         self.assertEqual(definition["id"], VM_ID)
-        stored = celaut.ServiceInstance.FromString(definition["serialized_instance"]).instance
+        stored = definition["serialized_instance"]
+        stored = celaut.ServiceInstance.FromString(
+            b"".join(descriptor_blocks.pieces(stored))
+            if isinstance(stored, descriptor_blocks.BlockedMessage) else stored).instance
         self.assertEqual(stored.uri_slot[0].uri[0].ip, VM_IP)
         self.assertEqual(stored.uri_slot[0].uri[0].port, 5000)
 

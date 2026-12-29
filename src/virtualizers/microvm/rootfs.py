@@ -476,12 +476,8 @@ def build_network_resolution(
         resolution = celaut.ConfigurationFile.NetworkResolution(
             network=network, peer_instances=instances)
         # This resolution does not travel: only this node reads it, and the file of the guest
-        # has no bibliography. It stays in catalog form, which loads no document, unless it
-        # can name an extra.
-        if extras:
-            resolution.bibliography.extend(
-                descriptor_file.message_bibliography([resolution], extras=extras))
-        resolutions.append(resolution)
+        # has no bibliography. It stays in catalog form, which loads no document.
+        resolutions.append(descriptor_file.in_catalog_form(resolution, extras))
 
     return resolutions
 

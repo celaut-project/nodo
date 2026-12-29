@@ -27,7 +27,7 @@ try:
     from protos import celaut_pb2 as celaut
     from src.identity.transport_stack import layer_descriptor
     from src.manager import pow_networks
-    from src.utils import descriptor_file, network_domain
+    from src.utils import descriptor_blocks, descriptor_file, network_domain
     from tests import network_fixtures
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -1301,7 +1301,8 @@ class ResolveForPeerTests(unittest.TestCase):
              patch.object(self.networks, "resolve_pow_network", return_value=[peer]):
             resolution = self.networks.resolve_network_for_peer(_network())
 
-        self.assertEqual(list(network_fixtures.names(resolution.network, resolution.bibliography)), ["pow:ergo"])
+        self.assertEqual(list(network_fixtures.names(
+            resolution.network, descriptor_blocks.inline(resolution).bibliography)), ["pow:ergo"])
         self.assertEqual(len(resolution.peer_instances), 1)
 
     def test_a_domain_the_operator_refuses_to_reach_is_refused_to_a_peer_too(self):
@@ -1336,7 +1337,8 @@ class ResolveForPeerTests(unittest.TestCase):
                 network_fixtures.network(tags=["example.test"])
             )
 
-        self.assertEqual(list(network_fixtures.names(resolution.network, resolution.bibliography)), ["example.test"])
+        self.assertEqual(list(network_fixtures.names(
+            resolution.network, descriptor_blocks.inline(resolution).bibliography)), ["example.test"])
         self.assertEqual(
             [(u.ip, u.port) for u in resolution.peer_instances[0].uri_slot[0].uri],
             [("203.0.113.2", 443)],

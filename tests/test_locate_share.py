@@ -102,20 +102,21 @@ class SameShareTests(unittest.TestCase):
         empty = _share(domain=_domain(b""))
         self.assertFalse(sf.same_share(empty, empty))
         with self.assertRaisesRegex(ValueError, "no domain with a formal"):
-            sf.NetworkShare.from_request(empty.to_request())
+            sf.NetworkShare.from_request(descriptor_blocks.inline(empty.to_request()))
         with self.assertRaisesRegex(ValueError, "no domain with a formal"):
             sf.NetworkShare.from_request(celaut.ShareLocationRequest(name="x"))
 
     def test_a_value_with_a_variable_is_refused(self):
         for value in (b"cluster=${HDFS_CLUSTER}", b"cluster=a${HDFS_CLUSTER}"):
-            request = _share(domain=_domain(b"a kind of network", value=value)).to_request()
+            request = descriptor_blocks.inline(
+                _share(domain=_domain(b"a kind of network", value=value)).to_request())
             with self.assertRaisesRegex(ValueError, "still has a"):
                 sf.NetworkShare.from_request(request)
 
     def test_the_request_has_only_the_entries_that_the_domain_names(self):
         service = with_bibliography(_service(extra_network=network_fixtures.network("example.com")))
         share = _ref(service, HDFS_CLUSTER="prod").network_share
-        request = share.to_request()
+        request = descriptor_blocks.inline(share.to_request())
         alone = descriptor_file.message_bibliography([celaut.Policy(
             descriptor=network_fixtures.network("hdfs").domain.descriptor)])
         self.assertEqual(list(request.bibliography), list(alone))
@@ -154,7 +155,7 @@ class _ShareTree(unittest.TestCase):
             [mount], vm, base_dir=self.base, socket_dir=self.sockets,
             virtiofsd_binary="virtiofsd", spawn_fn=lambda command, log: 1,
             pid_alive_fn=lambda pid: False,
-            records={ref.share_id: lambda: ref.network_share.to_request().SerializeToString()}
+            records={ref.share_id: lambda: descriptor_blocks.pieces(ref.network_share.to_request())}
             if record and ref.network_share else None,
         )[1]
 
@@ -279,7 +280,7 @@ class RpcTests(_ShareTree):
         self.addCleanup(setattr, Enviroment, "resolve_block", Enviroment.resolve_block)
         descriptor_block_index.use()
         descriptor_block_index.build()
-        whole = ref.network_share.to_request().ByteSize()
+        whole = descriptor_blocks.inline(ref.network_share.to_request()).ByteSize()
         self.assertGreater(whole, 200_000)
         return ref, whole
 
