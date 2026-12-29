@@ -142,7 +142,7 @@ Cada RPC está en `src/gateway/gateway.py` salvo que se diga otra cosa.
       `gateway/client_pow.py`
   - [ ] `client_id` propuesto; unión a un par con `Signed Client`
   - [ ] Flujo `PoWRequired` → reintento con desafío y solución
-  - [ ] Dificultad y tope de clientes gratuitos (`max_work_free_clients_per_difficulty`)
+  - [ ] Dificultad y tope de clientes gratuitos (`work_free_clients`, `clients_per_difficulty_step`)
 - [ ] **AssociateClient** — `gateway.py:295`, `manager.py:954`
   - [ ] Requiere un `IntroducePeer` previo
   - [ ] No permite robar el `client_id` de otro

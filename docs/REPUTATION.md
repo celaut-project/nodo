@@ -706,7 +706,7 @@ not bytes. So each has its own limits (`src/reputation_system/offchain_limits.py
 `reputation.*`, see [`CONFIG.md`](CONFIG.md)): the bytes and the proofs of one answer; the
 calls and the bytes of one client over time; and the calls of all clients together in a
 minute, because a client costs little to make at first
-(`free_tier.MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY`). A push is accepted by default only from
+(`free_tier.WORK_FREE_CLIENTS`). A push is accepted by default only from
 a client that a peer bound to its key (`PUSH_ONLY_FROM_PEERS`). A node refuses a call over a
 limit before it reads a proof from its database (pull) or checks one (push). The bytes of a
 refused proof count against the client. The limits are in memory: a restart clears them.

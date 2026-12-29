@@ -12,7 +12,7 @@ peer before calling that peer's billable RPCs; this module is the inbound half o
 same idea. ``client_id`` -- not the caller's IP -- is the identity to key on: an IP is
 free to rotate and tells this node little (NAT, shared egress, a busy hub dialled by
 many operators), while a ``client_id`` is free only up to
-``free_tier.MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY`` and increasingly proof-of-work-gated
+``free_tier.WORK_FREE_CLIENTS`` and increasingly proof-of-work-gated
 after (issue #361) -- exactly the property a Sybil-resistant identifier needs.
 
 Two exemptions, and nothing else:

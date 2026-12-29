@@ -28,7 +28,8 @@ from src.utils.config import ConfigManager
 from src.utils.instance_names import normalize_instance_name, random_instance_name
 from src.identity.grpc_transport import node_channel, peer_channel
 from src.gateway.client_pow import (
-    DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY,
+    DEFAULT_CLIENTS_PER_DIFFICULTY_STEP,
+    DEFAULT_WORK_FREE_CLIENTS,
     DEFAULT_POW_CHALLENGE_VALID_SECONDS,
     local_deadline,
     PoWError,
@@ -880,17 +881,24 @@ def generate_client(client_seed: str) -> celaut_pb2.Client:
     )
 
 
-def max_work_free_clients_per_difficulty() -> int:
-    """How many clients this node gives away before the next difficulty step."""
-    raw = env_manager.get(
-        "free_tier.MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY",
-        DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY,
-    )
+def _client_count_setting(key: str, default: int, minimum: int) -> int:
+    """``free_tier.<key>``, or ``default`` if the value is not a number of ``minimum`` or more."""
     try:
-        value = int(raw)
+        value = int(env_manager.get(f"free_tier.{key}", default))
     except (TypeError, ValueError):
-        value = DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY
-    return value if value > 0 else DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY
+        return default
+    return value if value >= minimum else default
+
+
+def work_free_clients() -> int:
+    """How many clients this node gives with no proof of work."""
+    return _client_count_setting("WORK_FREE_CLIENTS", DEFAULT_WORK_FREE_CLIENTS, 0)
+
+
+def clients_per_difficulty_step() -> int:
+    """How many clients there are between two increases of the difficulty."""
+    return _client_count_setting(
+        "CLIENTS_PER_DIFFICULTY_STEP", DEFAULT_CLIENTS_PER_DIFFICULTY_STEP, 1)
 
 
 def pow_challenge_valid_seconds() -> int:
@@ -980,7 +988,8 @@ def generate_client_or_pow_required(client_seed: str = "", challenge: str = "",
 
     difficulty = current_difficulty(
         existing_clients=sc.count_clients(),
-        per_difficulty=max_work_free_clients_per_difficulty(),
+        free_clients=work_free_clients(),
+        per_step=clients_per_difficulty_step(),
     )
 
     if sc.client_exists(client_id=make_client_id(client_seed)):
