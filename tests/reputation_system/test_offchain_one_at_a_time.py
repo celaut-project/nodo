@@ -43,10 +43,11 @@ class OneProofAtATimeTests(_Db, unittest.TestCase):
         size = 4 * 1024 * 1024
         for n in range(8):
             self.sql.store_offchain_proof(
-                f"big-{n}", NOW, celaut_pb2.Signed(body=os.urandom(size)).SerializeToString())
+                f"big-{n}", NOW, celaut_pb2.Signed(body=celaut_pb2.Signed.Body(
+                    content=os.urandom(size)).SerializeToString()).SerializeToString())
         tracemalloc.start()
         try:
-            read = sum(len(row["proof"].body) == size for row in self.sql.get_offchain_proofs())
+            read = sum(row["proof"].body_length > size for row in self.sql.get_offchain_proofs())
             peak = tracemalloc.get_traced_memory()[1]
         finally:
             tracemalloc.stop()
