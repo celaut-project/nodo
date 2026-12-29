@@ -1126,25 +1126,27 @@ def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
     return f"unknown {key[:SHOWN_HASH]}"
 
 
-# A text of this size or more in memory is not copied into an extra.
+# A text of this size or more in memory is not copied into the message of an extra.
 MIN_SHARED_TEXT = 64 * 1024
 
 
 class _PartText(formal_parts.Content):
-    """A text of a part of a message. It holds the part, not a second copy of the text."""
+    """A text of a part of a message. It holds a copy of the text, not the part: protobuf
+    keeps the whole message of a part in memory while the part is referred to."""
 
     def __init__(self, part):
-        self._part, self.size = part, len(part.text)
+        self._text = part.text
+        self.size = len(self._text)
 
     def chunks(self) -> Iterator[bytes]:
-        yield self._part.text
+        yield self._text
 
 
 def extra_entry(entry, ref: Callable[[int], int]):
     """A copy of ``entry`` (a ``Descriptor``, or a list of parts) for a list of extras, with
     ``ref(i)`` in place of each reference ``i``. It reads no text that is not in memory, and
-    it makes no copy of a big text: the result is then a list of parts, in which the value of
-    such a text is a ``formal_parts.Content``. Else it is a ``celaut.Descriptor``."""
+    it does not copy a big text into a message: the result is then a list of parts, in which
+    the value of such a text is a ``formal_parts.Content``. Else it is a ``celaut.Descriptor``."""
     parts, plain = [], True
     for part in parts_of(entry):
         kind, value = formal_parts.unpack(part)
