@@ -25,7 +25,7 @@ from src.gateway.iterables import resource_availability_iterable as availability
 from src.manager import networks  # noqa: E402
 from src.tunneling import rpc_tunnel  # noqa: E402
 from src.utils import (  # noqa: E402
-    architecture_match, descriptor_file, network_domain, policies, quantities)
+    architecture_match, descriptor_blocks, descriptor_file, network_domain, policies, quantities)
 from src.utils.bee_client import BeeClient  # noqa: E402
 from src.utils.tools import query_cache  # noqa: E402
 from src.gateway import client_gate  # noqa: E402
@@ -64,7 +64,7 @@ class RpcCase(unittest.TestCase):
         """The request that ``call`` gives to the transport."""
         with patch.object(BeeClient, "call_one") as call_one:
             call()
-        return call_one.call_args.kwargs["input"][-1]
+        return descriptor_blocks.inline(call_one.call_args.kwargs["input"][-1])
 
     def assert_refused(self, method, message):
         """The RPC refuses ``message`` with each fault of its bibliography."""

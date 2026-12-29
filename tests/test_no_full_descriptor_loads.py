@@ -35,7 +35,7 @@ FULL_LOADS = {
     ("packers/service_json.py", "message_bibliography"): 1,
     ("payment_system/payment_process.py", "message_bibliography"): 1,
     ("tunneling/rpc_tunnel.py", "message_bibliography"): 1,
-    ("utils/bee_client.py", "message_bibliography"): 3,
+    ("utils/bee_client.py", "message_bibliography"): 2,
     ("utils/cost_functions/signed_offer.py", "wrap"): 1,
     ("utils/descriptor_blocks.py", "message"): 1,
     ("utils/descriptor_blocks.py", "message_bibliography"): 1,

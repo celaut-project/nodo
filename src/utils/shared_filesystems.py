@@ -565,7 +565,7 @@ class NetworkShare:
                         pending.append(self.bibliography[value])
             extras = [_shifted(entry, first) if i in named else celaut.Descriptor()
                       for i, entry in enumerate(self.bibliography)]
-            for part in request.domain.descriptor.parts:
+            for part in parts_of(request.domain.descriptor):
                 if part.WhichOneof("part") == formal_parts.REF:
                     part.ref += first
         # Imported here: this module has no bee-rpc.
