@@ -13,7 +13,8 @@ from protos import celaut_pb2
 from protos import registry_pb2
 
 from src.database import ledger
-from src.database.sql_connection import SQLConnection, is_peer_available
+from src.database.sql_connection import (STOP_PENDING_KINDS, STOP_PENDING_UNCREDITED, SQLConnection,
+                                         is_peer_available)
 from src.tunneling import delegated_endpoints
 
 from src.utils import logger as log
@@ -1392,8 +1393,18 @@ def suspend_instance(token: str, reason: str = dead_instances.OUT_OF_BALANCE) ->
         if not sc.internal_instance_exists(id=token):
             return False
         log.LOGGER(f"Suspend instance {token} ({reason}): keeping its disk.")
-        kill(vmachine_id=token, archive=False, keep_disk=True)
+        if not kill(vmachine_id=token, archive=False, keep_disk=True):
+            return False
         return sc.suspend_local_instance(token, reason)
+
+
+def _pending_stop(token: str) -> Optional[dict]:
+    """The stop of ``token`` that could not stop its VM yet (#949), or None."""
+    try:
+        pending = sc.get_local_stopping(token)
+        return pending if pending and pending["kind"] in STOP_PENDING_KINDS else None
+    except Exception:
+        return None
 
 
 def handle_internal_failure(token: str, reason: str) -> Optional[object]:
@@ -1407,8 +1418,14 @@ def handle_internal_failure(token: str, reason: str) -> Optional[object]:
     with, and what it gets is the same suspension.
 
     Returns what `stop_instance` returns when it stops the instance (None if there was
-    nothing to stop), and True when it suspends it.
+    nothing to stop), and True when it suspends it. False if its VM did not stop, so it
+    could not be suspended: a later tick tries again.
+
+    An instance with a pending stop (`_pending_stop`) is not lost: the stop ends here.
     """
+    pending = _pending_stop(token)
+    if pending:
+        return stop_instance(token=token, reason=pending["reason"])
     try:
         has_gas = int(sc.get_instance_balance(id=token) or 0) > 0
     except Exception:
@@ -1418,6 +1435,8 @@ def handle_internal_failure(token: str, reason: str) -> Optional[object]:
         # in which case `stop_instance` below clears whatever the VM left behind.
         if suspend_instance(token=token, reason=reason) or sc.is_local_instance_suspended(id=token):
             return True
+        if sc.internal_instance_exists(id=token):
+            return False
     return stop_instance(token=token, reason=reason)
 
 
@@ -1443,7 +1462,7 @@ def revive_instance(token: str) -> bool:
 def _revive_locked(token: str) -> bool:
     from src.utils.utils import read_service_outline
 
-    if not sc.is_local_instance_suspended(id=token):
+    if not sc.is_local_instance_suspended(id=token) or _pending_stop(token):
         return False
     service_id = sc.get_service_id_by_container_id(id=token)
     father_id = sc.get_internal_father_id(id=token)
@@ -1452,7 +1471,8 @@ def _revive_locked(token: str) -> bool:
     if not service:
         raise RuntimeError(f"Service {service_id} of instance {token} is not on the local registry.")
 
-    kill(vmachine_id=token, archive=False, keep_disk=True)
+    if not kill(vmachine_id=token, archive=False, keep_disk=True):
+        raise RuntimeError(f"The old VM of {token} did not stop, so no other VM starts on its disk.")
 
     # What it holds now, not what its manifest declared: a resize since the launch is in
     # the row. The ceiling stays the manifest's.
@@ -1576,9 +1596,24 @@ def _stop_instance(token: str, credit: bool, reason: str) -> Optional[int]:
         IOBigData().log_snapshot(
             context=f"stop-instance:before-kill token={token} reserved_mem_limit={reserved_mem_limit}"
         )
+        # A stop that could not stop the VM before ends now with its own reason, and
+        # with no credit if its caller asked for none.
+        pending = _pending_stop(token)
+        if pending:
+            reason = pending["reason"]
+            credit = credit and pending["kind"] != STOP_PENDING_UNCREDITED
         tick_mu = _tick_of_a_stop(token, reason)
 
-        kill(vmachine_id=token, archive=True)
+        if not kill(vmachine_id=token, archive=True):
+            # The instance lives while its guest runs. The row keeps the stop, and the
+            # tick tries it again. A burn takes the debt on only when its stop works.
+            log.LOGGER(f"Could not stop the VM of {token}; the tick tries the stop again.")
+            try:
+                sc.set_local_stop_pending(
+                    token, reason, credit or reason == dead_instances.BURNALL)
+            except Exception as e:
+                log.LOGGER(f"Could not record the pending stop of {token}: {e}")
+            return None
         
         father_id = sc.get_internal_father_id(id=token)
         serialized_instance = sc.get_internal_instance(id=token)

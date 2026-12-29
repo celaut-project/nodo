@@ -1953,6 +1953,8 @@ def _hibernate_for_window(vmachine_id: str):
                 vmachine_id, stopping.HIBERNATE, dead_instances.HIBERNATED_BY_WINDOW) is None:
             hibernation.hibernate_instance(
                 vmachine_id, reason=dead_instances.HIBERNATED_BY_WINDOW)
+    except hibernation.VmNotStopped as e:
+        log.LOGGER(f"Instance {vmachine_id} is not hibernated yet ({e}).")
     except hibernation.HibernationRefused as e:
         log.LOGGER(f"Instance {vmachine_id} cannot be hibernated ({e}); stopping it.")
         try:

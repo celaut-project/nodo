@@ -246,6 +246,7 @@ class HandleFailureTests(unittest.TestCase):
                 mock.patch.object(manager, "revivable", return_value=True), \
                 mock.patch.object(manager, "suspend_instance", return_value=False), \
                 mock.patch.object(manager.sc, "is_local_instance_suspended", return_value=False), \
+                mock.patch.object(manager.sc, "internal_instance_exists", return_value=False), \
                 mock.patch.object(manager, "stop_instance", return_value=None) as stop:
             self.assertIsNone(manager.handle_internal_failure("vm", dead_instances.PROCESS_LOST))
         stop.assert_called_once()

@@ -165,11 +165,21 @@ def request_stop(
     is not known yet (the instance is charged until then). It goes to the father when the
     stop ends. With no notice the instance is stopped at once, and this returns the refund
     as ``stop_instance`` does.
+
+    A VM that does not stop leaves a pending stop on the row, which the tick ends: the
+    stop is accepted and this returns 0. Raises if the instance still runs and nothing
+    will stop it.
     """
     deadline = begin_notice(token, STOP, reason)
-    if deadline is None:
-        return stop_instance(token=token, reason=reason)
-    return 0
+    if deadline is not None:
+        return 0
+    refund = stop_instance(token=token, reason=reason)
+    if refund is None and (sc.internal_instance_exists(id=token)
+                           or sc.get_delegated_token_by_id(id=token)):
+        if not is_stopping(token):
+            raise RuntimeError(f"The instance {token} could not be stopped; it can still run.")
+        return 0
+    return refund
 
 
 def request_hibernation(token: str, reason: str = dead_instances.HIBERNATED) -> bool:
@@ -199,6 +209,9 @@ def finish_stop(token: str, stopping: dict) -> None:
         if stopping["kind"] == HIBERNATE:
             try:
                 hibernation.hibernate_instance(token, reason=stopping["reason"])
+                return
+            except hibernation.VmNotStopped as e:
+                log.LOGGER(f"Instance {token} is not hibernated yet ({e}); the tick tries again.")
                 return
             except Exception as e:
                 # Refused, or any other failure (the VM ended in a state that the
