@@ -90,6 +90,7 @@ receiver holds.
 
 A node that gets a response with Dir mode (keep_blocks) keeps each block in its block
 directory, if it is not a text of the contract. The node does not receive that block again.
+IntroducePeer reads its request in Dir mode too, for an identified client.
 
 If the form cannot be made, the artifact goes inline. The inline form is always valid.
 """

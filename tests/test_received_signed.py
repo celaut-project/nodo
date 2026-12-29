@@ -331,6 +331,37 @@ def _register(announcements):
         database.tearDown()
 
 
+@pytest.mark.parametrize("form", ["inline", "blocks"])
+def test_introduce_peer_reads_the_announcement_as_files(form, directories, monkeypatch):
+    from src.gateway import client_gate, gateway
+    from src.manager import manager
+    from tests.test_peer_identity_registration import _PeerFixture
+
+    data = seal(signed_mod.wrap_with(announcement(), KEY).body + text_entry(BIG))
+    message = pb.Signed.FromString(data)
+    # "inline" is a sender with no block form: the same wire.
+    items = [pb.Client(client_id="c"),
+             message if form == "inline" else descriptor_blocks.to_wire(message)]
+    request = serialize_to_buffer(iter(items), indices={1: pb.Signed, 2: pb.Client})
+    seen = []
+    register = gateway.add_peer_instance
+    monkeypatch.setattr(gateway, "add_peer_instance",
+                        lambda peer, **kw: seen.append(type(peer)) or register(peer, **kw))
+    monkeypatch.setattr(client_gate, "require_caller", lambda context, client_id: client_id)
+
+    database = _PeerFixture()
+    database.setUp()
+    try:
+        answer = list(gateway.Gateway().IntroducePeer(iter(list(request)), None))
+        ids = manager.sc.get_peers_id()
+    finally:
+        database.tearDown()
+
+    assert pb.Ack.FromString(b"".join(part.chunk for part in answer)).accepted
+    assert ids == [peer_gossip.signer_of(message)]
+    assert seen == [received_signed.ReceivedSigned]
+
+
 @pytest.mark.parametrize("root", ["tcp", "udp"])
 def test_a_received_peer_writes_the_same_rows(root, directories):
     def signed(ts):
