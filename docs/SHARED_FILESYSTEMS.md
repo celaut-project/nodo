@@ -581,3 +581,15 @@ Every instance can be hibernated and revived, with or without shares (issue #690
   A guest that is hibernated when its share ends stays hibernated: the node refuses
   each wake of it, with the reason that the share ended, and does not make the share
   again (promise `share-lifetime`). Its client can stop it.
+- **A suspended guest whose share ended is stopped.** This is a guest that the node
+  suspended with no request: its VM stopped, or it ran out of MU. It can never start
+  again, because the id of the share comes from the id of the exporter instance. The
+  automatic revive finds this, and the node stops the guest at once. It does not wait for
+  `REVIVE_FAILURE_GRACE_SECONDS`. The balance goes back one time, to the nearest live
+  ancestor, and the death reason is `share_ended`. A stop that fails keeps the row
+  marked as stopping, and the next tick tries it again.
+  The node does this only when the exporter instance is stopped. A share state that the
+  node cannot read, or a missing state while the exporter is alive, is a failed revive
+  and follows the usual grace.
+  A guest that needs a top-up to pay a tick is not revived, so the node does not find
+  this before the top-up. Its usual suspension grace applies.

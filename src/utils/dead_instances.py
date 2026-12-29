@@ -54,6 +54,9 @@ DISK_OVER_AT_MOST = "disk_over_at_most"
 PEER_STOPPED = "peer_stopped"
 LAUNCH_FAILED = "launch_failed"
 BURNALL = "burnall"
+# A suspended guest whose shared directory ended with its exporter (#936). No start of it
+# can work, so the node stops it at the first start that finds this.
+SHARE_ENDED = "share_ended"
 
 # Not a death: the `suspended_reason` of an instance whose resources were set to 0 on
 # purpose (issue #498). Its VM is stopped and its disk kept, like any suspended one, but

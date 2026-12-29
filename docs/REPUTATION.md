@@ -334,6 +334,7 @@ is a fault.
 | The virtual machine does not exist any more | `process_lost` | `instance_lost`, -100 |
 | The guest kernel panicked | `guest_panic` | `instance_lost`, -100 |
 | The balance is empty (local or delegated instance) | `out_of_balance` | None |
+| The shared directory of a suspended guest ended with its exporter | `share_ended` | None |
 
 The reason `instance_out_of_balance` is retired. The node does not write it. Old rows of
 `reputation_events` can still hold it. Each instance is scored once for each reason.

@@ -13,6 +13,7 @@ from pathlib import Path
 
 try:
     from src.utils.shared_filesystems import ShareRef
+    from src.virtualizers.microvm.errors import MicroVMError
     # Load the backend module directly from its file rather than through the
     # package, so this stays a test of virtiofs alone: it depends only on
     # shared_filesystems + paths and loads standalone.
@@ -428,6 +429,21 @@ class VirtiofsTeardownTest(unittest.TestCase):
                     kill_fn=lambda pid: None, keep=True,
                 )
             self.assertFalse(vf.share_state_dir(base, sid).exists())
+
+    def test_a_state_that_cannot_be_read_is_not_an_ended_share(self):
+        with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as sock:
+            sid = "f" * 64
+            self._materialize(base, sid, ("vm-parent", True), ("vm-child", False))
+            vf.share_state_path(base, sid).write_text("{")
+            guest = vf.mount_for(_ref(share_id=sid), base, exported=False)
+            with self.assertRaises(MicroVMError) as raised:
+                vf.attach_virtiofs_backends(
+                    [guest], "vm-child", base_dir=base, socket_dir=sock, virtiofsd_binary="x",
+                    spawn_fn=lambda cmd, log_path: 4242, pid_alive_fn=lambda pid: False,
+                    kill_fn=lambda pid: None, keep=True,
+                )
+            self.assertNotIsInstance(raised.exception, vf.ShareGone)
+            self.assertEqual(vf.share_state_path(base, sid).read_text(), "{")
 
     def test_a_guest_wakes_while_its_exporter_is_hibernated(self):
         with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as sock:
