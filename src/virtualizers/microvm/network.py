@@ -41,7 +41,7 @@ from src.virtualizers.firewall import (
     block_all as vm_block_all,
 )
 from src.virtualizers.microvm import serial
-from src.virtualizers.microvm.errors import MicroVMError
+from src.virtualizers.microvm.errors import HostFailure, MicroVMError
 from src.virtualizers.microvm.host import ensure_command_available, run, write_sysctl
 from src.virtualizers.microvm.runtime_state import list_runtime_states
 
@@ -213,7 +213,7 @@ def _allocate_ip_and_mac(vmachine_id: str) -> Tuple[str, str]:
         break
 
     if not selected_ip:
-        raise MicroVMError(f"No available IPs in subnet {NETWORK_SUBNET}")
+        raise HostFailure(f"No available IPs in subnet {NETWORK_SUBNET}")
 
     _reservations[vmachine_id] = selected_ip
     return selected_ip, mac
@@ -258,7 +258,17 @@ def ensure_guest_bridge() -> ipaddress.IPv4Network:
 
 
 def preflight() -> ipaddress.IPv4Network:
-    """Everything the host must be doing before a guest can be given a tap."""
+    """Everything the host must be doing before a guest can be given a tap.
+
+    It does not depend on the service, so its failure is the node's own (#923).
+    """
+    try:
+        return _preflight()
+    except Exception as e:
+        raise HostFailure(str(e)) from e
+
+
+def _preflight() -> ipaddress.IPv4Network:
     if NETWORK_MODE != "tap_bridge":
         raise MicroVMError(
             f"Unsupported NETWORK_MODE '{NETWORK_MODE}'. This phase supports only 'tap_bridge'."
