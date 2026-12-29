@@ -565,7 +565,9 @@ class NetworkShare:
                         pending.append(self.bibliography[value])
             extras = [_shifted(entry, first) if i in named else celaut.Descriptor()
                       for i, entry in enumerate(self.bibliography)]
-            request.domain.descriptor.CopyFrom(_shifted(request.domain.descriptor, first))
+            for part in parts_of(request.domain.descriptor):
+                if part.WhichOneof("part") == formal_parts.REF:
+                    part.ref += first
         # Imported here: this module has no bee-rpc.
         from src.utils import descriptor_blocks
         return descriptor_blocks.add_bibliography(request, extras)
@@ -584,12 +586,10 @@ class NetworkShare:
                    env=request.env, env_value=request.env_value)
 
 
-def _shifted(descriptor, offset: int) -> celaut.Descriptor:
-    """A copy of ``descriptor`` (a ``Descriptor``, or a list of parts) with ``offset`` added
-    to each reference. It reads the texts that are in blocks."""
-    return celaut.Descriptor(parts=[
-        {"ref": value + offset} if kind == formal_parts.REF else {"text": bytes(value)}
-        for kind, value in map(formal_parts.unpack, parts_of(descriptor))])
+def _shifted(descriptor, offset: int):
+    """``descriptor_file.extra_entry`` of ``descriptor`` with ``offset`` added to each
+    reference. A text that is in a block stays there."""
+    return descriptor_file.extra_entry(descriptor, lambda ref: ref + offset)
 
 
 def same_share(a: NetworkShare, b: NetworkShare) -> bool:

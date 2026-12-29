@@ -146,7 +146,7 @@ class _StoredText(formal_parts.Content):
 
     def __init__(self, text: formal_parts.Content, service_hash: str):
         self._text, self._service_hash = text, service_hash
-        self.key, self.size = text.key, text.size
+        self.key, self.size, self.block = text.key, text.size, text.block
 
     def chunks(self) -> typing.Iterator[bytes]:
         try:

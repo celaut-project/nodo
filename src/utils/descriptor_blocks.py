@@ -377,10 +377,23 @@ def _document_block_id(path: str, offset: int, length: int) -> str:
     return block_id
 
 
-def _replaced_bibliography(messages, extras: Sequence, replace_text: Callable) -> list:
+def _content_block_id(text: formal_parts.Content) -> str:
+    """The id of the block of ``text``. It reads a text that is in no block in pieces."""
+    if text.block is not None and block_exists(text.block):
+        text.check()
+        return text.block
+    hasher = Enviroment.hash_factory()
+    for piece in text.chunks():
+        hasher.update(piece)
+    return hasher.hexdigest()
+
+
+def _replaced_bibliography(messages, extras: Sequence, replace_text: Callable,
+                           replace_content: Optional[Callable] = None) -> list:
     """``descriptor_file.message_bibliography`` with ``replace_text``: the one call of this
     module, which reads no document that ``replace_text`` replaces."""
-    return descriptor_file.message_bibliography(messages, extras=extras, replace_text=replace_text)
+    return descriptor_file.message_bibliography(
+        messages, extras=extras, replace_text=replace_text, replace_content=replace_content)
 
 
 def blocked_bibliography(messages, blocks: List[bytes], extras: Sequence = ()) -> list:
@@ -631,6 +644,7 @@ class _HeldText(formal_parts.Content):
 
     def __init__(self, block_id: str, size: int):
         self.key, self.size = block_id, size
+        self.block = block_id
 
     def chunks(self) -> Iterator[bytes]:
         return read_block(block_id=self.key, ignore_blocks=True)
@@ -743,15 +757,24 @@ def add_bibliography(message, extras: Sequence = ()):
     # be a mark.
     marks: Dict[bytes, tuple] = {}
 
-    def mark(path: str, offset: int, length: int) -> Optional[bytes]:
-        if length < MIN_BLOCK_TEXT:
-            return None
+    def marked(block_id: str, length: int, content: Callable) -> bytes:
         name = os.urandom(32)
-        marks[name] = (_document_block_id(path, offset, length), length,
-                       lambda: _range_chunks(path, offset, length))
+        marks[name] = (block_id, length, content)
         return name
 
-    message.bibliography.extend(_replaced_bibliography([message], extras, mark))
+    def mark_document(path: str, offset: int, length: int) -> Optional[bytes]:
+        if length < MIN_BLOCK_TEXT:
+            return None
+        return marked(_document_block_id(path, offset, length), length,
+                      lambda: _range_chunks(path, offset, length))
+
+    def mark_extra(text: formal_parts.Content) -> Optional[bytes]:
+        if len(text) < MIN_BLOCK_TEXT:
+            return None
+        return marked(_content_block_id(text), len(text), text.chunks)
+
+    message.bibliography.extend(
+        _replaced_bibliography([message], extras, mark_document, mark_extra))
     found = []  # (entry, part, the part, block)
     for e, entry in enumerate(message.bibliography):
         for p, part in enumerate(parts_of(entry)):
@@ -1337,7 +1360,7 @@ class _BlockText(formal_parts.Content):
 
     def __init__(self, stored: StoredService, block_id: str):
         self._stored = stored
-        self.key = block_id
+        self.key = self.block = block_id
         self.size = stored.sizes[block_id]
 
     def chunks(self) -> Iterator[bytes]:

@@ -31,7 +31,7 @@ FULL_LOADS = {
     ("identity/signed.py", "message_bibliography"): 1,
     ("manager/chat.py", "wrap"): 1,
     ("tunneling/rpc_tunnel.py", "message_bibliography"): 1,
-    ("utils/bee_client.py", "message_bibliography"): 3,
+    ("utils/bee_client.py", "message_bibliography"): 2,
     ("utils/descriptor_blocks.py", "message_bibliography"): 1,
     ("utils/descriptor_store.py", "expand"): 1,
     ("utils/descriptor_store.py", "message"): 1,

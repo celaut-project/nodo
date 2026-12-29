@@ -40,8 +40,6 @@ id of each formal that changed since ``HEAD`` with its new id, in all the files.
 ``--stats``, it prints the sizes of the descriptors and of their closures in a
 bibliography, and writes nothing.
 """
-import contextlib
-import contextvars
 import functools
 import hashlib
 import os
@@ -52,7 +50,6 @@ from typing import (Callable, Dict, Iterable, Iterator, List, NamedTuple, Option
 from src.utils import formal_parts
 from src.utils.formal_parts import FormalPartsError  # noqa: F401  (part of this API)
 from src.utils.formal_parts import parts_of
-from src.utils.registry_errors import ServiceSpecUnavailable
 
 SUFFIX = ".descriptor"
 TAGS_PREFIX = b"tags:"
@@ -556,7 +553,9 @@ def formal_key(d) -> bytes:
 
 def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
                          extras: Sequence = (),
-                         replace_text: Optional[Callable[[str, int, int], Optional[bytes]]] = None):
+                         replace_text: Optional[Callable[[str, int, int], Optional[bytes]]] = None,
+                         replace_content: Optional[Callable[[formal_parts.Content],
+                                                            Optional[bytes]]] = None):
     """The bibliography that nodo writes for ``messages`` (for example a Service and its
     filesystem): each descriptor of the contract that their descriptors name, at any
     depth. A nested message that has its own bibliography is not read and does not change
@@ -579,6 +578,10 @@ def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
     (``descriptor_blocks.blocked_bibliography``). Each other file is read in full, and the
     texts of ``extras`` stay as they are. Raises ``OSError`` if a document changes while this
     function and ``replace_text`` read it.
+
+    ``replace_content(text)`` gets each text of ``extras`` that is a ``formal_parts.Content``
+    (``extra_entry``). If it gives bytes, they go in the entry in the place of the text. If it
+    gives none, or with no function, the entry has the text.
     """
     if not documents:
         raise ValueError("a bibliography cannot leave out a document: a reference must name an entry")
@@ -624,11 +627,20 @@ def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
             return None
         return [(formal_parts.TEXT, texts[0])] + [(formal_parts.REF, ref) for ref in refs]
 
+    def held(value):
+        if isinstance(value, formal_parts.Content):
+            replaced_by = replace_content(value)
+            if replaced_by is not None:
+                return replaced_by
+        return value
+
     def entry(node, index):
         document = node < first_extra and is_document(catalog.rels[node])
         parts = None
         if replace_text is not None and document:
             parts = replaced(node)
+        if replace_content is not None and node >= first_extra:
+            parts = [(kind, held(value)) for kind, value in own(node)]
         message = _message(own(node) if parts is None else parts, index)
         # A document can be many megabytes: the entry has the only copy that stays.
         if document:
@@ -752,7 +764,7 @@ class CatalogView:
         first_extra = len(self._catalog.rels)
         found = {i for i, rel in enumerate(self._catalog.rels) if is_document(rel)}
         for k, extra in enumerate(self._extras):
-            if [part.WhichOneof("part") for part in parts_of(extra)] == ["text", "ref"]:
+            if [formal_parts.unpack(part)[0] for part in parts_of(extra)] == ["text", "ref"]:
                 found.add(first_extra + k)
         return frozenset(found)
 
@@ -1114,48 +1126,38 @@ def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
     return f"unknown {key[:SHOWN_HASH]}"
 
 
-# In a block of ``one_memory_wait``: True after a wait for memory ended with none.
-_waited: contextvars.ContextVar[Optional[bool]] = contextvars.ContextVar("waited", default=None)
+# A text of this size or more in memory is not copied into the message of an extra.
+MIN_SHARED_TEXT = 64 * 1024
 
 
-@contextlib.contextmanager
-def one_memory_wait():
-    """One request: after a wait for the memory of a text ends with none, the next reads of
-    the block do not wait. They take the memory only if it is free at that time. A block in
-    another one is part of it. Also a decorator."""
-    if _waited.get() is not None:
-        yield
-        return
-    token = _waited.set(False)
-    try:
-        yield
-    finally:
-        _waited.reset(token)
+class _PartText(formal_parts.Content):
+    """A text of a part of a message. It holds a copy of the text, not the part: protobuf
+    keeps the whole message of a part in memory while the part is referred to."""
+
+    def __init__(self, part):
+        self._text = part.text
+        self.size = len(self._text)
+
+    def chunks(self) -> Iterator[bytes]:
+        yield self._text
 
 
-@contextlib.contextmanager
-def _memory_for_texts(size: int):
-    """Hold the memory lock while ``size`` bytes of texts are read from their blocks: twice
-    the size, as ``utils.load_service_from_disk`` does. With no such text, there is no lock.
-
-    Raises ``ServiceSpecUnavailable`` if the memory is not free in
-    ``builder.WAIT_FOR_UNLOCK_MEMORY`` seconds (see ``one_memory_wait``): the texts are of
-    a stored service.
-    """
-    if not size:
-        yield
-        return
-    # Imported here: this module also runs as a tool, with no node.
-    from src.manager.resources import mem_manager
-    from src.utils.config import ConfigManager
-    timeout = 0 if _waited.get() else ConfigManager().get("builder.WAIT_FOR_UNLOCK_MEMORY")
-    try:
-        with mem_manager(2 * size, timeout=timeout):
-            yield
-    except TimeoutError as e:
-        if _waited.get() is not None:
-            _waited.set(True)
-        raise ServiceSpecUnavailable(f"No memory to read {size} bytes of texts: {e}") from e
+def extra_entry(entry, ref: Callable[[int], int]):
+    """A copy of ``entry`` (a ``Descriptor``, or a list of parts) for a list of extras, with
+    ``ref(i)`` in place of each reference ``i``. It reads no text that is not in memory, and
+    it does not copy a big text into a message: the result is then a list of parts, in which
+    the value of such a text is a ``formal_parts.Content``. Else it is a ``celaut.Descriptor``."""
+    parts, plain = [], True
+    for part in parts_of(entry):
+        kind, value = formal_parts.unpack(part)
+        if kind == formal_parts.REF:
+            value = ref(value)
+        elif isinstance(value, formal_parts.Content):
+            plain = False
+        elif len(value) >= MIN_SHARED_TEXT and not isinstance(part, tuple):
+            value, plain = _PartText(part), False
+        parts.append((kind, value))
+    return _message(parts) if plain else parts
 
 
 def into_catalog_form(message, bibliography: Optional[Sequence],
@@ -1173,7 +1175,8 @@ def into_catalog_form(message, bibliography: Optional[Sequence],
 
     An entry that is not a file of the contract goes in ``extras``, and the references to it
     are ``len(files()) + k``, as in ``message_bibliography``. Give the same list to
-    ``message_bibliography``. With no ``extras``, there is no place for that entry: the
+    ``message_bibliography``. An entry of ``extras`` is the result of ``extra_entry``: a text
+    that is in a block stays there. With no ``extras``, there is no place for that entry: the
     formal that names it, at any depth, becomes one text part that no known descriptor has,
     as in ``localize``.
 
@@ -1213,19 +1216,8 @@ def into_catalog_form(message, bibliography: Optional[Sequence],
         key = formal_parts.local_hash(entry, bibliography, memo=memo, check=False)
         found = files_by_hash.get(key, extras_by_hash.get(key))
         if found is None and extras is not None:
-            # An extra is sent, so this reads its texts, also the ones that are in blocks.
-            parts = [formal_parts.unpack(part) for part in parts_of(entry)]
-            with _memory_for_texts(sum(len(value) for _, value in parts
-                                       if isinstance(value, formal_parts.Content))):
-                copy = _message(
-                    (kind, value if kind == formal_parts.REF
-                     else b"".join(formal_parts.text_chunks((kind, value))))
-                    for kind, value in parts)
-            for part in parts_of(copy):
-                if part.WhichOneof("part") == formal_parts.REF:
-                    part.ref = where[part.ref]
             found = first_extra + len(extras)
-            extras.append(copy)
+            extras.append(extra_entry(entry, where.__getitem__))
             extras_by_hash[key] = found
         where[i] = found
     for d in places:

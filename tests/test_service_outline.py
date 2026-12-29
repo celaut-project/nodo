@@ -15,7 +15,8 @@ from bee_rpc.utils import block_pointer
 
 import tests.test_omit_filesystem as node
 from protos import celaut_pb2 as celaut
-from src.utils import descriptor_blocks, descriptor_file, network_domain, partial_service
+from src.utils import descriptor_blocks, descriptor_file, formal_parts, network_domain, partial_service
+from src.utils.formal_parts import parts_of
 from src.utils.registry_errors import ServiceSpecUnavailable
 from tests import share_policies
 from tests.test_local_network_instances import _Registry, _member, _stored
@@ -232,12 +233,16 @@ def test_a_site_gives_the_result_of_the_full_load(site, stored):
 
 
 def _peak(action) -> int:
-    tracemalloc.start()
-    try:
-        action()
-        return tracemalloc.get_traced_memory()[1]
-    finally:
-        tracemalloc.stop()
+    """The peak of the memory that ``action`` allocates."""
+    # A memory reservation logs the state of the machine. For that, psutil keeps the command
+    # line of each process: megabytes on a busy machine, which are not memory of ``action``.
+    with patch("src.manager.resources._get_nodo_ch_memory_stats", lambda: (0, 0)):
+        tracemalloc.start()
+        try:
+            action()
+            return tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
 
 
 def _peaks(stored, action, architecture: bool):
@@ -323,16 +328,20 @@ def test_a_request_is_refused_when_a_block_of_its_caller_goes_away(stored):
 
 
 def test_an_entry_that_the_node_keeps_has_the_bytes_of_its_block(stored):
-    """``into_catalog_form`` with extras reads the texts that are not files of the contract."""
+    """The extras of ``into_catalog_form`` have the texts that are not files of the
+    contract."""
     service_id, service = stored(MB)
     results = []
     for spec in (nodo_utils.load_service_outline(service_id), service):
         extras: list = []
         copy = network_domain.local_form(
             spec.network[0], descriptor_file.bibliography_of(spec), extras)
-        results.append((copy, extras))
+        results.append((copy, [
+            [(kind, bytes(value) if kind == formal_parts.TEXT else value)
+             for kind, value in map(formal_parts.unpack, parts_of(extra))]
+            for extra in extras]))
     assert results[0] == results[1]
-    assert _extra(MB) in results[0][1]
+    assert [("text", _extra(MB).parts[0].text)] in results[0][1]
 
 
 def test_a_service_with_no_bibliography_has_none(stored):

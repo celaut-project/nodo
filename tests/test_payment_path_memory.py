@@ -38,8 +38,8 @@ def _add_document(monkeypatch, size, path):
             f.write(piece)
     real = descriptor_blocks._replaced_bibliography
 
-    def replaced(messages, extras, replace_text):
-        entries = real(messages, extras, replace_text)
+    def replaced(messages, extras, replace_text, *rest):
+        entries = real(messages, extras, replace_text, *rest)
         entry = pb.Descriptor()
         entry.parts.add().text = replace_text(path, 0, size)
         return entries + [entry]
