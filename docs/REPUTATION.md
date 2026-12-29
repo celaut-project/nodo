@@ -971,11 +971,13 @@ The limits of the node that answers are `reputation.OBJECT_CALLS_PER_CLIENT_PER_
 
 The node builds a derived claim from a derivation and from the claims that it already accepts
 (its basis). No publisher gives it an opinion score. Its reputation is the lowest reputation of
-its basis, multiplied by `reputation.DERIVED_CLAIM_WEIGHT_FACTOR` (0.5). A `root` claim of the
-basis counts 1. A derived claim can be the basis of another one, so the factor applies at each
-step. The factor is in `[0, 1]`, so a derived claim never counts more than a claim that it
-needs. A claim that also has a direct source (`operator`, `opinion` or `service`) is not
-`derived`, and the factor does not apply to it.
+its basis, with no reduction: the check of a derivation is exact, so it matches or it does not.
+A `root` claim of the basis counts 1. A derived claim can be the basis of another one, and it
+counts with its own reputation. A derived claim never counts more than a claim that it needs.
+A claim that also has a direct source (`operator`, `opinion` or `service`) is not `derived`.
+
+The node calculates these numbers again after each write of a claim and on each refresh of the
+claims from the off-chain indexer.
 
 If a claim has more than one derivation, the node merges their bases into one. A cycle in that
 union reads 0.

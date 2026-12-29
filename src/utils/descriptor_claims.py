@@ -21,9 +21,8 @@ Rules:
   removes the derived claims that need it (``cascade``). Then it verifies again the
   derivations that it built, because another claim can give the same basis;
 * the ``reputation`` of a claim whose ``trust`` is ``derived`` is the one of the weakest
-  claim of its basis times ``reputation.DERIVED_CLAIM_WEIGHT_FACTOR`` (``score_derived``).
-  A ``root`` claim of a basis counts 1. So a derived claim never counts more than a claim
-  that it needs.
+  claim of its basis (``score_derived``). A ``root`` claim of a basis counts 1. So a
+  derived claim never counts more than a claim that it needs.
 """
 from __future__ import annotations
 
@@ -38,7 +37,6 @@ from google.protobuf.message import DecodeError
 from protos import celaut_pb2
 from src.database.sql_connection import SQLConnection
 from src.utils import formal_parts
-from src.utils.config import ConfigManager
 
 EQUAL = "equal"
 REMOTE_SUBSET = "remote_subset"
@@ -75,21 +73,6 @@ _HASH = re.compile(r"[0-9a-f]{64}")
 
 # One writer at a time: the check of a merge and the write must not be split.
 _LOCK = threading.RLock()
-
-
-DEFAULT_DERIVED_FACTOR = 0.5
-
-
-def derived_factor() -> float:
-    """The factor in [0, 1] on the reputation of a derived claim
-    (``reputation.DERIVED_CLAIM_WEIGHT_FACTOR``). A value that is not in [0, 1] gives the
-    default, so a derived claim never counts more than its basis."""
-    value = ConfigManager().get("reputation.DERIVED_CLAIM_WEIGHT_FACTOR", DEFAULT_DERIVED_FACTOR)
-    try:
-        value = float(DEFAULT_DERIVED_FACTOR if value is None else value)
-    except (TypeError, ValueError):
-        return DEFAULT_DERIVED_FACTOR
-    return value if 0.0 <= value <= 1.0 else DEFAULT_DERIVED_FACTOR
 
 
 class ClaimRefused(ValueError):
@@ -289,10 +272,9 @@ def cascade(removed: Sequence[Tuple[str, str, str]],
 
 def score_derived(sql: Optional[SQLConnection] = None) -> None:
     """Write the ``reputation`` of each claim whose ``trust`` is ``derived``: the lowest
-    one of the claims of its basis, times ``derived_factor``. A ``root`` claim of a basis
-    counts 1, and a claim with no reputation counts 0. A derived claim of a basis counts
-    with its own result, so the factor applies at each step. Claims that have only each
-    other as a basis (a cycle) get 0."""
+    one of the claims of its basis. A ``root`` claim of a basis counts 1, and a claim with
+    no reputation counts 0. A derived claim of a basis counts with its own result. Claims
+    that have only each other as a basis (a cycle) get 0."""
     sql = sql or SQLConnection()
     with _LOCK:
         values: Dict[tuple, float] = {}
@@ -318,10 +300,9 @@ def score_derived(sql: Optional[SQLConnection] = None) -> None:
             for pair in basis.get(key, ()):
                 needed_by.setdefault(pair, []).append(key)
         ready = [key for key, count in missing.items() if not count]
-        factor = derived_factor()
         while ready:
             key = ready.pop()
-            values[key] = factor * min(
+            values[key] = min(
                 (values.get(pair, 0.0) for pair in basis.get(key, ())), default=0.0)
             for claim in needed_by.get(key, ()):
                 missing[claim] -= 1
