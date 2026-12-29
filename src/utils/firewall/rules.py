@@ -118,6 +118,8 @@ class Rule:
     source_mac: Optional[str] = None
     destination: Optional[str] = None
     destination_is_negated: bool = False
+    #: The destination is an address of the host, whichever it is.
+    destination_is_local: bool = False
     protocol: Optional[str] = None
     dport: Optional[int] = None
     sport: Optional[int] = None
@@ -156,6 +158,8 @@ class Rule:
             raise RuleError("DNAT only belongs in prerouting.")
         if self.destination_is_negated and not self.destination:
             raise RuleError("A negated destination needs a destination.")
+        if self.destination_is_local and self.destination:
+            raise RuleError("A rule matches a destination or the local addresses, not both.")
         _validate_interface(self.in_interface, "in_interface")
         _validate_interface(self.out_interface, "out_interface")
         if self.in_interface_is_negated and not self.in_interface:

@@ -408,6 +408,9 @@ def port_forward_rules(
     the translated packet and its replies through the guest policy. OUTPUT is
     deliberately not involved -- it only sees traffic the host itself originates.
 
+    The DNAT takes only a packet that is addressed to the host. Without that match
+    it also takes the traffic of each guest to that port on a different machine (#940).
+
     The inbound accept goes to the head: a foreign ``REJECT`` in FORWARD must not
     come before it. There it is above the drop of each older guest, so it takes no
     packet that comes from ``bridge``: a guest could use it to pass its block. It
@@ -427,6 +430,7 @@ def port_forward_rules(
             comment=_comment(vmachine_id, f"dnat;{resolved};{external}"),
             verdict=Verdict.DNAT,
             protocol=resolved,
+            destination_is_local=True,
             dport=external,
             dnat_to=f"{destination}:{internal}",
         ),

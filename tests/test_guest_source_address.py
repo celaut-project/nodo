@@ -158,7 +158,9 @@ class _Namespace:
         self.process.stdout.close()
 
 
-class Scenarios:
+class Topology:
+    """A host with two guests and an outside, each in its own network namespace."""
+
     backend_class = None
 
     def setUp(self):
@@ -230,7 +232,7 @@ class Scenarios:
         return guest, tap
 
     def _outside(self):
-        outside = self._namespace(self.host)
+        outside = self.outside = self._namespace(self.host)
         self.host.run(["ip", "link", "add", "up0", "type", "veth", "peer", "name", "eth0",
                        "netns", str(outside.pid)])
         for command in (["ip", "addr", "add", "198.51.100.1/24", "dev", "up0"],
@@ -276,6 +278,7 @@ class Scenarios:
         self.assertEqual(self.seen_by_the_gateway(self.b, B_IP), B_IP)
         self.assertFalse(self.ping(self.b, B_IP))
 
+class Scenarios(Topology):
     # --- the tests -----------------------------------------------------------
 
     def test_each_guest_keeps_its_own_traffic(self):
