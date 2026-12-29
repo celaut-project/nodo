@@ -314,7 +314,8 @@ class ApplyTests(unittest.TestCase):
         derived = (OTHER, LOCAL, "equal")
         self.assertTrue(self.sql.insert_descriptor_claim(*derived, dc.DERIVED))
         self.assertTrue(self.sql.put_descriptor_claim_source(*derived, dc.DERIVATION))
-        self.assertTrue(self.sql.put_descriptor_claim_basis(derived, (REMOTE, LOCAL, "equal")))
+        self.assertTrue(self.sql.put_descriptor_claim_basis(
+            derived, (REMOTE, LOCAL, "equal"), "p"))
         self.apply(0.0)
         self.assertEqual(self.sql.list_descriptor_claims(), [])
         self.assertEqual(self.sql.list_descriptor_claim_basis(), [])

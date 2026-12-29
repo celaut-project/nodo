@@ -6097,15 +6097,16 @@ class SQLConnection(metaclass=Singleton):
             logger.LOGGER(f'Failed to store a source of a descriptor claim: {e}')
             return False
 
-    def put_descriptor_claim_basis(self, claim: tuple, pair: tuple) -> bool:
-        """Add one basis row: the claim ``claim`` needs the claim ``pair``. Each side is
-        ``(remote_id, local_id, kind)``. Keep the row if it exists."""
+    def put_descriptor_claim_basis(self, claim: tuple, pair: tuple, proof: str) -> bool:
+        """Add one basis row: the proof ``proof`` of the claim ``claim`` needs the claim
+        ``pair``. Each side is ``(remote_id, local_id, kind)``. Keep the row if it
+        exists."""
         try:
             self._execute(
                 "INSERT OR IGNORE INTO descriptor_claim_basis "
-                "(claim_remote_id, claim_local_id, claim_kind, "
-                "pair_remote_id, pair_local_id, pair_kind) VALUES (?, ?, ?, ?, ?, ?)",
-                tuple(claim) + tuple(pair))
+                "(claim_remote_id, claim_local_id, claim_kind, proof, "
+                "pair_remote_id, pair_local_id, pair_kind) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                tuple(claim) + (proof,) + tuple(pair))
             return True
         except Exception as e:
             logger.LOGGER(f'Failed to store a basis of a descriptor claim: {e}')
@@ -6141,16 +6142,34 @@ class SQLConnection(metaclass=Singleton):
             logger.LOGGER(f'Failed to remove a descriptor claim: {e}')
             return False
 
-    def delete_descriptor_claim_basis(self, remote_id: str, local_id: str, kind: str) -> bool:
-        """Remove the basis rows of one claim. The claim and its sources stay."""
+    def delete_descriptor_claim_basis(self, remote_id: str, local_id: str, kind: str,
+                                      proof: Optional[str] = None) -> bool:
+        """Remove the basis rows of one claim, or only the ones of one of its proofs. The
+        claim and its sources stay."""
+        query = ("DELETE FROM descriptor_claim_basis "
+                 "WHERE claim_remote_id = ? AND claim_local_id = ? AND claim_kind = ?")
+        values = (remote_id, local_id, kind)
+        if proof is not None:
+            query, values = query + " AND proof = ?", values + (proof,)
         try:
-            self._execute(
-                "DELETE FROM descriptor_claim_basis "
-                "WHERE claim_remote_id = ? AND claim_local_id = ? AND claim_kind = ?",
-                (remote_id, local_id, kind))
+            self._execute(query, values)
             return True
         except Exception as e:
             logger.LOGGER(f'Failed to remove the basis of a descriptor claim: {e}')
+            return False
+
+    def delete_descriptor_claim_proofs(self, claim: tuple, pair: tuple) -> bool:
+        """Remove each proof of ``claim`` that needs ``pair``, with all its rows."""
+        of_claim = "claim_remote_id = ? AND claim_local_id = ? AND claim_kind = ?"
+        try:
+            self._execute(
+                f"DELETE FROM descriptor_claim_basis WHERE {of_claim} AND proof IN ("
+                f"SELECT proof FROM descriptor_claim_basis WHERE {of_claim} "
+                "AND pair_remote_id = ? AND pair_local_id = ? AND pair_kind = ?)",
+                tuple(claim) + tuple(claim) + tuple(pair))
+            return True
+        except Exception as e:
+            logger.LOGGER(f'Failed to remove a proof of a descriptor claim: {e}')
             return False
 
     def get_descriptor_claims_needing(self, remote_id: str, local_id: str,
@@ -6215,9 +6234,9 @@ class SQLConnection(metaclass=Singleton):
     def list_descriptor_claim_basis(self) -> List[dict]:
         """Every basis row. ``[]`` when the table cannot be read."""
         return self._list_descriptor_table(
-            "SELECT claim_remote_id, claim_local_id, claim_kind, "
+            "SELECT claim_remote_id, claim_local_id, claim_kind, proof, "
             "pair_remote_id, pair_local_id, pair_kind FROM descriptor_claim_basis "
-            "ORDER BY claim_remote_id, claim_local_id, claim_kind, "
+            "ORDER BY claim_remote_id, claim_local_id, claim_kind, proof, "
             "pair_remote_id, pair_local_id, pair_kind")
 
     def list_descriptor_claim_sources(self) -> List[dict]:

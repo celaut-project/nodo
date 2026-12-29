@@ -17,20 +17,24 @@ Rules:
   the second descriptor from the first one, and each pair of the derivation must be a
   pair that the node accepts. A pair that the node does not accept yet makes the claim
   wait in memory. The node verifies it again after each new claim;
-* the basis of a derived claim is a list of claims. If the node removes one of them, it
-  removes the derived claims that need it (``cascade``). Then it verifies again the
+* each derivation of a claim is one proof. The basis of a proof is a list of claims. If
+  the node removes one of them, it removes the proof. A derived claim stays while at
+  least one of its proofs holds (``cascade``). Then the node verifies again the
   derivations that it built, because another claim can give the same basis;
-* the ``reputation`` of a claim whose ``trust`` is ``derived`` is the one of the weakest
-  claim of its basis (``score_derived``). A ``root`` claim of a basis counts 1. So a
-  derived claim never counts more than a claim that it needs.
+* the value of a proof is the lowest reputation of its basis. A ``root`` claim of a basis
+  counts 1. The ``reputation`` of a claim whose ``trust`` is ``derived`` is the best value
+  of its proofs (``score_derived``). A claim that only a cycle of proofs supports counts
+  0.
 """
 from __future__ import annotations
 
+import hashlib
+import heapq
 import re
 import threading
 import time
 from collections import OrderedDict
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from google.protobuf.message import DecodeError
 
@@ -234,29 +238,41 @@ def remove_claim(remote_id: str, local_id: str, kind: str,
 
 def cascade(removed: Sequence[Tuple[str, str, str]],
             sql: Optional[SQLConnection] = None) -> List[Tuple[str, str, str]]:
-    """Remove the derived claims that need a removed claim. ``removed`` are keys
+    """Remove the proofs that need a removed claim. ``removed`` are keys
     ``(remote_id, local_id, kind)`` of claims that are not in the table any more.
 
-    A claim that needs a removed claim loses its basis rows and its source
-    ``derivation``. It stays if it has another source. Else the node removes it, and then
-    the claims that need it, and so on. After that, the node verifies again the
-    derivations that it built for these claims. A derivation that has another basis
-    passes. The others wait, within the limits of the list (``_trim``). Give the keys of the
-    claims that the cascade removed."""
+    Then remove the source ``derivation`` of each claim that needs a removed claim,
+    directly or not, and has no proof left that holds. A proof holds if each claim of its
+    basis has a direct source or a proof that holds, so a cycle does not hold itself. The
+    claim stays if it has another source. Else the node removes it, and the proofs that
+    need it. After that, the node verifies again the derivations that it built for the
+    claims that lost a proof. A derivation that has another basis passes. The others wait,
+    within the limits of the list (``_trim``). Give the keys of the claims that the
+    cascade removed."""
     sql = sql or SQLConnection()
     gone: List[Tuple[str, str, str]] = []
     with _LOCK:
+        dependents: Set[tuple] = set()
         queue = list(removed)
-        touched = set()
         while queue:
-            remote, local, kind = queue.pop()
-            for row in sql.get_descriptor_claims_needing(remote, local, kind):
-                key = (row["remote_id"], row["local_id"], row["kind"])
-                touched.add((key[0], key[1]))
-                sql.delete_descriptor_claim_basis(*key)
-                if _remove_source(*key, DERIVATION, sql)[0]:
-                    gone.append(key)
+            for key in _claims_needing(queue.pop(), sql):
+                if key not in dependents:
+                    dependents.add(key)
                     queue.append(key)
+        lost = _remove_proofs(removed, sql)
+        holding = _values_of_claims(sql)
+        unheld = sorted(dependents - holding.keys())
+        for key in unheld:
+            sql.delete_descriptor_claim_basis(*key)
+            if _remove_source(*key, DERIVATION, sql)[0]:
+                gone.append(key)
+        lost |= _remove_proofs(unheld, sql)
+        # A claim with a direct source can have no proof now.
+        with_basis = _claims_with_basis(sql)
+        for key in lost - set(unheld):
+            if key not in with_basis:
+                _remove_source(*key, DERIVATION, sql)
+        touched = {(remote, local) for remote, local, _ in lost | set(unheld)}
         for key, value in list(_BUILT.items()):
             first, second, _, local_ids = value
             local_id, remote_id = (first, second) if first in local_ids else (second, first)
@@ -270,46 +286,82 @@ def cascade(removed: Sequence[Tuple[str, str, str]],
     return gone
 
 
+def _claims_needing(pair: tuple, sql: SQLConnection) -> List[tuple]:
+    return [(row["remote_id"], row["local_id"], row["kind"])
+            for row in sql.get_descriptor_claims_needing(*pair)]
+
+
+def _remove_proofs(pairs: Sequence[tuple], sql: SQLConnection) -> Set[tuple]:
+    """Remove each proof that needs a claim of ``pairs``. Give the claims that lost one."""
+    lost: Set[tuple] = set()
+    for pair in pairs:
+        for key in _claims_needing(pair, sql):
+            sql.delete_descriptor_claim_proofs(key, pair)
+            lost.add(key)
+    return lost
+
+
+def _claims_with_basis(sql: SQLConnection) -> Set[tuple]:
+    """The claims that have one proof or more."""
+    return {(row["claim_remote_id"], row["claim_local_id"], row["claim_kind"])
+            for row in sql.list_descriptor_claim_basis()}
+
+
+def _values_of_claims(sql: SQLConnection) -> Dict[tuple, float]:
+    """The reputation of each claim that holds: a claim with a direct source, or a derived
+    claim with a proof whose claims all hold. A claim that is not in the result has no
+    such proof.
+
+    A ``root`` claim counts 1, and a claim with no reputation counts 0. A derived claim
+    counts the best of its proofs, and a proof counts the lowest claim of its basis. The
+    values start at the direct claims and go from the highest to the lowest, so the first
+    proof that is complete for a claim is its best one, and a cycle adds nothing."""
+    heap: List[Tuple[float, tuple]] = []  # (-value, claim)
+    derived: Set[tuple] = set()
+    for row in sql.list_descriptor_claims():
+        key = (row["remote_id"], row["local_id"], row["kind"])
+        if row["trust"] == DERIVED:
+            derived.add(key)
+        else:
+            value = 1.0 if row["trust"] == ROOT else float(row["reputation"] or 0.0)
+            heap.append((-value, key))
+    # A proof is (claim, name of the proof).
+    missing: Dict[tuple, int] = {}
+    used_by: Dict[tuple, list] = {}
+    for row in sql.list_descriptor_claim_basis():
+        claim = (row["claim_remote_id"], row["claim_local_id"], row["claim_kind"])
+        if claim not in derived:
+            continue
+        proof = (claim, row["proof"])
+        missing[proof] = missing.get(proof, 0) + 1
+        used_by.setdefault(
+            (row["pair_remote_id"], row["pair_local_id"], row["pair_kind"]), []).append(proof)
+    heapq.heapify(heap)
+    values: Dict[tuple, float] = {}
+    while heap:
+        negative, key = heapq.heappop(heap)
+        if key in values:
+            continue
+        values[key] = -negative
+        for proof in used_by.get(key, ()):
+            missing[proof] -= 1
+            if not missing[proof]:
+                # ``key`` is the lowest claim of this proof.
+                heapq.heappush(heap, (negative, proof[0]))
+    return values
+
+
 def score_derived(sql: Optional[SQLConnection] = None) -> None:
-    """Write the ``reputation`` of each claim whose ``trust`` is ``derived``: the lowest
-    one of the claims of its basis. A ``root`` claim of a basis counts 1, and a claim with
-    no reputation counts 0. A derived claim of a basis counts with its own result. Claims
-    that have only each other as a basis (a cycle) get 0."""
+    """Write the ``reputation`` of each claim whose ``trust`` is ``derived``
+    (``_values_of_claims``). A claim that does not hold gets 0."""
     sql = sql or SQLConnection()
     with _LOCK:
-        values: Dict[tuple, float] = {}
-        derived: Dict[tuple, dict] = {}
-        for row in sql.list_descriptor_claims():
-            key = (row["remote_id"], row["local_id"], row["kind"])
-            if row["trust"] == DERIVED:
-                derived[key] = row
-            else:
-                values[key] = 1.0 if row["trust"] == ROOT else float(row["reputation"] or 0.0)
-        if not derived:
-            return
-        basis: Dict[tuple, set] = {}
-        for row in sql.list_descriptor_claim_basis():
-            claim = (row["claim_remote_id"], row["claim_local_id"], row["claim_kind"])
-            if claim in derived:
-                basis.setdefault(claim, set()).add(
-                    (row["pair_remote_id"], row["pair_local_id"], row["pair_kind"]))
-        # A claim is ready when each derived claim of its basis has its result.
-        missing = {key: sum(pair in derived for pair in basis.get(key, ())) for key in derived}
-        needed_by: Dict[tuple, list] = {}
-        for key in derived:
-            for pair in basis.get(key, ()):
-                needed_by.setdefault(pair, []).append(key)
-        ready = [key for key, count in missing.items() if not count]
-        while ready:
-            key = ready.pop()
-            values[key] = min(
-                (values.get(pair, 0.0) for pair in basis.get(key, ())), default=0.0)
-            for claim in needed_by.get(key, ()):
-                missing[claim] -= 1
-                if not missing[claim]:
-                    ready.append(claim)
+        values = _values_of_claims(sql)
         changed = False
-        for key, row in derived.items():
+        for row in sql.list_descriptor_claims():
+            if row["trust"] != DERIVED:
+                continue
+            key = (row["remote_id"], row["local_id"], row["kind"])
             value = values.get(key, 0.0)
             if row["reputation"] != value:
                 sql.update_descriptor_claim(*key, DERIVED, value)
@@ -499,31 +551,33 @@ def _verify(first: str, second: str, pairs: tuple, local: frozenset,
     if first == second or (first in local) == (second in local):
         return REFUSED
     local_id, remote_id = (first, second) if first in local else (second, first)
-    basis: List[tuple] = []
-    waits = False
+    # A formal does not say which part of it a subset follows, so each of the three
+    # claims needs each pair to be equal: they have the same basis.
+    needs: Set[tuple] = set()
     for old, new in pairs:
         if old == new:
             continue
         keys = _basis_of_pair(old, new, sql)
         if keys is None:
-            waits = True
-        else:
-            basis.append((old, new, keys))
-    if waits:
-        return WAITING
+            return WAITING
+        needs.update(keys)
+    # The name of the proof. Two derivations that need the same claims are one proof.
+    proof = hashlib.sha256(repr(sorted(needs)).encode()).hexdigest()
     with _LOCK:
         try:
             for kind in (EQUAL, REMOTE_SUBSET, LOCAL_SUBSET):
                 add_claim(remote_id, local_id, kind, DERIVATION, sql=sql, retry=False)
-                for _, _, keys in basis:
-                    for pair in keys:
-                        if not sql.put_descriptor_claim_basis(
-                                (remote_id, local_id, kind), pair):
-                            raise ClaimRefused("the node could not store a basis row")
+                for pair in sorted(needs):
+                    if not sql.put_descriptor_claim_basis(
+                            (remote_id, local_id, kind), pair, proof):
+                        raise ClaimRefused("the node could not store a basis row")
         except ClaimRefused:
-            # Do not keep a derived claim without its full basis.
+            # Do not keep a proof without its full basis, or a derived claim without a
+            # proof.
             for kind in (EQUAL, REMOTE_SUBSET, LOCAL_SUBSET):
-                _remove_source(remote_id, local_id, kind, DERIVATION, sql)
+                sql.delete_descriptor_claim_basis(remote_id, local_id, kind, proof)
+                if (remote_id, local_id, kind) not in _claims_with_basis(sql):
+                    _remove_source(remote_id, local_id, kind, DERIVATION, sql)
             return REFUSED
     return VERIFIED
 

@@ -93,7 +93,7 @@ class DatabaseTests(unittest.TestCase):
         for claim in (old, new):
             self.sql.insert_descriptor_claim(*claim, dc.ROOT)
             self.sql.put_descriptor_claim_source(*claim, dc.OPERATOR)
-        self.sql.put_descriptor_claim_basis(old, old)
+        self.sql.put_descriptor_claim_basis(old, old, "p")
         with redirect_stdout(io.StringIO()):
             create_tables(self.connection.cursor())
         self.assertEqual([r["remote_id"] for r in self.sql.list_descriptor_claims()], [new[0]])

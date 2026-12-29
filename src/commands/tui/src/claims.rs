@@ -1,7 +1,7 @@
 //! The CLAIMS page: the claims of synonym and of subset between descriptors.
 //!
-//! The node keeps three tables: the claims, the claims that each derived claim needs
-//! (the basis), and the sources of each claim. The page shows the three with the same
+//! The node keeps three tables: the claims, the claims that each proof of a derived claim
+//! needs (the basis), and the sources of each claim. The page shows the three with the same
 //! columns as `nodo claims list`.
 //!
 //! The page reads them with `nodo claims list --json`, as a child process off the UI
@@ -41,12 +41,14 @@ pub struct Claim {
     pub updated_at: String,
 }
 
-/// One row of `descriptor_claim_basis`: a claim, and one pair that it needs.
+/// One row of `descriptor_claim_basis`: a claim, one of its proofs, and one pair that
+/// this proof needs.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Basis {
     pub claim_remote_id: String,
     pub claim_local_id: String,
     pub claim_kind: String,
+    pub proof: String,
     pub pair_remote_id: String,
     pub pair_local_id: String,
     pub pair_kind: String,
@@ -98,6 +100,7 @@ pub fn parse_tables(output: &str) -> Result<Tables, String> {
             claim_remote_id: field_text(row, "claim_remote_id"),
             claim_local_id: field_text(row, "claim_local_id"),
             claim_kind: field_text(row, "claim_kind"),
+            proof: field_text(row, "proof"),
             pair_remote_id: field_text(row, "pair_remote_id"),
             pair_local_id: field_text(row, "pair_local_id"),
             pair_kind: field_text(row, "pair_kind"),
@@ -360,13 +363,14 @@ const CLAIM_COLUMNS: [Column; 6] = [
     Column::new("Updated", Constraint::Min(16), 10, 4),
 ];
 
-const BASIS_COLUMNS: [Column; 6] = [
+const BASIS_COLUMNS: [Column; 7] = [
     Column::new("Claim remote", Constraint::Length(17), 12, 0),
     Column::new("Kind", Constraint::Length(14), 8, 1),
     Column::new("Claim local", Constraint::Length(17), 12, 2),
-    Column::new("Pair remote", Constraint::Length(17), 12, 3),
-    Column::new("Pair kind", Constraint::Length(14), 9, 4),
-    Column::new("Pair local", Constraint::Min(17), 12, 5),
+    Column::new("Proof", Constraint::Length(8), 6, 3),
+    Column::new("Pair remote", Constraint::Length(17), 12, 4),
+    Column::new("Pair kind", Constraint::Length(14), 9, 5),
+    Column::new("Pair local", Constraint::Min(17), 12, 6),
 ];
 
 const SOURCE_COLUMNS: [Column; 6] = [
@@ -401,6 +405,7 @@ fn basis_row(row: &Basis) -> (Vec<TextCell>, Style) {
         short_id(&row.claim_remote_id).into(),
         row.claim_kind.clone().into(),
         short_id(&row.claim_local_id).into(),
+        row.proof.chars().take(8).collect::<String>().into(),
         short_id(&row.pair_remote_id).into(),
         row.pair_kind.clone().into(),
         short_id(&row.pair_local_id).into(),
@@ -563,7 +568,7 @@ mod tests {
             r#"{{"claims":[
 {{"remote_id":"{ROOT}","local_id":"{LOCAL}","kind":"equal","trust":"root","reputation":null,"updated_at":"2026-12-20 10:00:00"}},
 {{"remote_id":"{OTHER}","local_id":"{LOCAL}","kind":"local_subset","trust":"derived","reputation":0.5,"updated_at":"2026-12-20 11:00:00"}}],
-"basis":[{{"claim_remote_id":"{OTHER}","claim_local_id":"{LOCAL}","claim_kind":"local_subset","pair_remote_id":"{ROOT}","pair_local_id":"{LOCAL}","pair_kind":"equal"}}],
+"basis":[{{"claim_remote_id":"{OTHER}","claim_local_id":"{LOCAL}","claim_kind":"local_subset","proof":"0f1e2d3c","pair_remote_id":"{ROOT}","pair_local_id":"{LOCAL}","pair_kind":"equal"}}],
 "sources":[
 {{"remote_id":"{ROOT}","local_id":"{LOCAL}","kind":"equal","source":"operator","note":"same bytes","created_at":"2026-12-20 10:00:00"}},
 {{"remote_id":"{ROOT}","local_id":"{LOCAL}","kind":"equal","source":"opinion","note":null,"created_at":"2026-12-20 10:30:00"}},
@@ -579,6 +584,7 @@ mod tests {
         assert_eq!(tables.sources.len(), 3);
         assert_eq!(tables.claims[0].reputation, None);
         assert_eq!(tables.claims[1].reputation, Some(0.5));
+        assert_eq!(tables.basis[0].proof, "0f1e2d3c");
         assert_eq!(tables.basis[0].pair_kind, "equal");
         assert_eq!(tables.sources[0].note, "same bytes");
         assert_eq!(tables.sources[1].note, "");

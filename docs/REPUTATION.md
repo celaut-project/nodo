@@ -969,21 +969,31 @@ The limits of the node that answers are `reputation.OBJECT_CALLS_PER_CLIENT_PER_
 
 ### Reputation of a derived claim
 
-The node builds a derived claim from a derivation and from the claims that it already accepts
-(its basis). No publisher gives it an opinion score. Its reputation is the lowest reputation of
-its basis, with no reduction: the check of a derivation is exact, so it matches or it does not.
-A `root` claim of the basis counts 1. A derived claim can be the basis of another one, and it
-counts with its own reputation. A derived claim never counts more than a claim that it needs.
-A claim that also has a direct source (`operator`, `opinion` or `service`) is not `derived`.
+The node builds a derived claim from a derivation and from the claims that it already accepts.
+No publisher gives it an opinion score. Each derivation of the claim is one **proof**, and the
+**basis** of a proof is the claims that this derivation needs. The node keeps the basis of each
+proof apart.
+
+The value of a proof is the lowest reputation of its basis, with no reduction: the check of a
+derivation is exact, so it matches or it does not. A `root` claim of a basis counts 1. A derived
+claim can be in a basis, and it counts with its own reputation. The reputation of a derived claim
+is the best value of its proofs. A claim that also has a direct source (`operator`, `opinion` or
+`service`) is not `derived`.
+
+The three claims of one derivation (`equal`, `remote_subset` and `local_subset`) have the same
+basis. A formal does not say which part of it a subset follows, so the node needs each pair of
+the derivation to be equal, for each of the three claims.
 
 The node calculates these numbers again after each write of a claim and on each refresh of the
 claims from the off-chain indexer.
 
-If a claim has more than one derivation, the node merges their bases into one. A cycle in that
-union reads 0.
+Proofs can make a cycle: one proof of A needs B, and one proof of B needs A. A proof that needs
+its own claim, directly or not, adds nothing to it. The node calculates the values from the
+direct claims, so a claim that only a cycle supports reads 0.
 
-The number does not change which claims the node accepts: a derived claim is in the table
-while its basis is.
+A derived claim stays while at least one of its proofs holds. When the node removes a claim, it
+removes each proof that needs it. A derived claim that then has only a cycle, or no proof, leaves
+the table too.
 
 ## Succession of an identity
 

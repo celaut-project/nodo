@@ -992,18 +992,20 @@ TABLES = {
             PRIMARY KEY (remote_id, local_id, kind)
         )
     ''',
-    # The claims that a derived claim needs: one row for each pair of its derivation.
-    # If a pair is removed, the node removes the claims that need it. The key of a
-    # claim is its three columns, so each side has three columns here.
+    # The claims that a derived claim needs. Each derivation of a claim is one proof,
+    # and `proof` names it: one row for each claim that the proof needs. If one of them
+    # is removed, the node removes the whole proof, and the claim too if no proof holds.
+    # The key of a claim is its three columns, so each side has three columns here.
     "descriptor_claim_basis": '''
         CREATE TABLE IF NOT EXISTS descriptor_claim_basis (
             claim_remote_id TEXT NOT NULL,
             claim_local_id TEXT NOT NULL,
             claim_kind TEXT NOT NULL CHECK( claim_kind IN ('equal', 'remote_subset', 'local_subset') ),
+            proof TEXT NOT NULL,
             pair_remote_id TEXT NOT NULL,
             pair_local_id TEXT NOT NULL,
             pair_kind TEXT NOT NULL CHECK( pair_kind IN ('equal', 'remote_subset', 'local_subset') ),
-            PRIMARY KEY (claim_remote_id, claim_local_id, claim_kind,
+            PRIMARY KEY (claim_remote_id, claim_local_id, claim_kind, proof,
                          pair_remote_id, pair_local_id, pair_kind)
         )
     ''',

@@ -80,8 +80,8 @@ class DescriptorClaimTablesTests(unittest.TestCase):
     def test_basis_refuses_a_wrong_kind_on_each_side(self):
         sql = (
             "INSERT INTO descriptor_claim_basis (claim_remote_id, claim_local_id, "
-            "claim_kind, pair_remote_id, pair_local_id, pair_kind) "
-            f"VALUES ('{REMOTE}', '{LOCAL}', ?, '{REMOTE}', '{LOCAL}', ?)"
+            "claim_kind, proof, pair_remote_id, pair_local_id, pair_kind) "
+            f"VALUES ('{REMOTE}', '{LOCAL}', ?, 'p', '{REMOTE}', '{LOCAL}', ?)"
         )
         self.db.execute(sql, ("equal", "local_subset"))
         with self.assertRaises(sqlite3.IntegrityError):

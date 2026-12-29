@@ -92,7 +92,7 @@ class DescriptorClaimsTests(unittest.TestCase):
         self.add(source=dc.OPERATOR)
         self.add(source=dc.OPINION)
         self.connection.execute(
-            "INSERT INTO descriptor_claim_basis VALUES (?, ?, 'equal', ?, ?, 'equal')",
+            "INSERT INTO descriptor_claim_basis VALUES (?, ?, 'equal', 'p', ?, ?, 'equal')",
             (REMOTE, LOCAL, OTHER, OTHER))
         self.connection.commit()
         self.assertTrue(dc.remove_claim(REMOTE, LOCAL, "equal", self.sql))

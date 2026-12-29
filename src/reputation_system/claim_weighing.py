@@ -25,7 +25,7 @@ supports the three kinds. A subset supports one kind. The two weights are scores
 fall below the score to leave. Only the source ``opinion`` changes. A source ``operator``
 (``root``) stays.
 
-A derived claim has no opinion score. Its reputation is the lowest one of its basis
+A derived claim has no opinion score. Its reputation is the best value of its proofs
 (``descriptor_claims.score_derived``).
 """
 from __future__ import annotations

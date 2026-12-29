@@ -3,8 +3,8 @@
 A claim says that a remote descriptor is equal to a local one, or that one is a subset of
 the other. The id of a descriptor is its local hash. A person can give the local hash, or,
 for a descriptor file of the contract, its name (``folder/name``) or its file id. The node
-keeps three tables: the claims, the claims that each derived claim needs (the basis), and
-the sources of each claim.
+keeps three tables: the claims, the claims that each proof of a derived claim needs (the
+basis), and the sources of each claim.
 
 Four subcommands:
 
@@ -60,7 +60,7 @@ def read_tables(connection) -> dict:
         if not catalogue.table_exists(connection, table):
             tables[name] = []
             continue
-        rows = connection.execute(f"SELECT * FROM {table} ORDER BY 1, 2, 3").fetchall()
+        rows = connection.execute(f"SELECT * FROM {table} ORDER BY 1, 2, 3, 4").fetchall()
         tables[name] = [dict(row) for row in rows]
     return tables
 

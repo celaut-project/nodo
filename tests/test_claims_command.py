@@ -110,7 +110,8 @@ class ClaimsCommandTests(unittest.TestCase):
         sql = SQLConnection()
         sql.insert_descriptor_claim(OTHER, LOCAL, "equal", "derived", None)
         sql.put_descriptor_claim_source(OTHER, LOCAL, "equal", dc.DERIVATION, None)
-        sql.put_descriptor_claim_basis((OTHER, LOCAL, "equal"), (REMOTE, LOCAL, "equal"))
+        sql.put_descriptor_claim_basis(
+            (OTHER, LOCAL, "equal"), (REMOTE, LOCAL, "equal"), "p")
         ok, _ = self._json("remove", REMOTE, LOCAL, "--kind", "equal")
         self.assertTrue(ok)
         self.assertEqual(sql.list_descriptor_claims(), [])
