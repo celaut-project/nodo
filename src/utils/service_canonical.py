@@ -59,13 +59,21 @@ def _enforce(data, descriptor, what: str) -> None:
     try:
         check(descriptor, data)
     except NotCanonical as e:
-        message = (f"{what} is not the canonical encoding ({e}). The id of a service is the "
-                   f"hash of its bytes, so the same service would have other ids. "
-                   f"See docs/CANONICAL_ENCODING.md.")
-        if mode == WARN:
-            log.LOGGER(f"{message} Kept because {SETTING} is {WARN}.")
-            return
-        raise ServiceNotCanonical(f"{message} Set {SETTING} to {WARN} to keep it anyway.") from e
+        _not_canonical(what, e)
+
+
+def _not_canonical(what: str, why) -> None:
+    """Refuse or log, as ``misc.CANONICAL_SERVICE`` says."""
+    mode = policy()
+    if mode == OFF:
+        return
+    message = (f"{what} is not the canonical encoding ({why}). The id of a service is the "
+               f"hash of its bytes, so the same service would have other ids. "
+               f"See docs/CANONICAL_ENCODING.md.")
+    if mode == WARN:
+        log.LOGGER(f"{message} Kept because {SETTING} is {WARN}.")
+        return
+    raise ServiceNotCanonical(f"{message} Set {SETTING} to {WARN} to keep it anyway.")
 
 
 def spec_file(service_path: Union[str, os.PathLike]) -> str:
@@ -137,6 +145,27 @@ def enforce_bibliography_path(service_path: Union[str, os.PathLike], what: Optio
         raise ServiceNotCanonical(
             f"The specification of the service cannot be read to check it ({e}).") from e
     enforce_bibliography(service, what)
+
+
+def block_inline_texts(service_path: Union[str, os.PathLike], what: Optional[str] = None) -> None:
+    """Move the big texts that a received service has inline to blocks
+    (``descriptor_blocks.block_inline_texts``), so that no later step holds them in memory.
+    Call it before the checks of the specification. The expanded bytes, and thus the id, do
+    not change.
+
+    Raises :class:`ServiceNotCanonical` for bytes that cannot be read as a service. A length
+    with extra bytes on the way to a big text is a matter of ``misc.CANONICAL_SERVICE``: if
+    the node keeps such a service, its texts stay inline.
+    """
+    from src.utils import descriptor_blocks, wire_texts
+    from src.utils.block_tree import InvalidBlockIdError
+    what = what or f"The specification of the service at {service_path}"
+    try:
+        descriptor_blocks.block_inline_texts(service_path)
+    except wire_texts.NotMinimal as e:
+        _not_canonical(what, e)
+    except (wire_texts.WireError, InvalidBlockIdError) as e:
+        raise ServiceNotCanonical(f"{what} cannot be read: {e}") from e
 
 
 def enforce_spec_path(service_path: Union[str, os.PathLike], what: Optional[str] = None) -> None:

@@ -1,4 +1,5 @@
 from __future__ import annotations
+import contextlib
 import os
 import shutil
 from typing import Optional, Set
@@ -204,6 +205,9 @@ def _import(path: str, integrity_hash: Optional[str], keep_metadata: bool,
         # The id of a service is the hash of its bytes, so they must be the canonical encoding
         # (docs/CANONICAL_ENCODING.md). `misc.CANONICAL_SERVICE: warn` imports it anyway.
         try:
+            # A filesystem that was not stored has its length only in the session.
+            with omit_session(session) if session else contextlib.nullcontext():
+                service_canonical.block_inline_texts(service_dir, "The service to import")
             service_canonical.enforce_spec_path(service_dir, "The service to import")
             service_canonical.enforce_bibliography_path(service_dir, "The service to import")
         except service_canonical.ServiceNotCanonical as e:
