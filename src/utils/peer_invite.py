@@ -192,7 +192,8 @@ def _tag_of_host(host: str) -> Optional[str]:
 
 
 def build_invite(signed) -> bytes:
-    """The invitation to the node of ``signed``, a ``Signed`` Peer.
+    """The invitation to the node of ``signed``, a ``Signed`` Peer, or the
+    ``descriptor_blocks.SignedBlocks`` that this node signed.
 
     The key is the signer of the body, and the addresses are those of the Peer in its
     content. The invitation does not verify the signature: the node that reads the
@@ -201,12 +202,15 @@ def build_invite(signed) -> bytes:
     whose host is not an IP, an onion name or a valid DNS name is left out.
     """
     from protos import celaut_pb2
-    try:
-        body = celaut_pb2.Signed.Body.FromString(signed.body)
-        peer = celaut_pb2.Peer.FromString(body.content)
-    except Exception:
-        raise InviteError("The announcement of the node does not parse.")
-    public_key = bytes(body.signer)
+    if hasattr(signed, "signer"):  # SignedBlocks: its body is not in memory.
+        public_key, peer = bytes(signed.signer), signed.content
+    else:
+        try:
+            body = celaut_pb2.Signed.Body.FromString(signed.body)
+            peer = celaut_pb2.Peer.FromString(body.content)
+        except Exception:
+            raise InviteError("The announcement of the node does not parse.")
+        public_key = bytes(body.signer)
     if len(public_key) != PUBLIC_KEY_LENGTH:
         if len(public_key) > MAX_QR_BYTES:
             raise InviteError(

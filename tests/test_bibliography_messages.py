@@ -395,7 +395,7 @@ class PoWRequiredTests(MessageCase):
     def test_the_two_orders_give_the_same_rule(self):
         from src.gateway import client_pow
         required = over_the_wire(client_pow.required_message(
-            "c", 3, expires_at=1600, issued_at=1000))
+            "c", 3, expires_at=1600, issued_at=1000).message())
         self.assert_written(required)
         rule = descriptor_file.load_message("proof_of_work/blake2b-trailing-zeros.descriptor")
         for message in (required, reversed_bibliography(required)):

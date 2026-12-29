@@ -75,9 +75,10 @@ def without_load(offer: celaut_pb2.EstimatedCost) -> celaut_pb2.EstimatedCost:
 
 
 def seal(offer: celaut_pb2.EstimatedCost, valid_until: int,
-         service_id: Optional[str]) -> Optional[celaut_pb2.Signed]:
+         service_id: Optional[str]):
     """``offer`` for the service ``service_id`` (hex), valid until ``valid_until``, signed by
-    this node (a ``Signed``). Each call gives another ``nonce``.
+    this node: a ``descriptor_blocks.SignedBlocks``, which only goes on the wire. Each call
+    gives another ``nonce``.
 
     With ``valid_until`` 0 or not a time, or with no load in the offer, the node keeps no
     price: the signed offer has ``valid_until`` 0 and no load. None when the node has no
@@ -97,7 +98,7 @@ def seal(offer: celaut_pb2.EstimatedCost, valid_until: int,
         content.ClearField("service_id")
     else:
         content.service_id.CopyFrom(named)
-    return signed.wrap(content)
+    return signed.wrap_blocks(content)
 
 
 def content(offer) -> Optional[celaut_pb2.EstimatedCost]:

@@ -81,7 +81,7 @@ class SimulatedPaymentTests(unittest.TestCase):
                         mock.patch.object(payment_process, "sc", connection), \
                         mock.patch.object(payment_process, "_donation_accrual"), \
                         mock.patch.object(payment_process, "_manager_module") as manager_module:
-                    payment = payment_process.payment_message("token", 1000, contract)
+                    payment = payment_process.payment_message("token", 1000, contract).message()
                     accepted = payment_process.validate_payment_process(
                         amount=1000, ledger=payment.contract.ledger,
                         contract=protocol_id(simulator.protocol()), script=SCRIPT,

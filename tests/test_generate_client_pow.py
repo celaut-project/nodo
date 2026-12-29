@@ -355,6 +355,8 @@ class GenerateClientTests(unittest.TestCase):
 
         response = manager.generate_client_or_pow_required(client_seed=client_id)
 
+        response = response.message()
+
         self.assertIsInstance(response, celaut_pb2.PoWRequired)
         self.assertEqual(response.difficulty, 1)
         from src.utils import descriptor_file
@@ -374,6 +376,8 @@ class GenerateClientTests(unittest.TestCase):
         with patch.object(manager, "work_free_clients", return_value=0):
             response = manager.generate_client_or_pow_required(client_seed=_client_id())
 
+        response = response.message()
+
         self.assertIsInstance(response, celaut_pb2.PoWRequired)
         self.assertEqual(response.difficulty, 1)
         self.assertEqual(self.created, [])
@@ -382,7 +386,7 @@ class GenerateClientTests(unittest.TestCase):
         self.client_count = 500
         client_id = _client_id()
 
-        response = manager.generate_client_or_pow_required(client_seed=client_id)
+        response = manager.generate_client_or_pow_required(client_seed=client_id).message()
 
         self.assertEqual(parse_and_verify_challenge(response.challenge, SECRET)[0], client_id)
 
@@ -390,7 +394,8 @@ class GenerateClientTests(unittest.TestCase):
         for count, expected in ((500, 1), (1000, 2), (1500, 3)):
             with self.subTest(clients=count):
                 self.client_count = count
-                response = manager.generate_client_or_pow_required(client_seed=_client_id())
+                response = manager.generate_client_or_pow_required(
+                    client_seed=_client_id()).message()
                 self.assertEqual(response.difficulty, expected)
                 # And the same number is what the challenge will be checked against.
                 self.assertEqual(
@@ -513,7 +518,8 @@ class GenerateClientTests(unittest.TestCase):
         self.client_count = 500
         client_id = _client_id()
 
-        challenge = manager.generate_client_or_pow_required(client_seed=client_id).challenge
+        challenge = manager.generate_client_or_pow_required(
+            client_seed=client_id).message().challenge
         self.assertEqual(self.created, [])
         self.assertEqual(self.existing, set())
 
@@ -569,6 +575,7 @@ class GenerateClientTests(unittest.TestCase):
         client_id = uuid4().hex
 
         first = manager.generate_client_or_pow_required(client_seed=client_id)
+        first = first.message()
         self.assertIsInstance(first, celaut_pb2.PoWRequired)
         self.assertEqual(first.difficulty, 2)
 

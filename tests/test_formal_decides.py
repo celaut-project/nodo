@@ -845,7 +845,7 @@ class PaymentEndToEndTests(_Database):
 
             def payable(channel, payment, client_id):
                 with mock.patch.object(gateway, "parse_with_client_skipping",
-                                       side_effect=parsed(form(payment), client_id)):
+                                       side_effect=parsed(form(payment.message()), client_id)):
                     list(gateway.Gateway.Payable(mock.MagicMock(), iter(()), mock.MagicMock()))
 
             def deposit_token(channel, client_id):
@@ -936,7 +936,7 @@ class MessageOrderTests(unittest.TestCase):
 
     def test_a_payment(self):
         contract = _contract(_ledger(MAINNET))
-        self.check(payment_process.payment_message("token", 5, contract), {
+        self.check(payment_process.payment_message("token", 5, contract).message(), {
             "the bibliography": (payment_process.payment_bibliography_error, None),
             "the contract": (lambda m: self._contracts([m], m.bibliography), self.CONTRACTS),
             "the protocol": (lambda m: sha3_256(contract_protocol_id(

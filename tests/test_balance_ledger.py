@@ -32,11 +32,16 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 
 
+def _signed(**kwargs):
+    """The ``Signed`` of ``balance_statement.answer``, as its caller gets it."""
+    return balance_statement.answer(**kwargs).message()
+
+
 def _answer(**kwargs):
     """The statement in the ``Signed`` that ``balance_statement.answer`` gives. Its
     ``Signed`` is kept, so that ``_verify`` checks it."""
     from src.identity import statement_signature
-    signed = balance_statement.answer(**kwargs)
+    signed = _signed(**kwargs)
     statement = statement_signature.content_of(signed)
     statement_signature.remember(signed, statement)
     return statement
@@ -1224,14 +1229,14 @@ class SignedStatementTests(_Database):
                           movements=(ledger.Movement(ledger.START, 1000),))
 
     def test_the_answer_verifies_against_the_key_of_the_node(self):
-        signed = balance_statement.answer(caller="c1", from_seq=1)
+        signed = _signed(caller="c1", from_seq=1)
         statement = statement_signature.content_of(signed)
 
         self.assertEqual(ledger.hex_of(statement.account_ref), ledger.account_ref("c1"))
         self.assertTrue(balance_statement.verify(signed, self.peer_id))
 
     def test_a_changed_movement_breaks_the_signature(self):
-        signed = balance_statement.answer(caller="c1", from_seq=1)
+        signed = _signed(caller="c1", from_seq=1)
         statement = statement_signature.content_of(signed)
         statement.movements[0].amount.n = "999999"
 
@@ -1239,14 +1244,14 @@ class SignedStatementTests(_Database):
 
     def test_a_movement_that_is_dropped_breaks_the_signature(self):
         self.sc.move_balance("c1", -1, ledger.TOP_UP)
-        signed = balance_statement.answer(caller="c1", from_seq=1)
+        signed = _signed(caller="c1", from_seq=1)
         statement = statement_signature.content_of(signed)
         statement.movements.pop(0)
 
         self.assertFalse(balance_statement.verify(_signed_as(statement, signed), self.peer_id))
 
     def test_the_head_is_signed(self):
-        signed = balance_statement.answer(caller="c1", from_seq=0)
+        signed = _signed(caller="c1", from_seq=0)
         statement = statement_signature.content_of(signed)
         statement.head_hash.CopyFrom(ledger.to_hash("0" * 64))
 
@@ -1266,7 +1271,7 @@ class SignedStatementTests(_Database):
                              instance_token="a-token-that-is-a-secret")
         self.sc.bind_child("a-client-id-that-is-a-secret", 2, "a-token-that-is-a-secret")
 
-        signed = balance_statement.answer(caller="a-client-id-that-is-a-secret", from_seq=1)
+        signed = _signed(caller="a-client-id-that-is-a-secret", from_seq=1)
         statement = statement_signature.content_of(signed)
 
         wire = signed.SerializeToString()
@@ -1685,7 +1690,8 @@ class DescendantReadTests(_Database):
         # A read across two delegations: the near node checks the key of the node that
         # it asked, not the key of the far node (#631 review).
         far = balance_statement.celaut_pb2.BalanceStatement(head_seq=7)
-        signed = balance_statement._sign(balance_statement._relay(far, "ab" * 32))
+        signed = balance_statement._sign(
+            balance_statement._relay(far, "ab" * 32)).message()
         relayed = statement_signature.content_of(signed)
         self.assertTrue(relayed.relayed)
         self.assertEqual(ledger.hex_of(relayed.instance_ref), "ab" * 32)

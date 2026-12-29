@@ -167,7 +167,7 @@ class NoRealContractsTests(unittest.TestCase):
         self.assertIn("SIMULATE_PAYMENTS is on", output.getvalue())
 
     def _claim(self, contract, validator, token):
-        payment = payment_process.payment_message(token, 1000, contract)
+        payment = payment_process.payment_message(token, 1000, contract).message()
         ledger_tag = payment_process._ledger_tag(payment.contract.ledger, payment.bibliography)
         key = registry.MethodKey(ledger_tag, sha3_256(protocol_id(contract.protocol)).hexdigest(),
                                  "ERG")

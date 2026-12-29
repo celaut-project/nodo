@@ -574,6 +574,17 @@ class SignedBlocks:
         self.signature = signature
         self.body_id = body_id
 
+    @property
+    def signer(self) -> bytes:
+        """``Signed.Body.signer``."""
+        return self._signer
+
+    @property
+    def content(self):
+        """The message that was signed, in catalog form: the references of its descriptors
+        are not the ones of the body. For a reader of its other fields."""
+        return self._content
+
     def install(self) -> None:
         """Put the block of the body in the block directory, if it is not there."""
         block_id = self.body_id.hex()
@@ -633,6 +644,101 @@ def sign_blocks(content, signer: bytes, context,
         return made
     finally:
         shutil.rmtree(directory, ignore_errors=True)
+
+
+class TailBlocks:
+    """A message that has its bibliography as its last field (``Payment``,
+    ``PoWRequired``), with no text of a block in memory.
+
+    The message is in catalog form, with no bibliography. ``wire`` sends the bytes of
+    ``message``, in the same transport form. The bibliography is made one time, also for the
+    copies of :meth:`with_fields`, and again only if its block is gone.
+    """
+
+    def __init__(self, message):
+        fields = message.DESCRIPTOR.fields
+        if (message.bibliography or any(descriptor_file.nested_artifacts(message))
+                or max(f.number for f in fields) != message.DESCRIPTOR.fields_by_name[
+                    "bibliography"].number):
+            raise ValueError(f"A {type(message).__name__} cannot be sent in this form.")
+        self._catalog = message
+        # ``(head, holder, block id)``: the message with no bibliography and with the indexes
+        # of the bibliography, the message with the bibliography only, and the id of the
+        # block of ``holder``. Shared with the copies.
+        self._made: list = []
+        self._fields: dict = {}
+
+    def with_fields(self, **fields) -> "TailBlocks":
+        """This message with other values in fields that hold no descriptor."""
+        out = object.__new__(TailBlocks)
+        out._catalog, out._made = self._catalog, self._made
+        out._fields = {**self._fields, **fields}
+        return out
+
+    def _build(self) -> tuple:
+        """``(head, holder, block_id, directory)``. The caller removes ``directory``. The
+        last two are None if no text goes as a block: then ``holder`` has the texts."""
+        head = type(self._catalog)()
+        head.CopyFrom(self._catalog)
+        blocks: List[bytes] = []
+        entries, pointers = _blocked([head], blocks)
+        holder = type(head)()
+        holder.bibliography.extend(entries)
+        pointers += block_texts(holder, blocks)
+        if not pointers:
+            return head, holder, None, None
+        made = _multiblock(holder, blocks, pointers)
+        if made is None:
+            raise OSError("The block of a bibliography does not have the number of its pointers.")
+        return (head, holder, *made)
+
+    def _parts(self) -> tuple:
+        """``(head, block_id)``, with the block in the block directory."""
+        if self._made:
+            head, _, block_id = self._made[0]
+            if block_id is None:
+                return head, None
+            if _body_block_is_complete(block_id.hex()):
+                descriptor_limit.touch(_path(block_id.hex()))
+                if _body_block_is_complete(block_id.hex()):
+                    return head, block_id
+        head, holder, block_id, directory = self._build()
+        if block_id is not None:
+            try:
+                _install_directory(block_id, directory)
+            finally:
+                shutil.rmtree(directory, ignore_errors=True)
+        self._made[:] = [(head, holder, block_id)]
+        return head, block_id
+
+    def _head(self, head):
+        out = type(head)()
+        out.CopyFrom(head)
+        for name, value in self._fields.items():
+            setattr(out, name, value)
+        return out.SerializeToString()
+
+    def directory(self) -> Optional[Dir]:
+        """The transport form, or None if no text goes as a block. The caller removes the
+        directory."""
+        head, block_id = self._parts()
+        if block_id is None:
+            return None
+        first = self._head(head)
+        return _write_directory(first=first, block_id=block_id, positions=[], plain=first,
+                                message_type=type(head))
+
+    def message(self):
+        """The message, with its texts in memory."""
+        head, holder, block_id, directory = self._build()
+        if block_id is None:
+            tail = holder.SerializeToString()
+        else:
+            try:
+                tail = b"".join(read_multiblock_directory(directory, ignore_blocks=True))
+            finally:
+                shutil.rmtree(directory, ignore_errors=True)
+        return type(head).FromString(self._head(head) + tail)
 
 
 def _tail_to_wire(message) -> Optional[Dir]:
@@ -760,13 +866,14 @@ def to_wire(item) -> Optional[Dir]:
     - a message with the bibliography as its last field (``Payment``, ``PoWRequired``,
       ``Service``): the end of the message is a block.
     - a ``SignedBlocks``: a ``Signed`` that this node signed in the block form.
+    - a ``TailBlocks``: a message of the second kind above that this node writes.
     - a ``Dir`` of a message that has a bibliography (a service in the registry): the
       big texts are blocks beside the block of the filesystem.
 
     Other messages go as they are.
     """
     try:
-        if isinstance(item, SignedBlocks):
+        if isinstance(item, (SignedBlocks, TailBlocks)):
             return item.directory()
         if isinstance(item, Dir):
             return _dir_to_wire(item)
@@ -792,8 +899,8 @@ def wire(items):
     """
     if items is None or (isinstance(items, (list, tuple)) and not items):
         return items
-    if isinstance(items, (Message, Dir, SignedBlocks)):
-        if isinstance(items, (Dir, SignedBlocks)) or isinstance(items, celaut.Signed) or _has_bibliography(items):
+    if isinstance(items, (Message, Dir, SignedBlocks, TailBlocks)):
+        if isinstance(items, (Dir, SignedBlocks, TailBlocks)) or isinstance(items, celaut.Signed) or _has_bibliography(items):
             return _each([items])
         return items
     if isinstance(items, (bytes, str)) or not hasattr(items, "__iter__"):
@@ -805,7 +912,7 @@ def _each(items: Iterable) -> Iterator:
     for item in items:
         made = to_wire(item)
         if made is None:
-            if isinstance(item, SignedBlocks):
+            if isinstance(item, (SignedBlocks, TailBlocks)):
                 # The rule of each message: with no transport form, it goes inline.
                 # ``message`` makes the body again, on disk, so it raises if the cache
                 # directory cannot be written: the send then fails.

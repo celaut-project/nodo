@@ -552,7 +552,7 @@ class GatewayTests(unittest.TestCase):
         error = PaymentNotConfirmed(token=TOKEN, tx_id="tx-1", confirmations=0, wanted=3)
         from src.utils.utils import to_amount
 
-        payment = payment_process.payment_message(TOKEN, 1000, _declaration(1))
+        payment = payment_process.payment_message(TOKEN, 1000, _declaration(1)).message()
         with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=stand_in(payment)), \
                 mock.patch("src.gateway.client_gate.require_caller"), \
                 mock.patch.object(gateway, "validate_payment_process", side_effect=error):

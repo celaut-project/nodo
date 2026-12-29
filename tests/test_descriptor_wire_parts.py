@@ -85,7 +85,7 @@ class NoPartTests(unittest.TestCase):
             protocol=df.load_message("contracts/payment/" + next(
                 name for name in sorted(os.listdir(os.path.join(df.ROOT, "contracts", "payment")))
                 if name.endswith(".descriptor"))))
-        payment = payment_message("token", 1, contract)
+        payment = payment_message("token", 1, contract).message()
         self.assertIsNone(payment_bibliography_error(payment))
         payment.contract.protocol.ClearField("parts")
         self.assertIn("no part", payment_bibliography_error(payment))

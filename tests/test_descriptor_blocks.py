@@ -27,7 +27,7 @@ load_example_config()
 from protos import celaut_pb2 as pb
 from protos.gateway_bee import rpc_input
 from src.identity import signed as signed_mod
-from src.utils import descriptor_block_index, descriptor_blocks
+from src.utils import descriptor_block_index, descriptor_blocks, descriptor_file
 from src.utils.bee_client import BeeClient
 from tests.test_gossip import signed_peer
 
@@ -579,13 +579,23 @@ def _wait_for(remote, key, timeout=5):
     return remote.digests.get(key)
 
 
+def _the_pow_required():
+    """The ``PoWRequired`` of the server, with its texts in memory. It writes no block, so
+    the caller of a test holds none."""
+    from src.gateway import client_pow
+    required = pb.PoWRequired(descriptor=descriptor_file.as_message(client_pow._POW))
+    required.bibliography.extend(descriptor_file.message_bibliography([required]))
+    required.challenge, required.difficulty = "c" * 32, 3
+    required.expires_at, required.issued_at = 1600, 1000
+    return required
+
+
 def test_generate_client_sends_a_small_pow_required_to_a_caller_that_holds_the_blocks(slow_channel):
     """One call is enough: the peer is slow, so the skip request of the caller arrives
     before the peer reads the big document."""
-    from src.gateway import client_pow
     channel, counter, _ = slow_channel
     hold_the_contract()
-    expected = client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000)
+    expected = _the_pow_required()
     assert BeeClient.generate_client(channel, client_seed="a" * 32, timeout=60) == expected
     print("GENERATE_CLIENT_BYTES", counter.received)
     # Without the skip, the answer is 2.3 MB (the next test).
@@ -593,18 +603,16 @@ def test_generate_client_sends_a_small_pow_required_to_a_caller_that_holds_the_b
 
 
 def test_generate_client_from_a_caller_that_holds_no_block_receives_them_in_full(remote, channel):
-    from src.gateway import client_pow
     channel, counter = channel
-    expected = client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000)
+    expected = _the_pow_required()
     assert BeeClient.generate_client(channel, client_seed="a" * 32, timeout=20) == expected
     assert counter.received > 2_000_000
     assert counter.received < expected.ByteSize() + 100_000
 
 
 def test_generate_client_without_block_skip_gets_the_same_answer_and_the_binding(remote, channel):
-    from src.gateway import client_pow
     channel, counter = channel
-    expected = client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000)
+    expected = _the_pow_required()
     binding = _binding("a" * 32)
     client = pb.Client(client_seed="a" * 32)
     # No block_skip, so the request ends with a half-close.
@@ -721,7 +729,7 @@ def _the_payment():
     from src.utils import ledger_descriptors
     contract = pb.Contract(ledger=ledger_descriptors.ergo_payment_ledger(),
                            protocol=ledger_descriptors.ergo_payment_protocol())
-    return payment_process.payment_message("token", 5, contract)
+    return payment_process.payment_message("token", 5, contract).message()
 
 
 def test_payable_sends_a_small_request_to_a_peer_that_holds_the_blocks(remote, channel):
