@@ -6,8 +6,8 @@ from typing import Any, Mapping, Sequence
 from google.protobuf import json_format
 
 from protos import registry_pb2
-from src.utils import descriptor_file, quantities
-from src.utils.verify import get_service_list_of_hashes
+from src.utils import descriptor_blocks, quantities
+from src.utils.verify import calculate_hashes_by_stream
 from protos import celaut_pb2 as celaut
 from src.utils import keyvalue
 from src.utils.hashing import resolve_hash_config
@@ -92,7 +92,8 @@ def benchmark_at_most_message(resources_path: str) -> str:
             f"Put the score in {resources_path}.at_init.benchmark.")
 
 
-def parse_service_spec(value: Any, path: str = "service") -> celaut.Service:
+def parse_service_spec(value: Any, blocks: descriptor_blocks.NestedBlocks,
+                       path: str = "service") -> celaut.Service:
     """Parse a protobuf-JSON Service, with recursive workload dependencies.
 
     The nested service follows the protobuf JSON shape (``container.resources``,
@@ -147,12 +148,13 @@ def parse_service_spec(value: Any, path: str = "service") -> celaut.Service:
 
     for field, clauses in declarations.items():
         populate_environment_workloads(
-            getattr(service, field), clauses, _path(path, field)
+            getattr(service, field), clauses, blocks, _path(path, field)
         )
     return service
 
 
-def _populate_dependency(target, value: Any, path: str) -> None:
+def _populate_dependency(target, value: Any, blocks: descriptor_blocks.NestedBlocks,
+                         path: str) -> None:
     source = _require_mapping(value, path)
     hashes = source.get("hash", [])
     if not isinstance(hashes, list):
@@ -169,12 +171,14 @@ def _populate_dependency(target, value: Any, path: str) -> None:
         target.hash.append(_parse_hash(item, f"{path}.hash[{index}]"))
 
     nested_service = source.get("service")
+    nested = descriptor_blocks.NestedBlocks()
     if nested_service is not None:
-        target.service.CopyFrom(parse_service_spec(nested_service, _path(path, "service")))
+        target.service.CopyFrom(parse_service_spec(nested_service, nested, _path(path, "service")))
         # A nested service has its own bibliography (REASON 2.9). It is a part of the bytes
         # of the service, so the hashes below cover it.
         target.service.ClearField("bibliography")
-        target.service.bibliography.extend(descriptor_file.message_bibliography([target.service]))
+        nested.bibliography(target.service)
+        blocks.add(nested)
 
     flags = {}
     for field in ("is_completed", "on_filesystem"):
@@ -193,7 +197,7 @@ def _populate_dependency(target, value: Any, path: str) -> None:
                 f"service.json {path}.is_completed=true requires an embedded service."
             )
         known = {h.type for h in target.hash}
-        for h in get_service_list_of_hashes(target.service.SerializeToString()):
+        for h in calculate_hashes_by_stream(nested.expanded(target.service)):
             if h.type not in known:
                 target.hash.append(h)
         ordered = sorted(target.hash, key=lambda h: bytes(h.type))
@@ -223,6 +227,7 @@ def _unknown_fields(source: Mapping[str, Any], supported: set, path: str, hint: 
 def populate_environment_workloads(
     clauses_field,
     value: Any,
+    blocks: descriptor_blocks.NestedBlocks,
     path: str = "possible_environment_workload",
 ) -> None:
     """Append the service.json clauses of a workload declaration to ``clauses_field``.
@@ -232,7 +237,8 @@ def populate_environment_workloads(
     form: a list of clauses (AND), each clause ``{"any_of": [group, ...]}`` (OR), each
     group ``{"workloads": [workload, ...]}`` (AND, at the same time), and each workload
     ``{"count": n, "dependency": {...}}``. The resources of a workload are in
-    ``dependency.service.container.resources``.
+    ``dependency.service.container.resources``. The big texts of the bibliography of a
+    dependency service are block pointers, and ``blocks`` gets their ids.
     """
 
     clauses = _require_list(value, path)
@@ -283,5 +289,6 @@ def populate_environment_workloads(
                 dependency = workload_source.get("dependency")
                 if dependency is not None:
                     _populate_dependency(
-                        workload.dependency, dependency, _path(workload_path, "dependency")
+                        workload.dependency, dependency, blocks,
+                        _path(workload_path, "dependency")
                     )
