@@ -97,7 +97,7 @@ def main(block_dir: str, pace: float = 0.0) -> None:
     serve_one_pow_peer()
     list_peers_iterable.require_caller = lambda context, client: None
     list_peers_iterable.ListPeersIterable._peers = lambda self: iter(peers)
-    def generate_client_or_pow_required(client_seed="", binding=None, **kwargs):
+    def generate_client_or_pow_required(client_seed="", read_binding=None, **kwargs):
         # The real GenerateClient handler calls this. Print what it received.
         mark = hashlib.sha256(binding.SerializeToString()).hexdigest() if binding else "-"
         print("RECEIVED GenerateClient", client_seed or "-", mark, flush=True)

@@ -5,6 +5,7 @@ identified makes the node keep at most ``receive_limits.SMALL_MESSAGE_BYTES`` in
 nothing on disk.
 """
 import unittest
+import uuid
 from unittest.mock import Mock, patch
 
 IMPORT_ERROR = None
@@ -13,16 +14,20 @@ try:
     load_example_config()
     from bee_rpc import buffer_pb2
     from bee_rpc import client as bee
-    from bee_rpc.utils import MessageTooLarge
+    from mnemonic import Mnemonic
     from protos import celaut_pb2 as celaut
     from protos import succession_pb2
-    from protos.gateway_bee import GATEWAY_RPCS, StartService_input_indices, rpc_input
+    from protos.gateway_bee import (
+        GATEWAY_RPCS, StartService_input_indices, rpc_input, rpc_output)
     from protos.succession_bee import SUCCESSION_RPCS
     from src.gateway import client_gate
     from src.gateway.extension_services import SuccessionsService
     from src.gateway.gateway import Gateway
     from src.utils import bee_client, receive_limits
     from src.utils.bee_client import BeeClient
+    from src.identity import node_identity, signed
+    from src.tunneling.rpc_tunnel import TunnelError, request_messages, tunnel_request
+    from src.utils import descriptor_blocks
     import src.gateway.iterables.abstract_input_service_iterable as aisi
     from src.gateway.iterables.estimated_cost_iterable import GetServiceEstimatedCostIterable
     from src.gateway.iterables.start_service_iterable import StartServiceIterable
@@ -301,6 +306,146 @@ class SenderTests(unittest.TestCase):
         metadata.hashtag.hash = [celaut.Hash(type=b"t", value=b"v")]
         first = next(service_extended(metadata=metadata, client_id="c", send_only_hashes=True))
         self.assertEqual(first, celaut.Client(client_id="c"))
+
+
+def _wire(messages, rpc="ServiceTunnel"):
+    """The buffers that the node sends for ``messages``, with their blocks."""
+    return bee.serialize_to_buffer(
+        message_iterator=descriptor_blocks.wire(iter(messages)), indices=dict(rpc_input(rpc)))
+
+
+def _request(**settings):
+    return tunnel_request("t" * 64, 8080, **settings)
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class ServiceTunnelTests(unittest.TestCase):
+
+    def test_the_real_request_with_each_setting_fits_and_the_payload_follows(self):
+        for request in (_request(), _request(instance_ref="ab" * 32, receipts=True, remaining_hops=8)):
+            messages = request_messages(_wire([request, b"payload", b"more"]))
+            self.assertEqual(list(messages), [request, b"payload", b"more"])
+            print(f"TunnelRequest: {request.ByteSize()} bytes")
+            self.assertLess(request.ByteSize(), receive_limits.TUNNEL_HANDSHAKE_BYTES)
+
+    def test_nothing_is_read_after_the_first_message_until_the_node_asks(self):
+        taken = []
+
+        def stream():
+            yield from _wire([_request()])
+            taken.append(None)
+            yield from _wire([b"payload"])
+
+        messages = request_messages(stream())
+        next(messages)
+        self.assertEqual(taken, [])
+
+    def test_a_first_message_over_the_limit_is_refused(self):
+        with patch.object(receive_limits, "TUNNEL_HANDSHAKE_BYTES", 1024):
+            taken = []
+            with self.assertRaisesRegex(TunnelError, "more than 1024 bytes"):
+                next(request_messages(_endless(1, taken)))
+        self.assertLess(len(taken), 5)
+
+    def test_the_payload_has_the_normal_limit(self):
+        big = b"x" * (receive_limits.TUNNEL_HANDSHAKE_BYTES + 1)
+        messages = request_messages(_wire([_request(), big]))
+        self.assertEqual(list(messages)[1], big)
+
+    def test_a_first_message_that_is_payload_is_refused_at_once(self):
+        taken = []
+        with self.assertRaises(TunnelError):
+            next(request_messages(_endless(0, taken)))
+        self.assertEqual(taken, [])
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class GenerateClientTests(unittest.TestCase):
+    """The node checks the Client, then it makes the client, and only then reads the binding."""
+
+    def _call(self, buffers, answer=None, difficulty=0):
+        from src.manager import manager
+        from src.gateway import gateway as gateway_module
+        self.bound = []
+        with patch.object(manager, "current_difficulty", return_value=difficulty), \
+                patch.object(manager.sc, "client_exists", return_value=False), \
+                patch.object(manager.sc, "count_clients", return_value=0), \
+                patch.object(manager.sc, "add_client") as add, \
+                patch.object(manager, "server_secret", return_value=b"s" * 32), \
+                patch.object(manager, "associate_client_with_peer",
+                             side_effect=lambda cid, binding, **kw: (
+                                 self.bound.append(binding), (False, "no"))[1]):
+            out = list(BeeClient.parse(
+                iter(list(gateway_module.Gateway().GenerateClient(buffers, _Context()))),
+                indices=rpc_output("GenerateClient")))
+        self.added = add.call_count
+        return out
+
+    def _first(self):
+        return celaut.Client(client_seed=uuid.uuid4().hex)
+
+    def test_the_binding_is_read_after_the_client_is_made(self):
+        binding = celaut.Signed(body=b"b" * (2 * receive_limits.SMALL_MESSAGE_BYTES))
+        out = self._call(_wire([self._first(), binding], "GenerateClient"))
+        self.assertEqual((self.added, self.bound), (1, [binding]))
+        self.assertIsInstance(out[0], celaut.Client)
+
+    def test_an_empty_binding_does_not_make_the_node_wait(self):
+        def stream():
+            yield from _wire([self._first(), celaut.Signed()], "GenerateClient")
+            raise AssertionError("The node read after the second message.")
+
+        self._call(stream())
+        self.assertEqual((self.added, self.bound), (1, []))
+
+    def test_no_binding_and_a_bad_binding_make_the_client_too(self):
+        self._call(_wire([self._first()], "GenerateClient"))
+        self.assertEqual((self.added, self.bound), (1, []))
+
+        def too_large():
+            yield from _wire([self._first()], "GenerateClient")
+            yield from _endless(2, [])
+
+        with patch.object(receive_limits, "BINDING_MESSAGE_BYTES", 1024):
+            self._call(too_large())
+        self.assertEqual((self.added, self.bound), (1, []))
+
+    def test_the_binding_is_not_read_when_a_proof_of_work_is_required(self):
+        parsed = []
+        original = BeeClient.read_first_message
+
+        def read(*args, **kwargs):
+            parsed.append(kwargs["accepted"])
+            return original(*args, **kwargs)
+
+        with patch.object(BeeClient, "read_first_message", read):
+            out = self._call(
+                _wire([self._first(), celaut.Signed(body=b"b")], "GenerateClient"), difficulty=8)
+        self.assertIsInstance(out[0], celaut.PoWRequired)
+        self.assertEqual((self.added, self.bound, parsed), (0, [], [{1}]))
+
+    def test_a_binding_in_first_place_is_refused_with_nothing_more_read(self):
+        taken = []
+        with self.assertRaisesRegex(Exception, "client_seed"):
+            self._call(_endless(2, taken))
+        self.assertEqual(taken, [])
+
+    def test_the_binding_that_the_node_sends_fits(self):
+        with patch.object(node_identity, "get_identity_mnemonic",
+                          return_value=Mnemonic("english").generate()):
+            size = signed.wrap(self._first()).ByteSize()
+        print(f"binding Signed: {size} bytes")
+        self.assertLess(size, receive_limits.BINDING_MESSAGE_BYTES)
+
+    def test_the_sender_sends_the_client_and_then_the_binding_or_an_empty_one(self):
+        for binding in (None, celaut.Signed(body=b"b")):
+            with self.subTest(binding=binding):
+                with patch.object(BeeClient, "call_one") as call, \
+                        patch.object(bee_client.celaut_pb2_grpc, "GatewayStub"):
+                    BeeClient.generate_client(None, "seed", binding=binding)
+                self.assertEqual(
+                    call.call_args.kwargs["input"],
+                    [celaut.Client(client_seed="seed"), binding or celaut.Signed()])
 
 
 if __name__ == "__main__":

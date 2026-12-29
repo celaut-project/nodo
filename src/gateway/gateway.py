@@ -22,10 +22,11 @@ from src.tunneling.rpc_tunnel import (
     TunnelExhausted,
     TunnelRefused,
     TunnelUnavailable,
+    request_messages,
     service_tunnel,
 )
 from src.gateway.utils import generate_full_node_peer_info
-from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, parse_with_client_skipping, read_caller, read_request_skipping, require_father, require_valid_bibliography, simple_rpc_timeout_seconds
+from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, parse_with_client_skipping, read_caller, require_father, require_valid_bibliography, simple_rpc_timeout_seconds
 from src.manager import balance_statement, hibernation, stopping
 from src.manager.manager import ALLOW_DEBT, actor_of, add_peer_instance, descends_from_dev_client, modify_deposit, stop_instance, generate_client_or_pow_required, get_internal_service_id_by_uri, spend_mu, \
     hotplug, get_sysresources, associate_client_with_peer
@@ -67,11 +68,6 @@ def _tunnel_status(error: TunnelError) -> grpc.StatusCode:
     if isinstance(error, TunnelUnavailable):
         return grpc.StatusCode.UNAVAILABLE
     return grpc.StatusCode.INVALID_ARGUMENT
-
-
-# How long GenerateClient waits for a binding after it holds the Client. The caller sends
-# the binding before the Client, so a binding that is not here yet is rare.
-GENERATE_CLIENT_BINDING_GRACE_SECONDS = 0.05
 
 
 class Gateway(celaut_pb2_grpc.Gateway):
@@ -305,44 +301,38 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # client_seed, a UUID4 that it chooses (issue #727). A Client with no challenge
         # is the first attempt, and on a node still below the free limit that is the
         # whole exchange. A request with no client_seed is refused.
-        # A Client, and with it a Signed Client of the caller to bind the client to the
-        # caller as a peer. Both are optional.
-        # The caller can send them in any order. The Client holds the client_seed,
-        # and the PoWRequired answer holds blocks that the caller may hold already. The
-        # control carries the skip requests for them (issue #371). A caller that asks for
-        # them keeps the request open until the answer ends, so the handler does not read
-        # to the end: it stops when it holds the Client.
-        control = StreamControl()
-        state = {"request": None, "binding": None}
-
-        def handle(message):
-            if isinstance(message, celaut_pb2.Client):
-                state["request"] = message
-            elif isinstance(message, celaut_pb2.Signed):
-                state["binding"] = message
-            if state["request"] is None:
-                return None
-            if state["binding"] is not None:
-                return 0.0
-            # The caller sends the binding first. A binding that is already on its way
-            # still gets this short wait. A binding that arrives later is lost. That is
-            # acceptable: the binding is opportunistic, and AssociateClient binds the
-            # client later.
-            return GENERATE_CLIENT_BINDING_GRACE_SECONDS
-
-        yield from read_request_skipping(
-            request_iterator, rpc_input("GenerateClient"), control, handle,
+        # The Client is the first message, and it has the small limit. The node checks the
+        # proof of work before it reads anything else. Only when it created the client it
+        # reads the second message, a Signed Client of the caller that binds the client to
+        # the caller as a peer (empty: none).
+        request, rest = BeeClient.read_first_message(
+            request_iterator, rpc_input("GenerateClient"), accepted={1},
+            max_inline_size=receive_limits.SMALL_MESSAGE_BYTES,
             timeout=simple_rpc_timeout_seconds(),
         )
-        request, binding = state["request"], state["binding"]
-        control.watch()
+
+        def read_binding():
+            binding, _ = BeeClient.read_first_message(
+                rest, {1: celaut_pb2.Signed, 2: celaut_pb2.Signed}, accepted={2},
+                max_inline_size=receive_limits.BINDING_MESSAGE_BYTES,
+                timeout=simple_rpc_timeout_seconds(), blocks=True,
+            )
+            return binding
+
+        answer = generate_client_or_pow_required(
+            client_seed=request.client_seed if request else "",
+            challenge=request.challenge if request else "",
+            solution=request.pow_solution if request else "",
+            read_binding=read_binding,
+        )
+        # The PoWRequired answer holds blocks that the caller may hold already. The control
+        # reads the skip requests for them (issue #371) from the rest of the request, and
+        # keeps nothing else of it.
+        control = StreamControl()
+        if isinstance(answer, celaut_pb2.PoWRequired):
+            control.watch(rest)
         yield from BeeClient.respond(
-                message_iterator=generate_client_or_pow_required(
-                    client_seed=request.client_seed if request else "",
-                    challenge=request.challenge if request else "",
-                    solution=request.pow_solution if request else "",
-                    binding=binding,
-                ),
+                message_iterator=answer,
                 # A copy: bee-rpc adds its own `0: bytes` entry to whatever it is
                 # handed, and this one is a module-level constant shared with the
                 # calling side.
@@ -630,19 +620,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
 
     def ServiceTunnel(self, request_iterator, context, **kwargs):
         try:
-            # The stream carries the leading handshake, a TunnelRequest (index 1) or a
-            # TunnelAddress (index 3, #669), and then the raw payload (index 0). All are parsed in
-            # memory — `partitions_message_mode=False` would spill every payload chunk
-            # to a temporary file, which no byte pipe can afford. The modes have the
-            # keys of the table and no other key: the parser refuses a mode for an
-            # index that the table does not have.
-            indices = rpc_input("ServiceTunnel")
             conn, relay = service_tunnel(
-                iterator=BeeClient.parse(
-                    request_iterator,
-                    indices=indices,
-                    partitions_message_mode={index: True for index in indices},
-                ),
+                iterator=request_messages(request_iterator),
                 is_active=context.is_active,
                 caller=context.peer(),
             )

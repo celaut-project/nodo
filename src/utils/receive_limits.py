@@ -30,6 +30,14 @@ from src.utils.config_validation import (
 
 # A message that holds only identifiers, tokens, amounts, hashes and a short text.
 SMALL_MESSAGE_BYTES = 64 * 1024
+# The second message of GenerateClient, the binding: a Signed Client with the documents of
+# its signature. The node reads it from a client that it just made, which can be free. The
+# binding that this node sends has about 276 kB.
+BINDING_MESSAGE_BYTES = 1024 * 1024
+# The first message of a ServiceTunnel, which the node reads before it checks the token.
+# A TunnelRequest with the setting remaining-hops has the documents of that setting, about
+# 2.5 MB.
+TUNNEL_HANDSHAKE_BYTES = 4 * 1024 * 1024
 
 # The RPCs of the Gateway and of Successions (``Get``, ``Push``), by name.
 _SMALL_REQUESTS = frozenset({

@@ -1757,7 +1757,9 @@ message ReputationProof {
 // status code. A message that a node signs travels as a Signed. In each RPC that
 // identifies its caller with a Client, the Client is the first message of the request:
 // the node checks it before it reads the rest, and it saves nothing for a caller that it
-// does not identify. GenerateClient makes the Client, and this rule is not for it.
+// does not identify. GenerateClient makes the Client: there the node checks the proof of work of the first message
+// before it reads the rest. In ServiceTunnel, the message with the token of the instance is
+// first, and the node checks it before it reads anything else.
 service Gateway {
     // Starts a service. The caller sends a Client first, and the service as content hashes or
     // as the full Service. It can also send a Configuration, a RecursionGuard and a
@@ -1825,8 +1827,10 @@ service Gateway {
     // Sends a Client, and then the Signed Peer of the caller. The node returns an Ack:
     // accepted is true if the node knows the caller now.
     rpc IntroducePeer(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Returns a new Client. The caller sends a Client with a client_seed (required), and
-    // optionally a Signed Client with the same client_seed to bind the client to a peer.
+    // Returns a new Client. The caller sends a Client with a client_seed (required) as the
+    // first message, and then a Signed Client with the same client_seed to bind the client
+    // to a peer, or an empty Signed if it has no binding. The node checks the proof of work
+    // of the Client before it reads the second message.
     // The node binds it only if it already knows that peer: if not, use AssociateClient
     // later. If the node needs a proof of work, it returns a PoWRequired. Then the caller
     // sends the Client again, with the same client_seed, the challenge and a solution.
@@ -1882,7 +1886,8 @@ service Gateway {
     // delegated to another node.
     rpc GetBalanceStatement(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Opens a byte stream to a declared slot of an instance. The caller sends a
-    // TunnelRequest, and then each side sends raw bytes. For a slot with a stream
+    // TunnelRequest first: it has the token of the instance, and the node checks it before
+    // it reads anything else. Then each side sends raw bytes. For a slot with a stream
     // transport, when the stream of the caller stops, the node closes the write side of
     // the connection to the service. For a slot with a datagram transport, each message
     // is one datagram. The node takes the traffic cost from the balance of the instance.

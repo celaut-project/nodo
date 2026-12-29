@@ -36,7 +36,6 @@ gated RPC together (not a separate budget per method: ``IntroducePeer`` and
 ``GetMetrics`` don't need independent bookkeeping to make the point).
 """
 import concurrent.futures
-import itertools
 import threading
 import time
 from collections import OrderedDict, deque
@@ -282,45 +281,21 @@ def _auth_and_client_index(method: str) -> "tuple[str, int]":
     return rpc.auth, index
 
 
-def _one_message(first, request_iterator):
-    """The buffers of the message that starts at ``first``, and no buffer after it.
-
-    A ``Client`` has no bee-rpc blocks. A block marker would make the parser read a block of
-    this node, or keep the marker, so it is refused."""
-    for buffer in itertools.chain([first], request_iterator):
-        if buffer.HasField("block"):
-            raise ClientRequired("A Client has no blocks.")
-        yield buffer
-        # The end of a message, as bee-rpc finds it.
-        if buffer.separator or not (buffer.HasField("chunk") or buffer.HasField("head")):
-            return
-
-
 def _take_client(request_iterator, index: int, timeout: float) -> "tuple[str, Iterator]":
     """The ``client_id`` of the first message of the request, if that message is at
-    ``index``, the index of the ``Client``. And the rest of the request.
-
-    Of any other first message this reads one buffer of the stream, and puts it back."""
-    buffers = iter(request_iterator)
-
-    def read():
-        first = next(buffers, None)
-        if first is None:
-            yield "", buffers
-            return
-        # A buffer with no head is at index 1 (bee-rpc).
-        if (first.head.index if first.HasField("head") else 1) != index:
-            yield "", itertools.chain([first], buffers)
-            return
-        client = next(BeeClient.parse(
-            _one_message(first, buffers),
+    ``index``, the index of the ``Client``. And the rest of the request."""
+    try:
+        client, rest = BeeClient.read_first_message(
+            request_iterator,
             # Index 1 too: bee-rpc reads it when a message is empty.
             indices={1: celaut_pb2.Client, index: celaut_pb2.Client},
+            accepted={index},
             max_inline_size=receive_limits.SMALL_MESSAGE_BYTES,
-        ), None)
-        yield (client.client_id if client else ""), buffers
-
-    return next(BeeClient._bounded(read(), timeout))
+            timeout=timeout,
+        )
+    except ValueError as e:
+        raise ClientRequired(str(e)) from None
+    return (client.client_id if client else ""), rest
 
 
 def read_caller(request_iterator, context, method: str,

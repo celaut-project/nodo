@@ -28,6 +28,7 @@ blobs on disk -- from framing a gRPC call, and the files that do it keep importi
 from __future__ import annotations
 import concurrent.futures
 import itertools
+import itertools
 from typing import Any, Optional, Sequence, Union, TYPE_CHECKING
 
 from bee_rpc import client as bee
@@ -106,6 +107,51 @@ class BeeClient:
             max_inline_size=max_inline_size,
         )
         return BeeClient._bounded(generator, timeout) if timeout else generator
+
+    @staticmethod
+    def read_first_message(request_iterator, indices, accepted, max_inline_size: int, timeout: float,
+                           blocks: bool = False):
+        """The first message of a request, parsed with its own limit, and the rest of the
+        stream: ``(message_or_None, rest)``. Parse ``rest`` with a second call.
+
+        It reads the first message only if its bee-rpc index is in ``accepted``. Of any
+        other message it reads one buffer, puts it back, and gives None. The message stays
+        in memory, at most ``max_inline_size`` bytes. It reads no buffer after the message,
+        also when the message is empty (the value is then None).
+
+        With ``blocks`` False, a message with a block raises ``ValueError``: a block can
+        make the parser read a block of this node. ``indices`` needs the index 1.
+        """
+        buffers = iter(request_iterator)
+
+        def one_message(first):
+            for buffer in itertools.chain([first], buffers):
+                if not blocks and buffer.HasField("block"):
+                    raise ValueError("The first message of a request has no blocks.")
+                yield buffer
+                # The end of a message, as bee-rpc finds it.
+                if buffer.separator or not any(map(buffer.HasField, ("chunk", "head", "block"))):
+                    return
+
+        def read():
+            first = next(buffers, None)
+            if first is None:
+                yield None, buffers
+                return
+            # A buffer with no head is at index 1 (bee-rpc).
+            if (first.head.index if first.HasField("head") else 1) not in accepted:
+                yield None, itertools.chain([first], buffers)
+                return
+            message = one_message(first)
+            value = next(BeeClient.parse(
+                message, indices=dict(indices), max_inline_size=max_inline_size,
+            ), None)
+            # The parser stops at the end of a block, before the separator of the message.
+            for _ in message:
+                pass
+            yield value, buffers
+
+        return next(BeeClient._bounded(read(), timeout))
 
     @staticmethod
     def parse_one(
@@ -423,7 +469,10 @@ class BeeClient:
             binding: Optional[Union[celaut_pb2.Signed, descriptor_blocks.SignedBlocks]] = None,
             timeout: Optional[float] = None,
     ) -> Optional[Union[celaut_pb2.Client, celaut_pb2.PoWRequired]]:
-        """``client_seed`` is the UUID4 that the caller chose, required; the answer holds the
+        """``Client & Signed -> Client | PoWRequired``: the ``Client`` first, and then the
+        binding, or an empty ``Signed`` when there is none.
+
+        ``client_seed`` is the UUID4 that the caller chose, required; the answer holds the
         ``client_id`` to use from then on;
         ``challenge``/``pow_solution`` are only set on the retry that answers a
         ``PoWRequired`` (issue #361); ``binding``, a ``Signed`` ``Client`` of the caller
@@ -437,25 +486,22 @@ class BeeClient:
             message.challenge = challenge
         if pow_solution:
             message.pow_solution = pow_solution
-        # The binding goes first and the Client goes last. The server stops reading when it
-        # holds the Client, and it waits only a short time for a binding after that.
-        # With a Client, the PoWRequired answer holds blocks. Tell the peer which blocks this
-        # node holds, so that it skips them. With block_skip the request stays open until the
-        # answer ends, and the server waits for a Client. So a call without a client_id keeps
-        # the old form.
+        # The Client goes first: the peer checks the proof of work before it reads the binding.
+        # The PoWRequired answer holds blocks. Tell the peer which blocks this node holds, so
+        # that it skips them. With block_skip the request stays open until the answer ends, so
+        # an empty Signed says that there is no binding.
         # No keep_blocks here, unlike get_peer_info. In Dir mode, bee-rpc 0.0.8 fails to read
         # a PoWRequired ("Invalid block on _.json file"), with or without a skipped block. So
         # this node reads the answer in memory and does not save the blocks that it gets.
         # Those blocks are the texts of the contract. The node has them in its own files
         # (src/utils/descriptor_block_index.py).
-        with_client = True
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GenerateClient,
-            input=[binding, message] if binding is not None else message,
+            input=[message, binding if binding is not None else celaut_pb2.Signed()],
             indices_parser=rpc_output("GenerateClient"),
             indices_serializer=rpc_input("GenerateClient"),
             timeout=timeout,
-            block_skip=with_client,
+            block_skip=True,
         )
 
     @staticmethod

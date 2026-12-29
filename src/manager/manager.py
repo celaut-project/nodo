@@ -905,7 +905,7 @@ def pow_challenge_valid_seconds() -> int:
     return value if value > 0 else DEFAULT_POW_CHALLENGE_VALID_SECONDS
 
 
-def _created_client(client_seed: str, binding=None) -> celaut_pb2.Client:
+def _created_client(client_seed: str, read_binding=None) -> celaut_pb2.Client:
     """Create the client of ``client_seed`` and, when the request proved it,
     opportunistically bind it to a peer.
 
@@ -919,6 +919,13 @@ def _created_client(client_seed: str, binding=None) -> celaut_pb2.Client:
     the common case, a peer is the exception).
     """
     created = generate_client(client_seed=client_seed)
+    binding = None
+    if read_binding is not None:
+        try:
+            binding = read_binding()
+        except Exception as e:
+            # The client exists, and the binding is optional: a bad one does not take it back.
+            log.LOGGER(f'GenerateClient: the binding of {created.client_id} was not read: {e}')
     if binding is not None and binding.body:
         # The caller signed over the seed that it sent, not over the tagged id that it
         # did not know yet.
@@ -933,7 +940,7 @@ def _created_client(client_seed: str, binding=None) -> celaut_pb2.Client:
 
 
 def generate_client_or_pow_required(client_seed: str = "", challenge: str = "",
-                                    solution: str = "", binding=None):
+                                    solution: str = "", read_binding=None):
     """Answer a ``GenerateClient`` with either the new client or the work it costs.
 
     ``client_seed`` is required (issue #727): the UUID4 in hex that the caller chose. The
@@ -947,9 +954,10 @@ def generate_client_or_pow_required(client_seed: str = "", challenge: str = "",
     work first would mean an attacker could make this node hash for a seed that
     was never going to be used.
 
-    ``binding`` is the caller proving it is also a known peer, as a ``Signed`` ``Client``
-    over the ``client_seed``. It is optional and ignored (not merely unverified -- never
-    even read) on the ``PoWRequired`` branch: nothing is created there yet to bind.
+    ``read_binding`` gives the binding of the caller: it proves that it is also a known
+    peer, as a ``Signed`` ``Client`` over the ``client_seed``. It is optional. The node
+    calls it only after it created the client, so a request that gets ``PoWRequired`` or an
+    error never has its binding read.
 
     Returns a ``celaut_pb2.Client`` when a client was created, or a
     ``celaut_pb2.PoWRequired`` carrying the challenge to solve. Raises on a request that
@@ -976,7 +984,7 @@ def generate_client_or_pow_required(client_seed: str = "", challenge: str = "",
             challenge=challenge, solution=solution, difficulty=authenticated_difficulty
         ):
             raise PoWError("Invalid proof of work solution.")
-        return _created_client(authenticated_seed, binding=binding)
+        return _created_client(authenticated_seed, read_binding)
 
     difficulty = current_difficulty(
         existing_clients=sc.count_clients(),
@@ -987,7 +995,7 @@ def generate_client_or_pow_required(client_seed: str = "", challenge: str = "",
         raise PoWError("Client already exists.")
 
     if difficulty == 0:
-        return _created_client(client_seed, binding=binding)
+        return _created_client(client_seed, read_binding)
 
     # Not free. The seed is what the challenge binds to and what stops a solution being
     # spent twice.

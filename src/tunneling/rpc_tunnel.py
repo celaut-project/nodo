@@ -120,11 +120,16 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Dict, Generator, Iterator, List, Optional, Tuple
 
+from bee_rpc.utils import MessageTooLarge
+
 from protos import celaut_pb2
+from protos.gateway_bee import rpc_input
+from src.gateway.client_gate import simple_rpc_timeout_seconds
 from src.database.sql_connection import SQLConnection
 from src.identity import execution_receipt
 from src.tunneling import inbound, logger
-from src.utils import descriptor_file, host_limits, policies
+from src.utils import descriptor_file, host_limits, policies, receive_limits
+from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 from src.utils.cost_functions.execution_cost import traffic_charge_mu
 from src.utils.monetary import format_mu, prices
@@ -583,6 +588,33 @@ def tunnel_request(token: str, slot, *, instance_ref: str = "", receipts: bool =
     request.policies.extend(sorted(settings, key=lambda p: descriptor_file.local_hash(p.descriptor)))
     request.bibliography.extend(descriptor_file.message_bibliography([request]))
     return request
+
+
+def request_messages(request_iterator: Iterator) -> Iterator:
+    """The messages of a ``ServiceTunnel`` request, parsed in memory.
+
+    The first one, a ``TunnelRequest`` or a ``TunnelAddress``, has a small limit
+    (``receive_limits.TUNNEL_HANDSHAKE_BYTES``). The node reads nothing after it until the
+    consumer asks for the next message, which is after the checks of the handshake. The
+    payload then has the normal limit.
+    """
+    # All are parsed in memory: a payload chunk in a temporary file is what no byte pipe
+    # can afford. The modes have the keys of the table and no other key.
+    indices = rpc_input("ServiceTunnel")
+    try:
+        first, rest = BeeClient.read_first_message(
+            request_iterator, indices, accepted={1, 3},
+            max_inline_size=receive_limits.TUNNEL_HANDSHAKE_BYTES,
+            # The documents of its policies go as blocks.
+            timeout=simple_rpc_timeout_seconds(), blocks=True,
+        )
+    except (MessageTooLarge, TimeoutError, ValueError) as e:
+        raise TunnelError(f"The first tunnel message is not valid: {e}") from None
+    if first is None:
+        raise TunnelError("The first tunnel message must be a TunnelRequest or a TunnelAddress.")
+    yield first
+    yield from BeeClient.parse(
+        rest, indices=indices, partitions_message_mode={index: True for index in indices})
 
 
 def _handshake(iterator: Iterator) -> Handshake:
