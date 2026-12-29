@@ -4,6 +4,9 @@ The node serves only what it publishes for others to read: now, the ``Signed`` o
 claim that it published on a ledger (``claim_publication.published``). It never reads a
 file that the caller names.
 """
+import os
+import shutil
+
 import grpc
 
 from protos.gateway_bee import rpc_output
@@ -28,8 +31,12 @@ class GetObjectIterable:
         if data is None:
             self.context.abort(grpc.StatusCode.NOT_FOUND,
                                "This node does not publish an object with that digest.")
-        if len(data) > max_bytes:
-            self.context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED,
-                               "Over the bytes that this client may take for now.")
-        offchain_limits.charge_pull(caller, len(data))
-        yield from BeeClient.respond([data], indices=rpc_output("GetObject"))
+        try:
+            size = os.path.getsize(data.dir)
+            if size > max_bytes:
+                self.context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED,
+                                   "Over the bytes that this client may take for now.")
+            offchain_limits.charge_pull(caller, size)
+            yield from BeeClient.respond([data], indices=rpc_output("GetObject"))
+        finally:
+            shutil.rmtree(os.path.dirname(data.dir), ignore_errors=True)

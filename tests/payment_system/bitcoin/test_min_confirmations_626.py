@@ -33,6 +33,7 @@ try:
     from src.payment_system.contracts.bitcoin.backend import BackendUnavailable
     from src.payment_system.exceptions import NOT_CONFIRMED_YET, PaymentNotConfirmed
     from src.utils import descriptor_file, ledger_descriptors
+    from src.utils import descriptor_blocks
     from src.utils.bitcoin_units import script_pubkey_from_address
     from src.utils.config_validation import ConfigValidationError
     from src.utils.contract_xattrs import (
@@ -552,7 +553,7 @@ class GatewayTests(unittest.TestCase):
         error = PaymentNotConfirmed(token=TOKEN, tx_id="tx-1", confirmations=0, wanted=3)
         from src.utils.utils import to_amount
 
-        payment = payment_process.payment_message(TOKEN, 1000, _declaration(1))
+        payment = descriptor_blocks.inline(payment_process.payment_message(TOKEN, 1000, _declaration(1)))
         with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=stand_in(payment)), \
                 mock.patch("src.gateway.client_gate.require_caller"), \
                 mock.patch.object(gateway, "validate_payment_process", side_effect=error):

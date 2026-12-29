@@ -45,9 +45,10 @@ class StatementInvalid(Exception):
     """A peer answered with no statement, or with one that its key did not sign."""
 
 
-def _sign(statement: celaut_pb2.BalanceStatement) -> celaut_pb2.Signed:
-    """``statement`` in a ``Signed`` of this node (``GetBalanceStatement``)."""
-    signed = signed_mod.wrap(statement)
+def _sign(statement: celaut_pb2.BalanceStatement):
+    """``statement`` in a ``Signed`` of this node (``GetBalanceStatement``): a
+    ``descriptor_blocks.SignedBlocks``, which only goes on the wire."""
+    signed = signed_mod.wrap_blocks(statement)
     # With no identity key there is nothing to sign with. The statement still goes out
     # with no signature, and its reader refuses it, as it refuses any unsigned one.
     if signed is None:

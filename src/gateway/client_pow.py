@@ -72,14 +72,6 @@ _POW = descriptor_file.read(
 POW_FORMAL: Final[bytes] = _POW.formal  # The authoring text of the formal (a file).
 
 
-@lru_cache(maxsize=1)
-def _required_prototype() -> bytes:
-    from protos import celaut_pb2
-    required = celaut_pb2.PoWRequired(descriptor=descriptor_file.as_message(_POW))
-    required.bibliography.extend(descriptor_file.message_bibliography([required]))
-    return required.SerializeToString()
-
-
 # How long a challenge is valid, when nothing is configured.
 DEFAULT_POW_CHALLENGE_VALID_SECONDS: Final[int] = 600
 
@@ -104,14 +96,13 @@ def local_deadline(expires_at: int, issued_at: int, received_at: float) -> Optio
 def required_message(challenge: str, difficulty: int, expires_at: int = 0,
                      issued_at: int = 0):
     """The ``PoWRequired`` for ``challenge``: the descriptor of the rule, with the bibliography
-    that its references point to (REASON 3.16)."""
+    that its references point to (REASON 3.16). It is the message, or its
+    ``descriptor_blocks.BlockedMessage``: the texts of the documents are not in memory."""
     from protos import celaut_pb2
-    required = celaut_pb2.PoWRequired.FromString(_required_prototype())
-    required.challenge = challenge
-    required.difficulty = difficulty
-    required.expires_at = expires_at
-    required.issued_at = issued_at
-    return required
+    from src.utils import descriptor_blocks
+    return descriptor_blocks.add_bibliography(celaut_pb2.PoWRequired(
+        descriptor=descriptor_file.as_message(_POW), challenge=challenge,
+        difficulty=difficulty, expires_at=expires_at, issued_at=issued_at))
 
 # The defaults of ``free_tier.WORK_FREE_CLIENTS`` and ``free_tier.CLIENTS_PER_DIFFICULTY_STEP``.
 DEFAULT_WORK_FREE_CLIENTS: Final[int] = 500

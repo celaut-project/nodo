@@ -231,6 +231,8 @@ class ZipContainerPacker:
         # descriptors (REASON 2.9), so ``save`` stores it as a block after it builds the
         # bibliography.
         self.root_filesystem = None
+        # The blocks of the big texts of the dependency services of the workloads.
+        self.nested_blocks = descriptor_blocks.NestedBlocks()
         # The HashTag of the metadata that gets the hashes of that block.
         self.filesystem_tag = None
         self.metadata = registry_pb2.Metadata()
@@ -907,6 +909,7 @@ class ZipContainerPacker:
             populate_environment_workloads(
                 getattr(self.service, field),
                 self.json.get(field, []),
+                self.nested_blocks,
                 field,
             )
 
@@ -1501,7 +1504,8 @@ class ZipContainerPacker:
         if self.root_filesystem is not None:
             self._store_filesystem()
         blocks = [self.filesystem_block]
-        blocks += [block for block in text_blocks if block not in blocks]
+        blocks += [block for block in text_blocks + self.nested_blocks.blocks
+                   if block not in blocks]
         # The top of what gets written to disk, so it states the hash type outright:
         # there is nothing above it to inherit from, and this is the pointer another
         # node has to be able to read without sharing this one's configuration.

@@ -14,7 +14,9 @@ that it keeps, the ``Signed`` of its own claims, and the ones that it gets from 
 by their digest (``claim_fetch``).
 """
 import hashlib
-from typing import AbstractSet, Dict, NamedTuple, Optional, Sequence, Set, Tuple
+from typing import AbstractSet, Dict, Iterator, NamedTuple, Optional, Sequence, Set, Tuple
+
+from bee_rpc.utils import encode_bytes
 
 from protos import celaut_pb2
 from src.reputation_system import offchain_proof
@@ -23,6 +25,7 @@ from src.reputation_system.contracts.ergo.proof_box import ProofBox, parse_proof
 from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
 from src.utils import formal_parts
 from src.utils.formal_parts import FormalPartsError
+from src.utils.received_signed import ReceivedSigned
 
 
 class Claim(NamedTuple):
@@ -44,10 +47,27 @@ def signed_bytes(signed: celaut_pb2.Signed) -> bytes:
     return celaut_pb2.Signed(body=signed.body, signature=signed.signature).SerializeToString()
 
 
-def signed_digest(signed: celaut_pb2.Signed) -> bytes:
-    """The digest of ``signed``: blake2b-256 of :func:`signed_bytes`."""
-    return hashlib.blake2b(signed_bytes(signed),
-                           digest_size=opinion_types.SIGNED_DIGEST_BYTES).digest()
+def signed_chunks(signed) -> Iterator[bytes]:
+    """:func:`signed_bytes` in pieces, of a ``Signed`` or of a
+    ``received_signed.ReceivedSigned``, whose body stays in its file."""
+    if not isinstance(signed, ReceivedSigned):
+        yield signed_bytes(signed)
+        return
+    if signed.body_length:
+        # The key of the field ``body``, then its length.
+        field = celaut_pb2.Signed.DESCRIPTOR.fields_by_name["body"].number
+        yield encode_bytes(field << 3 | 2) + encode_bytes(signed.body_length)
+        yield from signed.body_chunks()
+    yield celaut_pb2.Signed(signature=signed.signature).SerializeToString()
+
+
+def signed_digest(signed) -> bytes:
+    """The digest of ``signed``: blake2b-256 of :func:`signed_bytes`. It takes what
+    :func:`signed_chunks` takes."""
+    digest = hashlib.blake2b(digest_size=opinion_types.SIGNED_DIGEST_BYTES)
+    for piece in signed_chunks(signed):
+        digest.update(piece)
+    return digest.digest()
 
 
 def claim_of(kept: offchain_proof.Kept, type_name: str,

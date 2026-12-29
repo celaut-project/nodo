@@ -104,7 +104,9 @@ class ProofAgeTests(_Db, unittest.TestCase):
 
     def test_refresh_keeps_a_proof_inside_the_limit(self):
         self.add_peer(self.publisher.peer_id)
-        self.sql.store_offchain_proof(self.publisher.peer_id, int(time.time()) - DAY, b"x")
+        self.sql.store_offchain_proof(
+            self.publisher.peer_id, int(time.time()) - DAY,
+            self._signed(self.publisher, [_score("ab" * 32, 40)]).signed.SerializeToString())
         with self._age(30), patch("src.reputation_system.onchain_indexer.local_scores",
                                   return_value={}):
             offchain_indexer.refresh()

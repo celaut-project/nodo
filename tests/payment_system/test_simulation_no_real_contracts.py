@@ -22,6 +22,7 @@ try:
     from src.database.sql_connection import SQLConnection
     from src.manager import manager
     from src.payment_system import ledgers, mu_conversion, payment_process, real_payments
+    from src.utils import descriptor_blocks
     from src.payment_system.contracts import registry
     from src.payment_system.contracts.simulator import interface as simulator
     from src.payment_system.real_payments import RealPaymentsBlocked
@@ -167,7 +168,7 @@ class NoRealContractsTests(unittest.TestCase):
         self.assertIn("SIMULATE_PAYMENTS is on", output.getvalue())
 
     def _claim(self, contract, validator, token):
-        payment = payment_process.payment_message(token, 1000, contract)
+        payment = descriptor_blocks.inline(payment_process.payment_message(token, 1000, contract))
         ledger_tag = payment_process._ledger_tag(payment.contract.ledger, payment.bibliography)
         key = registry.MethodKey(ledger_tag, sha3_256(protocol_id(contract.protocol)).hexdigest(),
                                  "ERG")

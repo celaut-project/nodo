@@ -9,7 +9,9 @@ from collections import deque
 from decimal import Decimal, InvalidOperation
 from hashlib import sha3_256
 from threading import Lock, local
-from typing import Callable, Dict, Generator, Iterable, Iterator, List, Mapping, Sequence, Tuple, Optional
+from typing import Callable, Dict, Generator, Iterable, Iterator, List, Mapping, Sequence, Tuple, Optional, Union
+
+from google.protobuf.message import DecodeError
 
 from src.utils import descriptor_limit, descriptor_store, uri_facts
 from protos import celaut_pb2
@@ -237,6 +239,18 @@ def _expand(data, cls=celaut_pb2.Signed) -> Optional[bytes]:
         return descriptor_store.expand(data, cls)
     except descriptor_store.DescriptorStoreError as e:
         logger.LOGGER(f'A stored {cls.__name__} cannot be read: {e}')
+        return None
+
+
+def _open(data) -> Union[ReceivedSigned, celaut_pb2.Signed, None]:
+    """``_expand`` of a ``Signed``, with its big texts in a file
+    (``descriptor_store.open_stored``)."""
+    if data is None:
+        return None
+    try:
+        return descriptor_store.open_stored(data)
+    except (descriptor_store.DescriptorStoreError, DecodeError) as e:
+        logger.LOGGER(f'A stored Signed cannot be read: {e}')
         return None
 
 
@@ -1606,13 +1620,14 @@ class SQLConnection(metaclass=Singleton):
 
     def get_internal_instance(self, id: str) -> Optional[bytes]:
         """
-        Retrieves the serialized ``ServiceInstance`` of an internal container.
+        Retrieves the stored ``ServiceInstance`` of an internal container.
 
         Args:
             id (str): The id of the internal container.
 
         Returns:
-            bytes: Only ``instance`` and ``bibliography`` are set. None if not found.
+            bytes: The stored form, with references in place of the descriptors: read it with
+                ``descriptor_store.stored_instance``. None if not found.
         """
         cursor = self._execute('''
             SELECT serialized_instance
@@ -1620,7 +1635,7 @@ class SQLConnection(metaclass=Singleton):
             WHERE id = ? AND killed_at IS NULL
         ''', (id,))
         result = cursor.fetchone()
-        return _expand(result[0], celaut_pb2.ServiceInstance) if result else None
+        return result[0] if result else None
 
     def get_internal_ip(self, id: str) -> Optional[str]:
         """
@@ -2864,17 +2879,19 @@ class SQLConnection(metaclass=Singleton):
             "UPDATE peer SET advertisement = ? WHERE id = ?", (_compact(advertisement), peer_id)
         )
 
-    def get_peer_advertisement(self, peer_id: str, stored: bool = False) -> Optional[bytes]:
+    def get_peer_advertisement(self, peer_id: str, stored: bool = False) -> Union[
+            bytes, ReceivedSigned, celaut_pb2.Signed, None]:
         """The peer's last stored node-wide declaration, or None if it has none.
 
-        ``stored`` gives the stored form, with no descriptor in memory: read it with
+        The result is a ``Signed`` with its big texts in a file (``_open``), to relay it.
+        ``stored`` gives the stored form (bytes): read it with
         ``peer_gossip.announcement_of``."""
         row = self._execute(
             "SELECT advertisement FROM peer WHERE id = ?", (peer_id,)
         ).fetchone()
         if not row or not row[0]:
             return None
-        return row[0] if stored else _expand(row[0])
+        return row[0] if stored else _open(row[0])
 
     def add_peer_uri(self, uri: celaut_pb2.Uri, peer_id: str, transport: str, bibliography=()):
         """
@@ -3379,13 +3396,14 @@ class SQLConnection(metaclass=Singleton):
 
     def get_delegated_instance(self, token: str) -> Optional[bytes]:
         """
-        Retrieves the serialized ``ServiceInstance`` of an external container.
+        Retrieves the stored ``ServiceInstance`` of an external container.
 
         Args:
             token (str): The token of the external container.
 
         Returns:
-            bytes: Only ``instance`` and ``bibliography`` are set. None if not found.
+            bytes: The stored form, with references in place of the descriptors: read it with
+                ``descriptor_store.stored_instance``. None if not found.
         """
         cursor = self._execute('''
             SELECT serialized_instance
@@ -3393,7 +3411,7 @@ class SQLConnection(metaclass=Singleton):
             WHERE token_delegation = ? AND killed_at IS NULL
         ''', (token,))
         result = cursor.fetchone()
-        return _expand(result[0], celaut_pb2.ServiceInstance) if result else None
+        return result[0] if result else None
 
     def add_demand_history(
         self,
@@ -5734,20 +5752,21 @@ class SQLConnection(metaclass=Singleton):
             (digest, _compact(signed), int(time.time())))
         return cursor.rowcount > 0
 
-    def get_claim_signeds(self) -> Iterator[bytes]:
-        """The ``Signed`` of each claim that this node published, one at a time."""
+    def get_claim_signeds(self) -> Iterator[Union[ReceivedSigned, celaut_pb2.Signed]]:
+        """The ``Signed`` of each claim that this node published, one at a time, with its big
+        texts in a file."""
         for name in self._execute('SELECT digest FROM claim_signed ORDER BY digest').fetchall():
             row = self._execute('SELECT signed FROM claim_signed WHERE digest = ?',
                                 (name['digest'],)).fetchone()
-            data = None if row is None else _expand(row['signed'])
+            data = None if row is None else _open(row['signed'])
             if data is not None:
                 yield data
 
-    def get_claim_signed(self, digest: str) -> Optional[bytes]:
+    def get_claim_signed(self, digest: str) -> Union[ReceivedSigned, celaut_pb2.Signed, None]:
         """The ``Signed`` of the claim of this node with ``digest``, or None."""
         row = self._execute('SELECT signed FROM claim_signed WHERE digest = ?',
                             (digest,)).fetchone()
-        return None if row is None else _expand(row['signed'])
+        return None if row is None else _open(row['signed'])
 
     def store_fetched_claim(self, digest: str, signed: bytes, credibility: float,
                             max_rows: int, max_bytes: int) -> bool:
@@ -5785,12 +5804,12 @@ class SQLConnection(metaclass=Singleton):
             self._execute('UPDATE claim_fetched SET credibility = ? WHERE digest = ?',
                           (float(credibility.get(row['digest'], 0.0)), row['digest']))
 
-    def get_fetched_claims(self) -> Iterator[bytes]:
+    def get_fetched_claims(self) -> Iterator[Union[ReceivedSigned, celaut_pb2.Signed]]:
         """The ``Signed`` of each claim that this node got by its digest, one at a time."""
         for name in self._execute('SELECT digest FROM claim_fetched ORDER BY digest').fetchall():
             row = self._execute('SELECT signed FROM claim_fetched WHERE digest = ?',
                                 (name['digest'],)).fetchone()
-            data = None if row is None else _expand(row['signed'])
+            data = None if row is None else _open(row['signed'])
             if data is not None:
                 yield data
 
@@ -5825,7 +5844,7 @@ class SQLConnection(metaclass=Singleton):
                 (name['publisher'],)).fetchone()
             if row is None:
                 continue
-            read = _with_fields(row, proof=_expand)
+            read = _with_fields(row, proof=_open)
             if read['proof'] is not None:
                 yield read
 

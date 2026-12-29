@@ -13,6 +13,7 @@ from bee_rpc.utils import block_pointer
 
 import tests.test_omit_filesystem as node
 from protos import celaut_pb2 as celaut
+from src.utils.descriptor_blocks import SignedBlocks
 from src.utils import descriptor_blocks, descriptor_file, partial_service
 from src.utils.registry_errors import ServiceSpecUnavailable
 from tests import network_fixtures
@@ -35,6 +36,11 @@ if node.IMPORT_ERROR is None:
     from src.virtualizers import architecture
 
 GIB = 1024 ** 3
+
+
+def as_read(answer):
+    """The answer of a handler, as the caller gets it."""
+    return answer.message() if isinstance(answer, SignedBlocks) else answer
 
 
 def _domain_network(tag: str) -> celaut.Service.Network:
@@ -140,7 +146,7 @@ def _ask(service_id: str, *, full: bool = False, room: bool = True, delegate: bo
             patch("src.routing.policy.service_egress_via_tor", return_value=not tor_ready), \
             patch("src.routing.registry.TOR.transparent_proxy", return_value=None), \
             patch.object(quote.BeeClient, "respond",
-                         side_effect=lambda message_iterator, indices: iter([message_iterator])):
+                         side_effect=lambda message_iterator, indices: iter([as_read(message_iterator)])):
         try:
             for piece in iterable.generate():
                 if isinstance(piece, celaut.Signed):

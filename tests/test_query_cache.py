@@ -73,6 +73,8 @@ class _Clock:
 
 def _opened_quote(signed):
     """A quote is a Signed EstimatedCost: its content, read inside its Signed."""
+    if hasattr(signed, "message"):  # SignedBlocks: as the caller gets it.
+        signed = signed.message()
     assert isinstance(signed, celaut.Signed), type(signed)
     opened = signed_message.open_signed(signed, celaut.EstimatedCost)
     assert opened is not None, "the quote does not verify"

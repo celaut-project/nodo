@@ -1,6 +1,7 @@
 """GetObject (#849) on a real gRPC server and client: the node serves the Signed of its
 claims by digest, and a reader gets, checks, keeps and weighs the one of another node."""
 import hashlib
+import os
 import threading
 import time
 import unittest
@@ -13,6 +14,7 @@ from tests.reputation_system.test_offchain_reputation import (
 
 if IMPORT_ERROR is None:
     import grpc
+    from bee_rpc.client import Dir, generate_random_dir
 
     from protos import celaut_pb2, celaut_pb2_grpc
     from protos.gateway_bee import rpc_output
@@ -46,6 +48,15 @@ class _Chain:
 
     def block_time(self, block_id):
         return NOW
+
+
+def _published_dir(data):
+    """``data`` as ``claim_publication.published`` gives it."""
+    directory = generate_random_dir()
+    path = os.path.join(directory, "object")
+    with open(path, "wb") as f:
+        f.write(data)
+    return Dir(dir=path, _type=bytes)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -83,7 +94,8 @@ class _Served(_Db, unittest.TestCase):
 
     def _published(self, wanted):
         self.asked.append(bytes(wanted.value))
-        return self.objects.get(bytes(wanted.value))
+        data = self.objects.get(bytes(wanted.value))
+        return None if data is None else _published_dir(data)
 
     def _channel(self, peer_id):
         self.dialed.append(peer_id)
@@ -122,7 +134,8 @@ class ServeTests(_Served):
 
     def test_a_large_object_goes_whole(self):
         data = bytes(range(256)) * 20000     # over one chunk of bee-rpc
-        with mock.patch.object(claim_publication, "published", return_value=data):
+        with mock.patch.object(claim_publication, "published",
+                               return_value=_published_dir(data)):
             self.assertEqual(self.get(bytes(32)), data)
 
     def test_it_gives_nothing_else(self):
@@ -169,7 +182,8 @@ class FetchTests(_Served):
         self.add_peer(PEERS[0])
 
     def fetched(self):
-        return list(self.sql.get_fetched_claims())
+        return [b"".join(claim_box.signed_chunks(claim))
+                for claim in self.sql.get_fetched_claims()]
 
     def test_it_keeps_a_claim_that_it_checked(self):
         digest, data = self.claim()

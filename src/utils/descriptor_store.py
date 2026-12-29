@@ -4,7 +4,8 @@ A ``Signed`` carries the descriptors of its formals in ``Signed.Body.bibliograph
 their documents. Before a node writes a ``Signed`` in the database, :func:`compact` puts a
 reference in place of each entry. :func:`expand` puts the entry back, with the exact bytes
 that the signer signed. Both take the serialized message of a column, and find each
-bibliography in it at any depth.
+bibliography in it at any depth. A reader that must not hold the texts in memory uses
+:func:`expanded_chunks`, :func:`open_stored` or :func:`stored_instance`.
 
 **Key.** The local hash of the descriptor (``formal_parts.local_hash``), in hexadecimal. It
 is the hash of the parts, with each reference replaced by the key of the entry that it
@@ -23,15 +24,16 @@ empty text part, so the mark is exact.
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 import os
 import re
 import time
 import uuid
-from typing import Callable, Iterable, Iterator, List, Optional, Set
+from typing import Callable, Dict, Iterable, Iterator, List, NamedTuple, Optional, Set, Union
 
 from protos import celaut_pb2 as celaut
-from src.utils import descriptor_block_index, descriptor_file, formal_parts
+from src.utils import descriptor_block_index, descriptor_file, formal_parts, received_signed
 from src.utils.config import ConfigManager
 from src.utils.formal_parts import FormalPartsError, parts_of
 
@@ -244,10 +246,46 @@ def _expand_bibliography(entries) -> bool:
     return True
 
 
+# The size of a mark: a random prefix and a number.
+_MARK = 16
+
+
+class _Marked:
+    """A visit that puts each entry back as ``_expand_bibliography`` does, with a short mark
+    in place of each text that stays in its file. ``texts`` has the content of each mark.
+    No text of a peer is a mark: a peer cannot know the random prefix."""
+
+    def __init__(self):
+        self.prefix = os.urandom(_MARK // 2)
+        self.texts: Dict[bytes, formal_parts.Content] = {}
+
+    def __call__(self, entries) -> bool:
+        return self.put_back(entries, lazy_bibliography(entries))
+
+    def put_back(self, entries, lazy: list) -> bool:
+        """``lazy`` is ``lazy_bibliography(entries)``."""
+        new = [self._entry(entry) if isinstance(entry, list) else entry for entry in lazy]
+        if all(a.SerializeToString() == b.SerializeToString() for a, b in zip(entries, new)):
+            return False
+        del entries[:]
+        entries.extend(new)
+        return True
+
+    def _entry(self, parts: list):
+        out = celaut.Descriptor()
+        for kind, value in parts:
+            if isinstance(value, formal_parts.Content):
+                mark = self.prefix + len(self.texts).to_bytes(_MARK - len(self.prefix), "big")
+                self.texts[mark], value = value, mark
+            setattr(parts_of(out).add(), kind, value)
+        return out
+
+
 # -- The messages that hold a Signed --------------------------------------------------------
 
 # What a walk does with each bibliography: ``_compact_bibliography``,
-# ``_expand_bibliography`` or a :class:`_Keys`. It returns True if it changed the entries.
+# ``_expand_bibliography``, a :class:`_Marked` or a :class:`_Keys`. It returns True if it
+# changed the entries.
 Visit = Callable[[object], bool]
 
 
@@ -278,9 +316,9 @@ def _nested(data: bytes, cls, visit: Visit, strict: bool = False):
 _WITH_SIGNED_CONTENT = (celaut.BalanceStatement, celaut.ReputationProof)
 
 
-def _walk_content(body, visit: Visit) -> bool:
+def _walk_content(body, visit: Visit, bibliography) -> bool:
     """Walk the content of a body, if its type can hold a ``Signed``. The type is read from
-    the context, so the bibliography of ``body`` must hold its descriptors. A
+    the context, so ``bibliography``, the one of ``body``, must hold its descriptors. A
     :class:`_Keys` reads a stored body, whose bibliography holds stubs: it needs no file of
     the store, and reads the content as each of the types."""
     from src.identity import schemas
@@ -288,7 +326,7 @@ def _walk_content(body, visit: Visit) -> bool:
     changed = False
     for cls in _WITH_SIGNED_CONTENT:
         if (isinstance(visit, _Keys)
-                or schemas.is_schema_of(body.context, cls.DESCRIPTOR.full_name, body.bibliography)):
+                or schemas.is_schema_of(body.context, cls.DESCRIPTOR.full_name, bibliography)):
             new = _nested(body.content, cls, visit)
             if new is not None:
                 body.content = new
@@ -308,9 +346,13 @@ def _walk(message, visit: Visit) -> bool:
     elif isinstance(message, celaut.Signed.Body):
         if visit is _expand_bibliography:  # The content is read with the descriptors.
             changed = visit(message.bibliography)
-            changed |= _walk_content(message, visit)
+            changed |= _walk_content(message, visit, message.bibliography)
+        elif isinstance(visit, _Marked):  # The same, with the texts in their files.
+            lazy = lazy_bibliography(message.bibliography)
+            changed = visit.put_back(message.bibliography, lazy)
+            changed |= _walk_content(message, visit, lazy)
         else:
-            changed = _walk_content(message, visit)
+            changed = _walk_content(message, visit, message.bibliography)
             changed |= visit(message.bibliography)
     elif isinstance(message, celaut.ReputationProof):
         for opinion in message.opinions:
@@ -433,7 +475,11 @@ class _StoreText(formal_parts.Content):
         os.stat(self._path)
 
     def chunks(self) -> Iterator[bytes]:
-        with open(self._path, "rb") as f:
+        try:
+            f = open(self._path, "rb")
+        except FileNotFoundError as e:
+            raise MissingDescriptor(f"the file {self._path} is not there") from e
+        with f:
             f.seek(self._offset)
             left = self.size
             while left:
@@ -500,6 +546,85 @@ def expand(stored: bytes, cls=celaut.Signed) -> bytes:
         return _convert(bytes(stored), cls, _expand_bibliography)
     except FormalPartsError as e:
         raise DescriptorStoreError(f"a stored {cls.__name__} cannot be read: {e}") from e
+
+
+def _splice(data: memoryview, start: int, end: int, marks: List[int], texts: dict) -> tuple:
+    """``(pieces, length)`` of the message ``data[start:end]`` with the content of each mark
+    of ``texts`` in its place, and the lengths of the fields that hold it. ``marks`` has the
+    position of each mark in ``data``, sorted. ``data`` is an output of the protobuf library."""
+    pieces: list = []
+    length, kept, at = 0, start, start
+    while at < end:
+        tag, value = received_signed._varint(data, at, end)
+        wire = tag & 7
+        if wire == 2:
+            size, value = received_signed._varint(data, value, end)
+            after = value + size
+            first = bisect.bisect_left(marks, value)
+            if first < len(marks) and marks[first] < after:
+                content = (texts.get(bytes(data[value:after]))
+                           if marks[first] == value and size == _MARK else None)
+                if content is None:
+                    inner, size = _splice(data, value, after, marks, texts)
+                else:
+                    inner, size = [content], content.size
+                header = received_signed._encode(tag) + received_signed._encode(size)
+                pieces += [data[kept:at], header, *inner]
+                length += at - kept + len(header) + size
+                kept = after
+        elif wire == 0:
+            after = received_signed._varint(data, value, end, limit=10)[1]
+        else:
+            after = value + (8 if wire == 1 else 4)
+        at = after
+    pieces.append(data[kept:end])
+    return pieces, length + end - kept
+
+
+def _chunks(pieces: list) -> Iterator[bytes]:
+    for piece in pieces:
+        if isinstance(piece, formal_parts.Content):
+            yield from piece.chunks()
+        elif len(piece):
+            yield bytes(piece)
+
+
+def expanded_chunks(stored: bytes, cls=celaut.Signed) -> Iterator[bytes]:
+    """The bytes of :func:`expand`, in pieces, with no big text in memory. Raises as
+    :func:`expand` does, before it gives a piece."""
+    visit = _Marked()
+    try:
+        light = _convert(bytes(stored), cls, visit)
+    except FormalPartsError as e:
+        raise DescriptorStoreError(f"a stored {cls.__name__} cannot be read: {e}") from e
+    marks, at = [], light.find(visit.prefix)
+    while at >= 0:
+        marks.append(at)
+        at = light.find(visit.prefix, at + _MARK)
+    if not marks:
+        return iter((light,))
+    return _chunks(_splice(memoryview(light), 0, len(light), marks, visit.texts)[0])
+
+
+def open_stored(stored: bytes) -> Union[received_signed.ReceivedSigned, celaut.Signed]:
+    """The ``Signed`` of which :func:`compact` made ``stored``, with its big texts in a file
+    (``received_signed``). Raises as :func:`expand` does, and ``DecodeError`` for bytes that
+    are not a ``Signed``."""
+    return received_signed.from_chunks(expanded_chunks(stored))
+
+
+class StoredInstance(NamedTuple):
+    """A stored ``ServiceInstance``. Read the descriptors of ``instance`` in
+    ``bibliography`` (:func:`lazy_bibliography`)."""
+    instance: celaut.Instance
+    bibliography: list
+
+
+def stored_instance(stored: bytes) -> StoredInstance:
+    """``stored`` is a stored ``ServiceInstance``. Raises ``DecodeError`` for other bytes and
+    :class:`MissingDescriptor` if a descriptor is not on this node. The receipt is not read."""
+    message = celaut.ServiceInstance.FromString(bytes(stored or b""))
+    return StoredInstance(message.instance, lazy_bibliography(message.bibliography))
 
 
 # -- The old form ---------------------------------------------------------------------------

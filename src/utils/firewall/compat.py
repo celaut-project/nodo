@@ -19,9 +19,12 @@ needs (see ``policy.compat_rules``). A named chain rather than loose rules,
 because a chain has an owner: ``iptables -S NODO_FWD`` is a complete answer to
 "what did nodo add", and ``remove_compat`` is one operation rather than a hunt.
 
-It does not weaken isolation. nodo's own filter runs earlier, in another table,
-and its drop is terminal -- an accept here is never consulted for a guest nodo has
-decided to isolate.
+It does not weaken isolation, and the position of the jump is what makes that true.
+With the nftables backend, nodo's filter runs earlier, in another table, and its drop
+is terminal: the jump goes to the head of FORWARD. With the iptables backend, nodo's
+drops are rules of FORWARD itself, and the accepts here would end the evaluation
+before them: the jump goes to the tail, below each drop. A new drop goes to the head,
+so it is always above the jump. See :func:`_place_jump`.
 
 It is off unless it is needed. ``auto`` asks the live ruleset whether anything on
 the forward hook can actually drop this traffic and does nothing when the answer is
@@ -40,7 +43,7 @@ doctor`` says so by name rather than leaving them to guess.
 """
 
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Callable, List, Optional, Tuple
 
@@ -49,6 +52,7 @@ from src.utils.firewall.backends import (
     COMPAT_CHAIN,
     FirewallBackend,
     IptablesBackend,
+    NftBackend,
     Runner,
     detect_backend,
 )
@@ -276,6 +280,41 @@ def _with_detail(state: CompatState, bridge: str) -> CompatState:
     return CompatState(**{**state.__dict__, "detail": detail})
 
 
+def _place_jump(backend: IptablesBackend, run: Optional[Runner] = None) -> bool:
+    """Put the jump into ``NODO_FWD`` where it cannot skip a drop of nodo's. True if moved.
+
+    ``NODO_FWD`` accepts all the traffic that a guest sends. A drop of nodo's that is
+    below the jump thus stops applying. So the jump goes to the head of FORWARD only
+    when the policy of nodo is in nftables tables and FORWARD holds no drop of nodo's
+    (a previous run with the iptables backend leaves its drops there). In each other
+    case the jump is appended. An append has no position that a concurrent launch can
+    make wrong, and each later drop is inserted at the head, above it.
+    """
+    jump = policy.compat_jump_rule(COMPAT_CHAIN)
+    forward = backend.list_rules(Chain.FORWARD)
+    drops = [
+        position for position, applied in enumerate(forward)
+        if applied.comment.startswith(policy.COMMENT_ROOT) and backend.is_drop(applied)
+    ]
+    try:
+        active = detect_backend(run=run) if run else detect_backend()
+    except Exception:
+        active = None
+    if isinstance(active, NftBackend) and not drops:
+        return backend.ensure_first(jump)
+
+    jumps = [
+        position for position, applied in enumerate(forward)
+        if applied.comment == jump.comment
+    ]
+    if len(jumps) == 1 and all(position < jumps[0] for position in drops):
+        return False
+    for position in reversed(jumps):
+        backend.delete(forward[position])
+    backend.add(replace(jump, at_head=False))
+    return True
+
+
 def ensure_compat(
     bridge: str,
     mode: CompatMode = CompatMode.AUTO,
@@ -325,7 +364,7 @@ def ensure_compat(
         for rule in policy.compat_rules(bridge):
             changed |= backend.ensure(rule)
         # The jump goes in last, so the chain is never reachable while half-filled.
-        changed |= backend.ensure_first(policy.compat_jump_rule(COMPAT_CHAIN))
+        changed |= _place_jump(backend, run)
     except FirewallError as e:
         return CompatState(
             mode=mode, rules_expected=expected, needed=needed, error=str(e),

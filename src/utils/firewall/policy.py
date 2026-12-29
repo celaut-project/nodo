@@ -24,6 +24,8 @@ from src.utils.firewall.rules import Chain, Rule, Verdict, truncate_comment
 
 PROTOCOLS: Tuple[str, ...] = ("tcp", "udp")
 
+#: The start of the comment of each rule that nodo writes.
+COMMENT_ROOT = "nodo;"
 FORWARD_RELATED_ESTABLISHED_COMMENT = "nodo;forward;related_established"
 GUEST_IPV6_DROP_COMMENT = "nodo;forward;guest_ipv6_drop"
 MASQUERADE_COMMENT_PREFIX = "nodo;masquerade;subnet="
@@ -86,9 +88,8 @@ def forward_related_established_rule() -> Rule:
 def compat_jump_rule(chain_name: str) -> Rule:
     """The one rule nodo adds to a FORWARD chain it does not own: a jump to its own.
 
-    At the head, because what it has to get in front of is a policy DROP, and a
-    policy applies after every rule in the chain. Being first is not about winning
-    against other people's rules -- it is about being reachable at all.
+    ``at_head`` is for a FORWARD chain that holds no drop of nodo's. ``compat``
+    appends the jump when nodo's drops are in that chain: the jump must be below them.
     """
     return Rule(
         chain=Chain.FORWARD,
@@ -119,9 +120,8 @@ def compat_rules(bridge: str) -> List[Rule]:
       ``ip nodo`` prerouting and is therefore NEW on the forward hook. Matched on
       the DNAT state so it stays as narrow as the reply rule.
 
-    None of this weakens isolation. nodo's own filter runs at priority -5 in a
-    different table, and a drop there is terminal for the whole hook -- an accept
-    here is never consulted.
+    None of this weakens isolation: each drop of nodo's applies before these
+    accepts. See ``compat`` for how the position of the jump makes that true.
     """
     name = str(bridge or "").strip()
     if not name:
@@ -359,17 +359,26 @@ def port_forward_rules(
     protocol: str,
     external_port: int,
     internal_port: int,
+    bridge: str,
 ) -> List[Rule]:
     """Publish a guest port on the host: the DNAT plus the two it needs to work.
 
     PREROUTING is where the translation happens; the FORWARD pair is what lets
     the translated packet and its replies through the guest policy. OUTPUT is
     deliberately not involved -- it only sees traffic the host itself originates.
+
+    The inbound accept goes to the head: a foreign ``REJECT`` in FORWARD must not
+    come before it. There it is above the drop of each older guest, so it takes no
+    packet that comes from ``bridge``: a guest could use it to pass its block. It
+    takes only a translated (DNAT) connection.
     """
     destination = validate_address(vm_ip, "VM address")
     resolved = _validate_protocol(protocol)
     external = int(external_port)
     internal = int(internal_port)
+    name = str(bridge or "").strip()
+    if not name:
+        raise RuleError("A published port needs the name of the guest bridge.")
 
     return [
         Rule(
@@ -387,7 +396,10 @@ def port_forward_rules(
             destination=destination,
             protocol=resolved,
             dport=internal,
-            ct_states=("NEW", "ESTABLISHED", "RELATED"),
+            in_interface=name,
+            in_interface_is_negated=True,
+            ct_states=("DNAT",),
+            at_head=True,
         ),
         Rule(
             chain=Chain.FORWARD,

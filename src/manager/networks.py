@@ -14,8 +14,9 @@ from src.identity.node_identity import (
     component_formal,
     parse_component_formal,
 )
-from src.identity.transport_stack import layer_subset
-from src.utils import descriptor_blocks, descriptor_file, env_record, integer_text, network_domain
+from src.identity.transport_stack import layer_descriptor, layer_subset
+from src.utils import (descriptor_blocks, descriptor_file, descriptor_store, env_record,
+                       integer_text, network_domain)
 from src.utils.formal_parts import parts_of
 from src.utils.network_domain import names_of
 from src.manager.network_templates import Missing, find_placeholders, has_placeholders, substitute
@@ -380,9 +381,8 @@ def local_network_instances(
                 # Registered but its definition not yet stored: the guest is still
                 # booting and its published addresses are not known.
                 continue
-            stored = celaut.ServiceInstance()
             try:
-                stored.ParseFromString(serialized)
+                stored = descriptor_store.stored_instance(serialized)
             except Exception as e:
                 LOGGER(
                     f"[NETWORKS] skipping local instance {instance_id} as a network member: "
@@ -480,6 +480,18 @@ def _reachable(ip: str, port: int) -> bool:
         return False
 
 
+def _peer_slot(network: celaut.Service.Network) -> celaut.Service.Api.Slot:
+    """The slot of a peer that no service declares: a seed, a host name, or an address
+    that another node gave. Its port has no meaning.
+
+    The firewall reads the transport from the root of the slot, and it writes no rule for
+    a slot with no transport (#933). A network with no ``protocol`` gets ``tcp``, the root
+    that the packer puts below a ``protocol_stack``. It gets no ``udp``.
+    """
+    layers = network.protocol or [celaut.Layer(protocol=layer_descriptor("tcp"))]
+    return celaut.Service.Api.Slot(port=1, protocol=layers)
+
+
 def _peer_members(
     network: celaut.Service.Network,
     already: set,
@@ -530,8 +542,7 @@ def _peer_members(
     if not uris:
         return []
     return [celaut.Instance(
-        api=celaut.Service.Api(slot=[celaut.Service.Api.Slot(
-            port=1, protocol=network.protocol)]),
+        api=celaut.Service.Api(slot=[_peer_slot(network)]),
         uri_slot=[celaut.Instance.Uri_Slot(internal_port=1, uri=uris)],
     )]
 
@@ -601,8 +612,7 @@ def resolve_network(
     def instance_of(uris: List[celaut.Uri]) -> celaut.Instance:
         """One peer at ``uris``. Its port of the slot has no meaning here."""
         return celaut.Instance(
-            api=celaut.Service.Api(slot=[celaut.Service.Api.Slot(
-                port=1, protocol=network.protocol)]),
+            api=celaut.Service.Api(slot=[_peer_slot(network)]),
             uri_slot=[celaut.Instance.Uri_Slot(internal_port=1, uri=uris)],
         )
 

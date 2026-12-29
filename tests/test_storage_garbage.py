@@ -25,6 +25,7 @@ from cryptography.hazmat.primitives.asymmetric import ed25519
 from protos import celaut_pb2 as celaut
 from src.database.migrate import create_tables
 from src.database.sql_connection import SQLConnection
+from src.reputation_system.contracts.ergo import claim_box
 from src.utils import (
     descriptor_block_index as index, descriptor_blocks, descriptor_limit, descriptor_store,
     partial_service,
@@ -158,7 +159,8 @@ class GarbageTests(StoreFixture):
         self.assertEqual(set(os.listdir(self.store)), self.row_keys | self.held)
         self.assertEqual(
             Path(self.export(self.service_id, "after.celaut.bee")).read_bytes(), exported)
-        self.assertEqual(self.sc.get_peer_advertisement("a"), self.signed)
+        self.assertEqual(
+            b"".join(claim_box.signed_chunks(self.sc.get_peer_advertisement("a"))), self.signed)
 
     def test_the_filesystem_of_a_service_is_reported_before_it_is_dropped(self):
         self.fill()

@@ -24,6 +24,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from src.utils.descriptor_blocks import SignedBlocks
     from protos import registry_pb2
     from src.balancers.execution_balancer import execution_balancer as balancer_mod
     from src.gateway.iterables import estimated_cost_iterable as cost_mod
@@ -52,6 +53,11 @@ def price(cost, init=None, maximum=None):
 def cheapest_first(estimated_costs, **_):
     """A stand-in for the sorter: by start cost only, no reputation."""
     return iter(sorted(estimated_costs.items(), key=lambda item: int(item[1].cost.n)))
+
+
+def as_read(answer):
+    """The answer of a handler, as the caller gets it."""
+    return answer.message() if isinstance(answer, SignedBlocks) else answer
 
 
 class _FreshCache:
@@ -292,7 +298,7 @@ class QuoteTests(_FreshCache, unittest.TestCase):
             patched(cost_mod, "get_resource_availability", return_value={"can_execute": True})
             patched(cost_mod.activity_window, "is_open", return_value=True)
             patched(cost_mod.BeeClient, "respond",
-                    side_effect=lambda message_iterator, indices: iter([message_iterator]))
+                    side_effect=lambda message_iterator, indices: iter([as_read(message_iterator)]))
             patched(cost_mod, "delegation_time_budget", return_value=budget)
             patched(cost_mod, "own_price", return_value=own or price(1_300))
             asked = self.asked = patched(cost_mod, "quotes_from_peers", return_value=peers)
