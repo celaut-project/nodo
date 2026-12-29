@@ -15,6 +15,9 @@ remove the runtime directory, release the virtiofs shares, and only then delete
 the state file -- last, so an interrupted teardown is still visible to the
 janitor rather than becoming an invisible directory holding a rootfs image.
 
+The hypervisor goes first, and nothing else goes until it is confirmed gone (#949):
+a guest that runs keeps its firewall rules, its tap and its state.
+
 Never raises: a teardown that gave up halfway on the first error it met would
 leak everything after that point. Each step logs its own failure and the next one
 runs.
@@ -22,6 +25,8 @@ runs.
 import os
 import shutil
 import signal
+import subprocess
+import time
 from pathlib import Path
 from typing import List, Optional
 
@@ -51,24 +56,57 @@ def _runtime_dir(vmachine_id: str) -> Optional[Path]:
         return None
 
 
-def _kill_pid(hypervisor: Hypervisor, vmachine_id: str, pid: int, process_name: str) -> None:
+# How long a signalled hypervisor has to leave before the node says it did not stop.
+STOP_TIMEOUT_S = 10.0
+TERMINATE_GRACE_S = 0.5
+
+
+def stop_child(process: Optional[subprocess.Popen], log_prefix: str) -> bool:
+    """Stop the hypervisor that a launch started. True if it is confirmed gone.
+
+    For the failure path of a launch, before anything that protects the host from the
+    guest is removed. Never raises.
+    """
+    if process is None or process.poll() is not None:
+        return True
+    for stop, timeout_s in ((process.terminate, TERMINATE_GRACE_S), (process.kill, STOP_TIMEOUT_S)):
+        try:
+            log.LOGGER(f"{log_prefix} {stop.__name__} hypervisor process pid={process.pid}")
+            stop()
+            process.wait(timeout=timeout_s)
+            return True
+        except Exception as e:
+            log.LOGGER(f"{log_prefix} hypervisor pid={process.pid} did not stop: {e}")
+    return process.poll() is not None
+
+
+def _kill_pid(hypervisor: Hypervisor, vmachine_id: str, pid: int, process_name: str) -> bool:
+    """SIGKILL the hypervisor of this VM. True if it is confirmed gone."""
     if pid <= 0:
-        return
+        return True
     if not pid_matches(pid=pid, process_name=process_name):
         log.LOGGER(hypervisor.log(
             vmachine_id,
             f"skip SIGKILL for pid={pid}: process is missing or no longer matches this VM",
         ))
-        return
+        return True
     try:
         os.kill(pid, signal.SIGKILL)
         log.LOGGER(hypervisor.log(vmachine_id, f"SIGKILL sent to pid={pid}"))
     except ProcessLookupError:
         log.LOGGER(hypervisor.log(vmachine_id, f"pid already dead: {pid}"))
-    except PermissionError as e:
-        log.LOGGER(hypervisor.log(vmachine_id, f"permission denied killing pid={pid}: {e}"))
+        return True
     except Exception as e:
         log.LOGGER(hypervisor.log(vmachine_id, f"failed to kill pid={pid}: {e}"))
+        return False
+    # The signal is not the end of the process. A zombie has no cmdline, so no match.
+    deadline = time.monotonic() + STOP_TIMEOUT_S
+    while pid_matches(pid=pid, process_name=process_name):
+        if time.monotonic() >= deadline:
+            log.LOGGER(hypervisor.log(vmachine_id, f"pid={pid} is still there after SIGKILL"))
+            return False
+        time.sleep(0.05)
+    return True
 
 
 def _cleanup_vm_firewall_rules(hypervisor: Hypervisor, vmachine_id: str) -> None:
@@ -106,6 +144,9 @@ def kill(hypervisor: Hypervisor, vmachine_id: str, archive: bool = False,
          keep_disk: bool = False) -> bool:
     """Tear down one microVM. If ``archive`` is true, save its logs first.
 
+    False if the hypervisor could not be stopped. Then nothing is removed, so that the
+    guest stays isolated and a later call can try again.
+
     Only an instance with a row in the database sets ``archive``. An orphan guest
     has no row, so nobody can read its archive.
 
@@ -129,9 +170,11 @@ def kill(hypervisor: Hypervisor, vmachine_id: str, archive: bool = False,
     process_name = recorded_process_name(state) or hypervisor.process_name(vmachine_id)
 
     log.LOGGER(hypervisor.log(vmachine_id, "event=kill requested"))
-    _kill_pid(
+    if not _kill_pid(
         hypervisor=hypervisor, vmachine_id=vmachine_id, pid=pid, process_name=process_name
-    )
+    ):
+        log.LOGGER(hypervisor.log(vmachine_id, "event=kill failed reason=guest_still_runs"))
+        return False
     # Two paths on purpose. cleanup_rules is what pre-nftables versions recorded
     # and is empty for anything this version launched; the prefix sweep is what
     # removes the rules by the comment they carry, so a teardown cannot leave an

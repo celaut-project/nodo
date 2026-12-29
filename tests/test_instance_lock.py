@@ -106,6 +106,7 @@ class ReviveAgainstStopTests(unittest.TestCase):
 
         def kill(**kwargs):
             self.events.append(("kill", kwargs.get("keep_disk")))
+            return True
 
         for patch in (
             mock.patch.object(instance_lock, "lock_dir", return_value=Path(self.dir.name)),

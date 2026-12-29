@@ -48,10 +48,12 @@ from src.virtualizers.microvm.cgroups import (
     leave_delegated_base,
 )
 from src.virtualizers.microvm.errors import MicroVMError
+from src.virtualizers.microvm.kill import stop_child
 from src.virtualizers.microvm.members import CH
 from src.virtualizers.microvm.process import generate_vmachine_id
 from src.virtualizers.microvm.runtime_state import (
     delete_runtime_state,
+    record_unstopped_guest,
     save_booting_state,
     save_runtime_state,
 )
@@ -62,6 +64,8 @@ from src.virtualizers.microvm.shares import (
     network_share_bytes,
     network_share_ids,
     release_shares,
+    require_daemons_running,
+    stopped_daemons_report,
 )
 from src.virtualizers.microvm.virtiofs import share_bytes, shared_fs_base_dir
 
@@ -657,6 +661,7 @@ def execute(
             vm_ip=vm_ip,
             timeout_s=network_timeout_s,
             serial_log_path=serial_log_path,
+            check_host=lambda: require_daemons_running(vmachine_id, shares.mounts_state),
         )
         log.LOGGER(f"[CH][{vmachine_id}] event=ready")
         network.log_host_network_probe(log_prefix=log_prefix, vm_ip=vm_ip, tap_name=tap_name)
@@ -773,6 +778,26 @@ def execute(
                 f"{serial.tail_file(serial_log_path)}"
             )
 
+        # Read before the hypervisor stops: its daemons stop when it does.
+        daemons = stopped_daemons_report(vmachine_id, shares.mounts_state)
+        failure = f"{e}. {daemons}" if daemons and daemons not in str(e) else str(e)
+        if daemons:
+            log.LOGGER(f"[CH][{vmachine_id}] {daemons}")
+
+        # The guest stops before anything that protects the host from it goes (#949).
+        if not stop_child(process, log_prefix):
+            record_unstopped_guest(
+                vmachine_id, hypervisor=CH, service_id=service_id, pid=process.pid,
+                ip=vm_ip, mac=mac, tap=tap_name, bridge=network.NETWORK_BRIDGE_NAME,
+                cleanup_rules=cleanup_rules,
+                rule_comment_prefix=fw_policy.vm_comment_prefix(vmachine_id),
+                virtiofs=shares.mounts_state, exported_shares=shares.exported_share_ids,
+            )
+            raise MicroVMError(
+                f"{failure}. The VM of this start did not stop (pid {process.pid}); it keeps "
+                f"its firewall rules, disk and shares until the node can stop it."
+            ) from e
+
         if cleanup_rules:
             log.LOGGER(f"[CH][{vmachine_id}] removing {len(cleanup_rules)} cleanup firewall rules")
         network.replay_legacy_cleanup_rules(cleanup_rules)
@@ -781,14 +806,6 @@ def execute(
             vm_remove_vm_rules(vmachine_id)
         except Exception as e:
             log.LOGGER(f"[CH][{vmachine_id}] could not remove this VM's firewall rules: {e}")
-
-        if process and process.poll() is None:
-            log.LOGGER(f"[CH][{vmachine_id}] terminating cloud-hypervisor process pid={process.pid}")
-            process.terminate()
-            time.sleep(0.5)
-            if process.poll() is None:
-                log.LOGGER(f"[CH][{vmachine_id}] killing cloud-hypervisor process pid={process.pid}")
-                process.kill()
 
         # The process is gone, so its daemons have no client left: release this VM's
         # shares, which no runtime state will hand to a kill.
@@ -815,7 +832,7 @@ def execute(
                 shutil.move(str(runtime_dir), str(target))
 
                 with open(target / "error.txt", "w") as f:
-                    f.write(str(e))
+                    f.write(failure)
                     f.write("\n\n")
                     f.write(traceback.format_exc())
 
@@ -823,9 +840,9 @@ def execute(
                 log.LOGGER(f"[CH][{vmachine_id}] removing runtime directory: {runtime_dir}")
                 shutil.rmtree(runtime_dir, ignore_errors=True)
 
-        if isinstance(e, MicroVMError):
+        if isinstance(e, MicroVMError) and failure == str(e):
             raise
-        raise MicroVMError(str(e)) from e
+        raise MicroVMError(failure) from e
     finally:
         # Recorded by now (runtime state) or failed: the reservation has done its job.
         network.release_ip(vmachine_id)

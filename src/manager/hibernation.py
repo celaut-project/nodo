@@ -88,7 +88,8 @@ def hibernate_instance(token: str, reason: str = dead_instances.HIBERNATED) -> b
             return True
         check_can_hibernate(token)
         log.LOGGER(f"Hibernate instance {token}: keeping its disk.")
-        kill(vmachine_id=token, archive=False, keep_disk=True)
+        if not kill(vmachine_id=token, archive=False, keep_disk=True):
+            raise HibernationRefused("The node could not stop the VM, so it is not hibernated.")
         sc.hibernate_local_instance(token, reason=reason)
         return True
 

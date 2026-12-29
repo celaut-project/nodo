@@ -1385,7 +1385,8 @@ def suspend_instance(token: str, reason: str = dead_instances.OUT_OF_BALANCE) ->
         if not sc.internal_instance_exists(id=token):
             return False
         log.LOGGER(f"Suspend instance {token} ({reason}): keeping its disk.")
-        kill(vmachine_id=token, archive=False, keep_disk=True)
+        if not kill(vmachine_id=token, archive=False, keep_disk=True):
+            return False
         return sc.suspend_local_instance(token, reason)
 
 
@@ -1445,7 +1446,8 @@ def _revive_locked(token: str) -> bool:
     if not service:
         raise RuntimeError(f"Service {service_id} of instance {token} is not on the local registry.")
 
-    kill(vmachine_id=token, archive=False, keep_disk=True)
+    if not kill(vmachine_id=token, archive=False, keep_disk=True):
+        raise RuntimeError(f"The old VM of {token} did not stop, so no other VM starts on its disk.")
 
     # What it holds now, not what its manifest declared: a resize since the launch is in
     # the row. The ceiling stays the manifest's.
@@ -1571,7 +1573,10 @@ def _stop_instance(token: str, credit: bool, reason: str) -> Optional[int]:
         )
         tick_mu = _tick_of_a_stop(token, reason)
 
-        kill(vmachine_id=token, archive=True)
+        if not kill(vmachine_id=token, archive=True):
+            # The instance lives while its guest runs: a later stop tries again.
+            log.LOGGER(f"Could not stop the VM of {token}; the instance is not stopped.")
+            return None
         
         father_id = sc.get_internal_father_id(id=token)
         serialized_instance = sc.get_internal_instance(id=token)
