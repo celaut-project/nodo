@@ -544,9 +544,10 @@ class NetworkShare:
         a candidate, and :func:`same_share` decides."""
         return network_share_id(*self.key_fields())
 
-    def to_request(self) -> celaut.ShareLocationRequest:
+    def to_request(self):
         """The request of ``LocateShare``. Its bibliography has only the entries that the
-        domain names, and the references are the indexes of that list."""
+        domain names, and the references are the indexes of that list. The result is a
+        ``ShareLocationRequest``, or its ``descriptor_blocks.BlockedMessage``."""
         request = celaut.ShareLocationRequest(
             domain=self.domain, name=self.name, env=self.env, env_value=self.env_value)
         extras: List[celaut.Descriptor] = []
@@ -565,9 +566,9 @@ class NetworkShare:
             extras = [_shifted(entry, first) if i in named else celaut.Descriptor()
                       for i, entry in enumerate(self.bibliography)]
             request.domain.descriptor.CopyFrom(_shifted(request.domain.descriptor, first))
-        request.bibliography.extend(
-            descriptor_file.message_bibliography([request.domain], extras=extras))
-        return request
+        # Imported here: this module has no bee-rpc.
+        from src.utils import descriptor_blocks
+        return descriptor_blocks.add_bibliography(request, extras)
 
     @classmethod
     def from_request(cls, request: celaut.ShareLocationRequest) -> "NetworkShare":

@@ -17,7 +17,7 @@ from src.manager.metrics import balance_on_other_peer, instance_balance_on_peer,
 from src.database.sql_connection import SQLConnection
 from src.gateway.launcher.failed_start import InstanceStillRuns
 from src.tunneling import delegated_endpoints
-from src.utils import descriptor_file, start_ref, utils, logger as log
+from src.utils import descriptor_blocks, descriptor_file, start_ref, utils, logger as log
 from src.identity.grpc_transport import peer_channel
 from src.utils.monetary import format_mu
 from src.payment_system.mu_conversion import (
@@ -470,8 +470,7 @@ def delegate_execution(
 
         # The instance that the node stores has only these two fields.
         service_instance = celaut_pb2.ServiceInstance(instance=published_instance)
-        service_instance.bibliography.extend(
-            descriptor_file.message_bibliography([service_instance], extras=extras))
+        service_instance = descriptor_blocks.add_bibliography(service_instance, extras)
 
         # Imported here: local_execution pulls in the virtualizer stack.
         from src.gateway.launcher.local_execution.local_execution import (
@@ -501,7 +500,7 @@ def delegate_execution(
             external_token=external_token,
             # Store what the client is told, so tunnels can be restored after a
             # restart and firewall cleanup targets the address actually handed out.
-            serialized_instance=service_instance.SerializeToString(),
+            serialized_instance=descriptor_blocks.to_store(service_instance),
             service_id=service_id,
             # What the father can get back, in our MU: what he paid, less the build of
             # this node. The maintenance tick spends it down by our price, and what the

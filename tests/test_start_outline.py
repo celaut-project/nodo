@@ -116,7 +116,8 @@ def stored(monkeypatch):
 def _network_shares(spec):
     """The requests of ``LocateShare`` for the network shares of ``spec``."""
     return [
-        ref.network_share.to_request().SerializeToString(deterministic=True)
+        descriptor_blocks.inline(ref.network_share.to_request()).SerializeToString(
+            deterministic=True)
         for ref in (shared_filesystems.network_share_ref(spec, declared)
                     for declared in shared_filesystems.network_dirs(spec))]
 
@@ -167,8 +168,9 @@ def _written(spec):
         "id", spec, shares=inspect_service._shares(spec),
         node=inspect_service._node_context(spec))
     return {
-        "definition": definition.SerializeToString(deterministic=True),
-        "resolutions": [r.SerializeToString(deterministic=True) for r in resolutions],
+        "definition": descriptor_blocks.inline(definition).SerializeToString(deterministic=True),
+        "resolutions": [getattr(r, "message", r).SerializeToString(deterministic=True)
+                        for r in resolutions],
         "record": local_execution._serialize_envs(config, spec),
         "locate": _network_shares(spec),
         "report": report,

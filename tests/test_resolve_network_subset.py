@@ -35,6 +35,7 @@ try:
     from protos import celaut_pb2 as celaut
     from src.identity.node_identity import component_formal
     from src.manager import networks as nets
+    from src.utils import descriptor_blocks, descriptor_file
     from tests.test_local_network_instances import _Registry, _spec, _stored
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -257,7 +258,8 @@ class ResolveNetworkForPeerTests(unittest.TestCase):
             nets.sc, "get_local_instance_id_by_uri", return_value=None
         ), patch.object(nets, "resolve_network", return_value=[]) as resolve:
             resolution = nets.resolve_network_for_peer(requested, caller_ip="1.2.3.4")
-        self.assertEqual(list(network_fixtures.names(resolution.network, resolution.bibliography)), ["pow:ergo"])
+        self.assertEqual(list(network_fixtures.names(
+            resolution.network, descriptor_blocks.inline(resolution).bibliography)), ["pow:ergo"])
         resolve.assert_called_once()
         # Nobody to exclude from the answer: the caller is not an instance here.
         self.assertIsNone(resolve.call_args.kwargs["requester_id"])
@@ -287,7 +289,7 @@ class ResolveNetworkForPeerTests(unittest.TestCase):
         grant.assert_called_once()
         self.assertEqual(grant.call_args.kwargs["vmachine_id"], "container-1")
         granted = grant.call_args.kwargs["resolution"]
-        self.assertEqual(network_fixtures.names(granted.network, granted.bibliography), ["pow:ergo"])
+        self.assertEqual(network_fixtures.names(granted.network, descriptor_file.bibliography_of(granted)), ["pow:ergo"])
 
     def test_an_unidentified_caller_is_never_granted(self):
         """No VM here to open anything on for a peer-to-peer caller (#404)."""
