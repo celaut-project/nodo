@@ -49,9 +49,17 @@ def main(argv) -> int:
     env = ConfigManager(os.path.join(root, "config.yaml"))
     bridge = str(env.get("virtualizers.ch.NETWORK_BRIDGE_NAME", "nodo-br-ch"))
     verdict = fwd.assess(bridge)
-    if not verdict.running or (verdict.conclusive and not verdict.blocked):
+    if not verdict.running:
         return 0
     ports = _ports(env)
+    if verdict.conclusive and not verdict.blocked:
+        # Not in "print" mode: a user that is not root may not read the permanent
+        # configuration.
+        try:
+            if mode == "print" or not fwd.reload_is_pending(bridge, ports):
+                return 0
+        except Exception:
+            return 0
 
     if mode == "print":
         # Without sudo: install.sh runs the line in one 'sudo sh -c', so every root

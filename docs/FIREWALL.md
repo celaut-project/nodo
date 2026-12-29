@@ -398,8 +398,10 @@ traffic. A start or restart of firewalld does the same. **Stop all instances
 before.** nodo does not put the rules back.
 
 For this reason, the commands that open a port change the running configuration
-and the permanent one, with no reload. A new zone needs a reload: `install.sh`
-does not do it while `FORWARD` holds a drop of a guest, and tells you.
+and the permanent one, with no reload. A new zone needs a reload. `install.sh`, and
+the commands that nodo prints for the zone, do not reload while `FORWARD` holds a
+drop of a guest or cannot be listed, and they tell you. Stop all instances and run
+them again. The `firewall-cmd --reload` of the list above has no such check.
 
 With the nftables backend of nodo, its drops are in its own tables, and a reload
 does not remove them.

@@ -60,6 +60,13 @@ RELOAD_WARNING = (
     "'firewall-cmd --reload': it can remove the drops of the guests."
 )
 
+#: What the guarded reload of ``setup_commands`` prints when it does not reload. It
+#: has no quote and no "$": the command is run inside ``sh -c '...'``.
+RELOAD_SKIPPED = (
+    "firewalld NOT reloaded: iptables holds the drops of guests, or it cannot be read. "
+    "Stop all instances, then run this again."
+)
+
 
 def _default_runner(command: Sequence[str]) -> subprocess.CompletedProcess:
     return subprocess.run(
@@ -381,9 +388,24 @@ def setup_commands(bridge: str, ports: Sequence[int], *, sudo: bool = True) -> L
         f"{fc} --policy={policy} --add-ingress-zone={zone}",
         f"{fc} --policy={policy} --add-egress-zone=ANY",
         f"{fc} --policy={policy} --set-target=ACCEPT",
-        f"{s}firewall-cmd --reload",
+        _guarded_reload(s),
     ]
     return commands
+
+
+def _guarded_reload(s: str) -> str:
+    """``--reload``, only when it cannot remove the drop of a guest (#941).
+
+    A host with no iptables has no such drop. An iptables that fails to list
+    FORWARD can have one, so there is no reload. The text has no single quote:
+    ``install.sh`` runs the line in ``sh -c '...'``.
+    """
+    return (
+        'if ! PATH="$PATH:/usr/sbin:/sbin" command -v iptables >/dev/null 2>&1 || '
+        f'{{ rules=$({s}iptables -S FORWARD) && '
+        f'! echo "$rules" | grep -q "{VM_COMMENT_ROOT}.*-j DROP"; }}; '
+        f'then {s}firewall-cmd --reload; else echo "{RELOAD_SKIPPED}"; fi'
+    )
 
 
 def zone_commands(bridge: str, ports: Sequence[int]) -> List[str]:
@@ -454,20 +476,52 @@ def apply(bridge: str, ports: Sequence[int], *, run: Optional[Runner] = None) ->
     if info.get("target", "").upper() != "ACCEPT":
         must([*fc, f"--policy={policy}", "--set-target=ACCEPT"])
         done.append(f"policy {policy}: {zone} -> ANY, target ACCEPT")
-    if done:
+    # ``reload_is_pending``: an earlier run wrote the configuration and did not reload.
+    if done or reload_is_pending(bridge, ports, run=call):
         if _iptables_holds_guest_drops(run):
             done.append(f"did not run 'firewall-cmd --reload'. {RELOAD_WARNING}")
         else:
             must(["firewall-cmd", "--reload"])
+            done.append("reloaded firewalld")
     return done
+
+
+def reload_is_pending(bridge: str, ports: Sequence[int], *, run: Optional[Runner] = None) -> bool:
+    """Whether a part of the setup is in the permanent configuration only."""
+    run = run or _apply_runner
+    zone = f"--zone={GUEST_ZONE}"
+    policy = f"--policy={EGRESS_POLICY}"
+    queries = [[zone, f"--query-interface={bridge}"]]
+    queries += [[zone, f"--query-port={port}/tcp"] for port in ports]
+    queries += [
+        [zone, "--query-forward"],
+        [policy, f"--query-ingress-zone={GUEST_ZONE}"],
+        [policy, "--query-egress-zone=ANY"],
+    ]
+    if any(
+        run(["firewall-cmd", "--permanent", *query]).returncode == 0
+        and run(["firewall-cmd", *query]).returncode != 0
+        for query in queries
+    ):
+        return True
+    info = f"--info-policy={EGRESS_POLICY}"
+    permanent, running = (
+        _info(run(["firewall-cmd", *mode, info])).get("target", "").upper()
+        for mode in (["--permanent"], [])
+    )
+    return permanent == "ACCEPT" and running != "ACCEPT"
 
 
 def _iptables_holds_guest_drops(run: Runner) -> bool:
     """Whether a reload of firewalld can remove the drop of a guest (#941)."""
     try:
         proc = run(["iptables", "-S", "FORWARD"])
+    except FileNotFoundError:
+        return False  # No iptables on this host, so no rule of it.
     except (OSError, subprocess.TimeoutExpired):
-        return False
+        return True
+    if proc.returncode != 0:
+        return True  # FORWARD cannot be read: the drops may be there.
     return any(
         VM_COMMENT_ROOT in line and "-j DROP" in line
         for line in (proc.stdout or "").splitlines()

@@ -81,11 +81,18 @@ class FirewalldReloadTests(fixture.Topology, unittest.TestCase):
     def _run(self, command):
         return self.host.run(command, check=False)
 
+    def _loaded(self, port):
+        """Whether the running firewalld has ``port`` in the zone of the guests."""
+        return self._run(["firewall-cmd", f"--zone={fwd.GUEST_ZONE}",
+                          f"--query-port={port}/tcp"]).returncode == 0
+
+    def _stop_guests(self):
+        for applied in self.backend.list_rules(fixture.policy.Chain.FORWARD, "nodo;vm="):
+            self.backend.delete(applied)
+
     def _zone(self):
         """The setup of the installer, on a host where no guest runs."""
-        drops = self.backend.list_rules(fixture.policy.Chain.FORWARD, "nodo;vm=")
-        for applied in drops:
-            self.backend.delete(applied)
+        self._stop_guests()
         fwd.apply(fixture.BRIDGE, [], run=self._run)
         self.backend.ensure_first(fixture.policy.forward_related_established_rule())
         for vm_id, ip in (("a", fixture.A_IP), ("b", fixture.B_IP)):
@@ -105,8 +112,33 @@ class FirewalldReloadTests(fixture.Topology, unittest.TestCase):
         steps = fwd.apply(fixture.BRIDGE, [PORT], run=self._run)
         self.assertIn("did not run 'firewall-cmd --reload'", steps[-1])
         self.assertFalse(self.ping(self.b, fixture.B_IP))
-        self.host.run(["firewall-cmd", "--permanent", f"--zone={fwd.GUEST_ZONE}",
-                       f"--query-port={PORT}/tcp"])
+        self.assertFalse(self._loaded(PORT))
+        self.assertTrue(fwd.reload_is_pending(fixture.BRIDGE, [PORT], run=self._run))
+        # A second run with the guests gone loads what the first one wrote.
+        self._stop_guests()
+        self.assertEqual(fwd.apply(fixture.BRIDGE, [PORT], run=self._run), ["reloaded firewalld"])
+        self.assertTrue(self._loaded(PORT))
+        self.assertEqual(fwd.apply(fixture.BRIDGE, [PORT], run=self._run), [])
+
+    def test_the_setup_line_does_not_reload_while_a_guest_has_a_drop(self):
+        """The line of the installer and of the notice, run as install.sh runs it."""
+        self._zone()
+        line = fwd.one_line(fwd.setup_commands(fixture.BRIDGE, [PORT], sudo=False))
+        out = self.host.run(["sh", "-c", line]).stdout
+        self.assertIn(fwd.RELOAD_SKIPPED, out)
+        self.assertFalse(self.ping(self.b, fixture.B_IP))
+        self.assertFalse(self._loaded(PORT))
+        # An iptables that cannot list FORWARD: the drops may be there.
+        self._stop_guests()
+        broken = self.host.run(["mktemp", "-d", "-p", "/run"]).stdout.strip()
+        self.host.run(["sh", "-c", f"printf '#!/bin/sh\\nexit 4\\n' > {broken}/iptables"
+                                   f" && chmod +x {broken}/iptables"])
+        out = self.host.run(["sh", "-c", f'PATH={broken}:"$PATH"; {line}']).stdout
+        self.assertIn(fwd.RELOAD_SKIPPED, out)
+        self.assertFalse(self._loaded(PORT))
+        # No guest and a list that can be read: the line reloads.
+        self.host.run(["sh", "-c", line])
+        self.assertTrue(self._loaded(PORT))
 
     def test_the_advised_commands_keep_the_drop(self):
         self._zone()
