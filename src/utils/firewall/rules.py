@@ -113,6 +113,7 @@ class Rule:
     dport: Optional[int] = None
     sport: Optional[int] = None
     in_interface: Optional[str] = None
+    in_interface_is_negated: bool = False
     out_interface: Optional[str] = None
     out_interface_is_negated: bool = False
     ct_states: Tuple[str, ...] = field(default_factory=tuple)
@@ -146,6 +147,8 @@ class Rule:
             raise RuleError("A negated destination needs a destination.")
         _validate_interface(self.in_interface, "in_interface")
         _validate_interface(self.out_interface, "out_interface")
+        if self.in_interface_is_negated and not self.in_interface:
+            raise RuleError("A negated in_interface needs an in_interface.")
         if self.out_interface_is_negated and not self.out_interface:
             raise RuleError("A negated out_interface needs an out_interface.")
         if self.verdict is Verdict.JUMP and not self.jump_to:
