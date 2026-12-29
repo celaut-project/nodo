@@ -179,6 +179,7 @@ class StoredFormTests(Node):
         spec = node.packer.ZipContainerPacker.__new__(node.packer.ZipContainerPacker)
         spec.blocks, spec.tag, spec.full_descriptors, spec.root_filesystem = [], "s", {}, None
         spec.metadata = node.registry_pb2.Metadata()
+        spec.nested_blocks = descriptor_blocks.NestedBlocks()
         spec.service = pack_pb2.Service()
         dependency(spec.service.possible_environment_workload).CopyFrom(with_workloads())
         spec.filesystem_block = bytes.fromhex(descriptor_blocks.ensure_block(b"F" * 5000))

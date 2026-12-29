@@ -1,6 +1,7 @@
 import unittest
+from unittest.mock import patch
 
-from src.utils import quantities
+from src.utils import descriptor_blocks, quantities
 from protos import celaut_pb2, pack_pb2
 from src.packers.service_json import parse_service_spec, populate_environment_workloads
 from src.utils.hashing import SHA3_256_ID
@@ -20,6 +21,12 @@ def _resources(at_init=None, at_most=None):
 
 
 class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
+    def setUp(self):
+        # These tests read the texts of the dependencies: with no block, they are inline.
+        patcher = patch.object(descriptor_blocks, "MIN_BLOCK_TEXT", 1 << 40)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_packs_all_optional_dependency_forms(self):
         service = pack_pb2.Service()
         digest_a = "11" * 32
@@ -85,6 +92,7 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
                     },
                 ])
             ],
+            descriptor_blocks.NestedBlocks(),
         )
 
         canonical = celaut_pb2.Service.FromString(service.SerializeToString())
@@ -134,7 +142,7 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
 
         populate_environment_workloads(
             service.initial_environment_workload, [_clause(g1, g2), _clause(g3)],
-            "initial_environment_workload",
+            descriptor_blocks.NestedBlocks(), "initial_environment_workload",
         )
 
         clauses = service.initial_environment_workload
@@ -152,7 +160,7 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
             "prose": "child",
             "initialEnvironmentWorkload": [_clause([{"count": 1, "dependency": {"hash": ["33" * 32]}}])],
             "possible_environment_workload": [_clause([{"count": 2, "dependency": {"hash": ["44" * 32]}}])],
-        })
+        }, descriptor_blocks.NestedBlocks())
         self.assertEqual(service.initial_environment_workload[0].any_of[0].workloads[0].count, 1)
         self.assertEqual(service.possible_environment_workload[0].any_of[0].workloads[0].count, 2)
 
@@ -161,6 +169,7 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
         populate_environment_workloads(
             service.possible_environment_workload,
             [_clause([{"dependency": None}])],
+            descriptor_blocks.NestedBlocks(),
         )
         self.assertFalse(
             service.possible_environment_workload[0].any_of[0].workloads[0].HasField(
@@ -184,6 +193,7 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, expected):
                     populate_environment_workloads(
                         celaut_pb2.Service().possible_environment_workload, declaration,
+                        descriptor_blocks.NestedBlocks(),
                     )
 
     def test_rejects_invalid_dependency_states(self):
@@ -205,6 +215,7 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
                     populate_environment_workloads(
                         service.possible_environment_workload,
                         [_clause([{"dependency": dependency}])],
+                        descriptor_blocks.NestedBlocks(),
                     )
 
 

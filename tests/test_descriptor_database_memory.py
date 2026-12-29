@@ -199,6 +199,19 @@ class RelayTests(_Database):
                 self.assertLess(grown, LIMIT)
 
 
+class InlineRelayTests(_Database):
+
+    def test_with_no_transport_form_the_announcement_goes_inline_from_its_file(self):
+        data = _claim(200_000)
+        self.sql.add_peer("p", data)
+        found = self.sql.get_peer_advertisement("p")
+        with patch.object(descriptor_blocks, "to_wire", return_value=None), \
+                patch.object(type(found), "message", side_effect=AssertionError("loaded whole")):
+            for item in descriptor_blocks.wire(found):
+                with open(item.dir, "rb") as f:
+                    self.assertEqual(f.read(), data)
+
+
 class MemoryTests(_Database):
 
     def _read_claim(self, digest: bytes):

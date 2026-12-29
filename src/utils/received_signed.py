@@ -301,6 +301,23 @@ class ReceivedSigned:
         """The ``Signed``, with its texts in memory."""
         return _in_memory(self._file)
 
+    def inline_file(self) -> Dir:
+        """The ``Signed`` with its texts inline, in a file of a new directory: the bytes of
+        ``message().SerializeToString()``. It reads the texts in pieces. It is for a send
+        with no transport form. The caller removes the folder of the file."""
+        folder = generate_random_dir()
+        try:
+            path = os.path.join(folder, "signed")
+            with open(path, "wb") as f:
+                if self.body_length:
+                    f.write(b"\x0a" + _encode(self.body_length))  # Signed.body
+                    f.writelines(self.body_chunks())
+                f.write(celaut.Signed(signature=self.signature).SerializeToString())
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        return Dir(dir=path, _type=celaut.Signed)
+
     def envelope(self, body: bytes) -> celaut.Signed:
         """The ``Signed`` with ``body`` in place of its body."""
         out = celaut.Signed()

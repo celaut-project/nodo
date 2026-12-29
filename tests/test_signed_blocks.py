@@ -84,7 +84,7 @@ def test_a_removed_block_of_a_body_is_made_again(block_dir):
     assert stream(new) == before
 
 
-def test_with_no_room_for_the_block_the_message_goes_inline(monkeypatch):
+def test_with_no_room_for_the_block_the_message_goes_inline(monkeypatch, block_dir):
     from src.utils import descriptor_limit, descriptor_store
 
     peer = announcement()
@@ -97,7 +97,14 @@ def test_with_no_room_for_the_block_the_message_goes_inline(monkeypatch):
     monkeypatch.setattr(descriptor_limit, "admit", full)
     new = signed_mod.wrap_blocks(peer)
     assert new.signature == old.signature
-    assert list(descriptor_blocks.wire(new)) == [old]
+    sent = [buffer.SerializeToString() for buffer in serialize_to_buffer(
+        descriptor_blocks.wire(new), indices={1: pb.Signed})]
+    assert sent == [buffer.SerializeToString() for buffer in serialize_to_buffer(
+        old, indices={1: pb.Signed})]
+    for item in descriptor_blocks.wire(new):
+        with open(item.dir, "rb") as f:
+            assert f.read() == old.SerializeToString()
+    assert os.listdir(Enviroment.cache_dir) == []  # The file of the send does not stay.
 
 
 @pytest.mark.skipif(schemes.ML_DSA_87 not in schemes.SCHEMES, reason="no ML-DSA")
@@ -196,3 +203,25 @@ def test_the_peak_memory_does_not_grow_with_the_text(monkeypatch, tmp_path):
         resource.setrlimit(resource.RLIMIT_DATA, (soft, hard))
     assert length > size
     assert growth < 32 * MB
+
+
+@in_own_process
+def test_the_peak_memory_of_a_send_inline_does_not_grow_with_the_text(monkeypatch, tmp_path):
+    """A send with no transport form of a text of 256 MB, with a limit of 48 MB."""
+    size = 256 * MB
+    _add_document(monkeypatch, size, str(tmp_path / "document"))
+    new = signed_mod.wrap_blocks(announcement())
+
+    def refused(*args, **kwargs):
+        raise OSError("no room")
+
+    monkeypatch.setattr(descriptor_blocks.SignedBlocks, "directory", refused)
+    soft, hard = resource.getrlimit(resource.RLIMIT_DATA)
+    resource.setrlimit(resource.RLIMIT_DATA, (_status("VmData") + 48 * MB, hard))
+    try:
+        length = sum(len(buffer.chunk)
+                     for buffer in serialize_to_buffer(descriptor_blocks.wire(new),
+                                                       indices={1: pb.Signed}))
+    finally:
+        resource.setrlimit(resource.RLIMIT_DATA, (soft, hard))
+    assert length > size

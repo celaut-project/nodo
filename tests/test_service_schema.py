@@ -57,6 +57,7 @@ class ThePackerWritesTheSchemaOfService(unittest.TestCase):
         packer.metadata = registry_pb2.Metadata()
         packer.tag = None
         packer.root_filesystem = None
+        packer.nested_blocks = descriptor_blocks.NestedBlocks()
         # The packer stores each big text as a block. These tests read the texts.
         with patch.object(descriptor_blocks, "MIN_BLOCK_TEXT", 1 << 40):
             packer.save()

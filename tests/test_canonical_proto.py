@@ -29,7 +29,7 @@ from protos import registry_pb2
 import src.gateway.iterables.abstract_input_service_iterable as aisi  # noqa: E402
 from src.packers import zip_with_dockerfile as packer_module  # noqa: E402
 from src.utils import canonical_proto as cp  # noqa: E402
-from src.utils import service_canonical  # noqa: E402
+from src.utils import descriptor_blocks, service_canonical  # noqa: E402
 from src.utils.hashing import get_configured_hash_spec, hash_stream  # noqa: E402
 
 SLOT = celaut.Service.Api.Slot.DESCRIPTOR
@@ -472,6 +472,7 @@ class ThePackerChecksWhatItStores(unittest.TestCase):
         packer.tag = None
         # The filesystem that the packer keeps while it packs (__init__ sets it).
         packer.root_filesystem = None
+        packer.nested_blocks = descriptor_blocks.NestedBlocks()
         return packer
 
     def test_a_canonical_specification_is_packed(self):
