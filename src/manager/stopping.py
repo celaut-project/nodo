@@ -236,9 +236,10 @@ def finish_stop(token: str, stopping: dict) -> None:
         if stopping["kind"] == HIBERNATE:
             with instance_lock(token):
                 current = sc.get_local_stopping(token)
-                if current and current["kind"] != HIBERNATE:
-                    # A stop replaced the hibernation after the caller read the row (#977).
-                    # The tick ends that stop at its own limit.
+                if not current or current["kind"] != HIBERNATE:
+                    # The hibernation is off the row since the caller read it (#977): a
+                    # stop replaced it, or a stop with no notice took it off and has not
+                    # stopped the instance yet.
                     return
                 try:
                     hibernation.hibernate_instance(token, reason=stopping["reason"])

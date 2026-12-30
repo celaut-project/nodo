@@ -956,6 +956,21 @@ class StopReplacesHibernationTests(StoppingTestCase):
         stop.assert_not_called()
         self.assertEqual(self.sc.get_local_stopping("a")["kind"], "stop")
 
+    def test_a_tick_does_not_hibernate_what_a_stop_with_no_notice_takes(self):
+        for attribute, value in (("has_device", False), ("stop_grace_seconds", 0)):
+            with self.subTest(attribute=attribute):
+                self.sc.clear_local_stopping("a")
+                self._hibernation_out()
+                stale = self.sc.get_local_stopping("a")
+                with mock.patch.object(hibernation, "hibernate_instance") as hib:
+                    # The tick runs after the mark is gone and before the instance is.
+                    with mock.patch.object(stopping.notice, attribute, return_value=value), \
+                            mock.patch.object(
+                                stopping, "stop_instance",
+                                side_effect=lambda **_: stopping.finish_stop("a", stale) or 42):
+                        self.assertEqual(stopping.request_stop("a"), 42)
+                hib.assert_not_called()
+
 
 @skip
 class WindowTests(StoppingTestCase):
