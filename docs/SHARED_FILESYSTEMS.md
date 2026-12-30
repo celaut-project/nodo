@@ -462,6 +462,7 @@ share. It does not read this as "nobody":
   path of the directory.
 - **A member joins or wakes.** The start fails, and nothing is written. This is a failure
   of the node, so the charge of the start goes back (issue #923).
+  A hibernated instance stays hibernated. The node does not say that its share ended.
 - **The disk of a member of a network share is measured.** The node does not know the
   part of that member. It keeps the last recorded disk of the instance, charges that
   figure and does not stop the instance for it. The growth of its directories is not

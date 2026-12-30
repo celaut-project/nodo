@@ -42,7 +42,6 @@ from src.virtualizers.microvm.virtiofs import (
     GUEST_MOUNT_PLAN_PATH,
     attach_virtiofs_backends,
     build_guest_mount_plan,
-    load_share_state,
     read_share_state,
     holds_network_share,
     hibernate_virtiofs_for_vm,
@@ -246,14 +245,22 @@ def ended_shares(vmachine_id: str) -> List[str]:
     Read from the launch spec, so it is for an instance with no runtime state. A share
     of a guest ends when its exporter is stopped for ever; the node then refuses each
     wake of the guest and does not make the share again (promise ``share-lifetime``).
-    A network share has no exporter and is never in this list.
+    A network share has no exporter and is never in this list. A share whose state cannot
+    be read is not in it either (#966): the node does not know that it ended, and the wake
+    fails at ``restore_shares``.
     """
     base_dir = str(shared_fs_base_dir(paths.cache_root()))
     held = launch_spec.spec_shares(paths.runtime_vm_dir(vmachine_id))
+
+    def ended(share_id: str) -> bool:
+        try:
+            return not (read_share_state(base_dir, share_id) or {}).get("owner")
+        except ShareStateUnreadable:
+            return False
+
     return [
         str(m["share_id_hex"]) for m in held
-        if not m.get("exported") and not m.get("network")
-        and not (load_share_state(base_dir, str(m["share_id_hex"])) or {}).get("owner")
+        if not m.get("exported") and not m.get("network") and ended(str(m["share_id_hex"]))
     ]
 
 

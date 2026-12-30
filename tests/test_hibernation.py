@@ -5,7 +5,9 @@ its disk and row are kept, nothing but a resize brings it back, and it pays for 
 """
 
 import sqlite3
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 IMPORT_ERROR = None
@@ -22,6 +24,8 @@ try:
     from src.gateway import gateway
     from src.manager import hibernation, maintain
     from src.utils import dead_instances
+    from src.utils.shared_filesystems import ShareRef
+    from src.virtualizers.microvm.errors import ShareStateUnreadable
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     SQLConnection = None  # type: ignore[assignment]
@@ -202,6 +206,70 @@ class WakeTests(HibernationTestCase):
         revive.assert_not_called()
         self.assertTrue(self.sc.is_local_instance_hibernated("a"))
         self.assertEqual(self.sc.get_sys_req(id="a")["mem_limit"], 0)
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class WakeWithAnUnreadableShareTests(HibernationTestCase):
+    """A share that cannot be read did not end (#966): the wake fails, and no more."""
+
+    def setUp(self):
+        super().setUp()
+        from src.virtualizers.microvm import paths, shares, virtiofs
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name) / "shared_fs"
+        ref = ShareRef(share_id="a" * 64, name="data", env="", discriminator="",
+                       path="/data", readonly=False)
+        mount = virtiofs.mount_for(ref, str(base), exported=False)
+        self.state = virtiofs.share_state_path(str(base), ref.share_id)
+        self.state.parent.mkdir(parents=True)
+        self.state.write_text("{")
+        self.failures = []
+
+        def revive(token):
+            try:
+                shares.restore_shares(shares=[mount._asdict()], vmachine_id=token,
+                                      log_prefix="")
+            except Exception as e:
+                self.failures.append(e)
+                raise
+
+        for target, name, effect in (
+            (hibernation, "_revive_locked", {"side_effect": revive}),
+            (shares, "shared_fs_base_dir", {"return_value": base}),
+            (shares.launch_spec, "spec_shares", {"return_value": [mount._asdict()]}),
+            (paths, "runtime_vm_dir", {"return_value": Path(tmp.name)}),
+            (paths, "control_socket_dir", {"return_value": Path(tmp.name) / "socks"}),
+        ):
+            patch = mock.patch.object(target, name, **effect)
+            patch.start()
+            self.addCleanup(patch.stop)
+        fits = mock.patch("src.manager.modify_resources.could_ve_this_extra_memory",
+                          return_value=True)
+        fits.start()
+        self.addCleanup(fits.stop)
+
+    def _assert_tried_and_still_hibernated(self):
+        self.assertEqual([type(e) for e in self.failures], [ShareStateUnreadable])
+        self.assertTrue(self.sc.is_local_instance_hibernated("a"))
+        self.assertEqual(self.sc.get_sys_req(id="a")["mem_limit"], 0)
+        self.assertEqual(self.state.read_text(), "{")
+
+    def test_a_wake_by_resources_is_not_refused_as_ended(self):
+        self.sc.hibernate_local_instance("a")
+        self.assertFalse(hibernation.wake_instance("a", _sysreq(**WakeTests.REQUEST)))
+        self._assert_tried_and_still_hibernated()
+
+    def test_a_wake_by_a_request(self):
+        self.sc.hibernate_local_instance("a")
+        self.assertFalse(hibernation.wake_saved_instance("a"))
+        self._assert_tried_and_still_hibernated()
+
+    def test_a_wake_by_the_activity_window(self):
+        self.sc.hibernate_local_instance("a", reason=dead_instances.HIBERNATED_BY_WINDOW)
+        self.assertEqual(hibernation.wake_window_instances(), 0)
+        self._assert_tried_and_still_hibernated()
 
 
 class RunningTickPriceTests(HibernationTestCase):
