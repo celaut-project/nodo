@@ -463,6 +463,10 @@ share. It does not read this as "nobody":
 - **A member joins or wakes.** The start fails, and nothing is written. This is a failure
   of the node, so the charge of the start goes back (issue #923).
   A hibernated instance stays hibernated. The node does not say that its share ended.
+- **The node suspended an instance with no request.** The node cannot start it. These
+  failures do not count in `REVIVE_FAILURE_GRACE_SECONDS`, so the node does not stop it.
+  It keeps the disk, and it starts the instance again when the state can be read. A
+  suspension for lack of balance that no top-up pays for keeps its usual grace.
 - **The disk of a member of a network share is measured.** The node does not know the
   part of that member. It keeps the last recorded disk of the instance, charges that
   figure and does not stop the instance for it. The growth of its directories is not
@@ -628,7 +632,8 @@ Every instance can be hibernated and revived, with or without shares (issue #690
   ancestor, and the death reason is `share_ended`. A stop that fails keeps the row
   marked as stopping, and the next tick tries it again.
   The node does this only when the exporter instance is stopped. A share state that the
-  node cannot read, or a missing state while the exporter is alive, is a failed revive
-  and follows the usual grace.
+  node cannot read, or a missing state while the exporter is alive, is a failed revive.
+  A missing state follows the usual grace. A state that cannot be read
+  [does not count in it](#a-share-state-that-the-node-cannot-read).
   A guest that needs a top-up to pay a tick is not revived, so the node does not find
   this before the top-up. Its usual suspension grace applies.

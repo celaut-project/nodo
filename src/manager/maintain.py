@@ -49,7 +49,11 @@ from src.utils.config import ConfigManager
 from src.utils.instance_lock import instance_lock
 from src.utils.java_dependency import JavaDependencyMissing, log_java_dependency_warning
 from src.virtualizers.microvm.network import firewalld_refusal
-from src.virtualizers.microvm.shares import report_unreadable_shares, resolved_disk_bytes
+from src.virtualizers.microvm.shares import (
+    report_unreadable_shares,
+    resolved_disk_bytes,
+    unreadable_shares,
+)
 from src.virtualizers.microvm.errors import ShareStateUnreadable
 from src.virtualizers.microvm.virtiofs import ShareGone
 from src.virtualizers.interface import (
@@ -696,8 +700,9 @@ def revive_suspended_instances(now: Optional[float] = None) -> int:
                     _stop_guest_of_ended_share(token)
                     continue
                 try:
-                    # A refusal because of firewalld (#941) does not count in the grace.
-                    if firewalld_refusal():
+                    # A refusal because of firewalld (#941), or a share state that the
+                    # node cannot read (#966), does not count in the grace.
+                    if firewalld_refusal() or _holds_unreadable_share(token):
                         sc.clear_failed_revive(token)
                     else:
                         sc.note_failed_revive(token)
@@ -2347,6 +2352,17 @@ def _manager_loop() -> None:
             sleep(MANAGER_FAILURE_BACKOFF)
 
 
+def _holds_unreadable_share(token: str) -> bool:
+    """Whether a share of ``token`` has a state that the node cannot read (#966). That is
+    a fault for the operator, so the instance does not lose its grace for it. False when
+    the node cannot tell."""
+    try:
+        return bool(unreadable_shares(token))
+    except Exception as e:
+        log.LOGGER(f"Cannot read the shares of {token}: {e}")
+        return False
+
+
 def reap_expired_suspensions() -> int:
     """Delete the suspended instances whose grace period is over and that were never topped up.
 
@@ -2362,7 +2378,8 @@ def reap_expired_suspensions() -> int:
     deposit, for ever. It is stopped with a refund. One that holds something, but not
     enough for a tick, is still out of balance -- it would be suspended again on the next
     tick -- and goes too. While the node starts no instance because of firewalld (#941),
-    the grace of the failed revives does not run. Returns the number it deleted.
+    or cannot read the state of a share of the instance (#966), the grace of its failed
+    revives does not run. Returns the number it deleted.
     """
     deleted = 0
     try:
@@ -2382,7 +2399,7 @@ def reap_expired_suspensions() -> int:
                 # Forgotten, so the time refused does not count later either (#941).
                 if refused is None:
                     refused = firewalld_refusal() is not None
-                if refused:
+                if refused or _holds_unreadable_share(row["id"]):
                     sc.clear_failed_revive(row["id"])
                     failing_for = None
             if failing_for is not None and int(failing_for) >= failing_grace:

@@ -264,6 +264,22 @@ def ended_shares(vmachine_id: str) -> List[str]:
     ]
 
 
+def unreadable_shares(vmachine_id: str) -> List[str]:
+    """The shares of this instance whose state cannot be read (#966).
+
+    Read from the launch spec, so it is for an instance with no runtime state. None of
+    its revives can work while there is one.
+    """
+    base_dir = str(shared_fs_base_dir(paths.cache_root()))
+    found = []
+    for mount in launch_spec.spec_shares(paths.runtime_vm_dir(vmachine_id)):
+        try:
+            read_share_state(base_dir, str(mount["share_id_hex"]))
+        except ShareStateUnreadable:
+            found.append(str(mount["share_id_hex"]))
+    return found
+
+
 def release_shares(vmachine_id: str, setup: ShareSetup, log_prefix: str,
                    keep: bool = False) -> None:
     """Give back the shares a launch materialized, when that launch fails.

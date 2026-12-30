@@ -28,6 +28,7 @@ try:
     from src.utils.shared_filesystems import ShareRef
     from src.virtualizers.microvm import launch_spec
     from src.virtualizers.microvm import virtiofs as vf
+    from src.virtualizers.microvm import shares
     from src.virtualizers.microvm.errors import MicroVMError
     from src.virtualizers.microvm.virtiofs import ShareGone
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -534,6 +535,10 @@ class ShareGoneEndsTheGuestTests(unittest.TestCase):
         for token, exported in (("p", True), ("a", False)):
             self._attach(token, exported=exported)
 
+        self._patch(shares, "shared_fs_base_dir", return_value=Path(self.base))
+        self._patch(shares.launch_spec, "spec_shares",
+                    return_value=[{"share_id_hex": self.SHARE}])
+        self._patch(shares.paths, "runtime_vm_dir", return_value=Path(tmp.name))
         self.kill = self._patch(manager, "kill")
         self.record = self._patch(manager.dead_instances, "write_death_record")
         self.revive = self._patch(maintain, "revive_instance", side_effect=self._revive)
@@ -651,15 +656,53 @@ class ShareGoneEndsTheGuestTests(unittest.TestCase):
         self.assertIsNotNone(self._a("revive_failing_since"))
         self.assertIsNone(self._a("stopping_until"))
 
-    def test_a_state_that_cannot_be_read_does_not_stop_the_guest(self):
+    def _damage(self, text="{"):
         path = vf.share_state_path(self.base, self.SHARE)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def _reap(self):
+        with mock.patch.object(maintain, "firewalld_refusal", return_value=None), \
+                mock.patch.object(maintain.dead_instances, "revive_failure_grace_seconds",
+                                  return_value=100), \
+                mock.patch.object(maintain, "stop_instance", return_value=0) as stop:
+            maintain.reap_expired_suspensions()
+        return stop.call_count
+
+    def _fail_for_300_s(self):
+        SQLConnection._connection.execute(
+            "UPDATE local_instances SET revive_failing_since = "
+            "datetime('now', '-300 seconds') WHERE id = 'a'")
+
+    def test_a_state_that_cannot_be_read_does_not_count_in_the_grace(self):
+        self.sc.suspend_local_instance("a", dead_instances.PROCESS_LOST)
+        self._exporter_stops()
         for text in ("{", "[]", "null"):
             with self.subTest(text=text):
-                self.sc.internal_instance_exists("p") and self._exporter_stops()
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text)
+                self._damage(text)
+                self._fail_for_300_s()
                 maintain._revive_not_before.clear()
-                self._assert_waits()
+                self.assertEqual(maintain.revive_suspended_instances(now=0.0), 0)
+                self.assertTrue(self.sc.is_local_instance_suspended("a"))
+                self.assertEqual(self.sc.get_instance_balance("a"), 10)
+                self.assertIsNone(self._a("revive_failing_since"))
+                self.assertIsNone(self._a("stopping_until"))
+
+    def test_the_sweep_does_not_stop_it_until_the_state_can_be_read(self):
+        self.sc.suspend_local_instance("a", dead_instances.PROCESS_LOST)
+        state = vf.share_state_path(self.base, self.SHARE)
+        good = state.read_text()
+        self._damage()
+        self._fail_for_300_s()
+        self.assertEqual(self._reap(), 0)
+        self.assertIsNone(self._a("revive_failing_since"))
+        # Fixed: the node starts it again itself, and a later failure counts.
+        state.write_text(good)
+        self.assertEqual(self._reap(), 0)
+        maintain._revive_not_before.clear()
+        self.assertEqual(maintain.revive_suspended_instances(now=1000.0), 1)
+        self._fail_for_300_s()
+        self.assertEqual(self._reap(), 1)
 
     def test_no_state_while_the_exporter_is_alive_does_not_stop_the_guest(self):
         vf.share_state_path(self.base, self.SHARE).unlink()
