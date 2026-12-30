@@ -19,6 +19,11 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     SQLConnection = None  # type: ignore[assignment]
 
+#: The schedule of the offer of the instances, and a time when it is closed and open.
+SCHEDULE = "540-1020"
+CLOSED = 1_700_000_000 - 1_700_000_000 % 86400 + 18 * 3600
+OPEN = CLOSED - 8 * 3600
+
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class OnCloseHibernateTests(unittest.TestCase):
@@ -35,7 +40,7 @@ class OnCloseHibernateTests(unittest.TestCase):
                 father_id="father", container_ip=f"192.168.200.{ord(token)}", container_id=token,
                 name=token, balance_mu=100, serialized_instance=b"", service_id="svc",
                 virtualizer="ch", mem_limit=1000, disk_space=500, cpu_period=100, cpu_quota=50,
-                envs="{}",
+                envs="{}", launch_on_close="hibernate", launch_schedule=SCHEDULE,
             )
 
     def tearDown(self):
@@ -43,10 +48,10 @@ class OnCloseHibernateTests(unittest.TestCase):
         SQLConnection._connection = self._original
 
     def _closed(self, hibernate=True, dev=()):
+        if not hibernate:
+            self.sc._execute("UPDATE local_instances SET launch_on_close = 'refuse'")
         stack = [
-            mock.patch.object(maintain.activity_window, "is_open", return_value=False),
-            mock.patch.object(maintain.activity_window, "on_close_policy",
-                              return_value="hibernate" if hibernate else "refuse"),
+            mock.patch("time.time", return_value=CLOSED),
             mock.patch.object(maintain, "sc", self.sc),
             mock.patch.object(maintain, "descends_from_dev_client",
                               side_effect=lambda token: token in dev),
@@ -107,7 +112,7 @@ class OnCloseHibernateTests(unittest.TestCase):
             self.assertEqual(call.kwargs["reason"], dead_instances.ACTIVITY_WINDOW)
 
     def _open(self):
-        with mock.patch.object(maintain.activity_window, "is_open", return_value=True), \
+        with mock.patch("time.time", return_value=OPEN), \
                 mock.patch.object(hibernation, "wake_instance", return_value=True) as wake:
             maintain.enforce_activity_window()
         return wake
@@ -128,7 +133,7 @@ class OnCloseHibernateTests(unittest.TestCase):
 
     def test_a_failed_wake_leaves_it_hibernated_and_the_next_tick_tries_again(self):
         self._enforce()
-        with mock.patch.object(maintain.activity_window, "is_open", return_value=True), \
+        with mock.patch("time.time", return_value=OPEN), \
                 mock.patch.object(hibernation, "wake_instance", return_value=False) as wake:
             maintain.enforce_activity_window()
             maintain.enforce_activity_window()
@@ -137,7 +142,7 @@ class OnCloseHibernateTests(unittest.TestCase):
 
     def test_a_real_wake_runs_the_instance_again_and_clears_the_saved_resources(self):
         self._enforce()
-        with mock.patch.object(maintain.activity_window, "is_open", return_value=True), \
+        with mock.patch("time.time", return_value=OPEN), \
                 mock.patch.object(hibernation, "modify_sysreq", return_value=True), \
                 mock.patch.object(hibernation, "_revive_locked",
                                   side_effect=lambda token: self.sc.resume_local_instance(token)):

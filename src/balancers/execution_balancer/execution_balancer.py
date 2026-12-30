@@ -8,6 +8,7 @@ import protos.celaut_pb2 as celaut
 from protos import celaut_pb2
 from protos import registry_pb2
 from src.balancers.estimated_cost_sorter.estimated_cost_sorter import estimated_cost_sorter
+from src.utils import activity_window
 from src.utils.bee_client import BeeClient
 from src.virtualizers.architecture import UnsupportedArchitectureException
 from src.manager.manager import get_client_id_on_other_peer
@@ -280,6 +281,7 @@ def execution_balancer(
         service: Optional[celaut.Service] = None,
         own: Optional[celaut_pb2.EstimatedCost] = None,
         price=None,
+        conditions=None,
 ) -> Generator[tuple[str, celaut_pb2.EstimatedCost], None, None]:
     """Every candidate's price for this service, cheapest first.
 
@@ -304,6 +306,11 @@ def execution_balancer(
     ``price`` is the price of the launch (``offer_honor.StartPrice``), and only affects the
     local quote: the candidate ``local`` has the price that the start on this node has, also
     when it is the price of an accepted offer (#821). Not given, it is the price of now.
+
+    ``conditions`` are those of the accepted offer (``HeldOffer.conditions``). The
+    instance keeps them, so the candidate ``local`` is ranked with them, not with the
+    ones of now (#981). None with no offer, and ``FORCE_ACTUAL_ON_CLOSE_POLICY`` overrides
+    them.
     """
 
     # sorted by cost, tuple of celaut.Instances or 'local' and cost
@@ -334,6 +341,10 @@ def execution_balancer(
                 **({} if price is None else {"scarcity": price[0], "bound": price[1]}),
             )
             if _local:
+                if conditions is not None \
+                        and not activity_window.force_actual_on_close_policy():
+                    del _local.conditions[:]
+                    _local.conditions.extend(conditions)
                 peers['local'] = _local
         except UnsupportedArchitectureException as e:
             log.LOGGER(e.__str__())

@@ -213,7 +213,7 @@ class ModifyServiceSystemResourcesTests(MessageCase):
             pass
         with patch.object(gateway, "parse_with_client", return_value=(message, Caller("", ""))), \
                 patch.object(gateway, "get_internal_service_id_by_uri", return_value="token"), \
-                patch.object(gateway.activity_window, "is_open", return_value=True), \
+                patch.object(gateway.hibernation, "closed_reason", return_value=None), \
                 patch.object(gateway, "sc"), patch.object(gateway, "spend_mu", return_value=True), \
                 patch.object(gateway.hibernation, "plan", side_effect=Stop) as plan:
             with self.assertRaises(Stop):

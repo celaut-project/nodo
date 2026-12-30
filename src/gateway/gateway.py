@@ -39,7 +39,7 @@ from src.payment_system.payment_process import (
     payment_bibliography_error,
     validate_payment_process,
 )
-from src.utils import activity_window, dead_instances, policies, receive_limits
+from src.utils import dead_instances, policies, receive_limits
 from src.utils import logger as log
 from src.utils.bee_client import BeeClient, StreamControl
 from src.utils.utils import from_amount, get_only_the_ip_from_context, to_amount
@@ -387,8 +387,9 @@ class Gateway(celaut_pb2_grpc.Gateway):
                     f'No local instance is registered at {caller_ip}, so this node cannot tell '
                     f'which instance is asking to change its resources ({context.peer()}).'
                 )
-        # A closed node takes no growth and starts nothing (issue #344): neither a resize
-        # that asks for more than the instance holds nor a wake by hand. Asked before the
+        # While the schedule of the instance is closed (issue #344, the schedule of its
+        # offer), it takes no growth: neither a resize that asks for more than the
+        # instance holds nor a wake by hand. Asked before the
         # instance is charged, so there is nothing to refund. Dev work is exempt, as in
         # `launch_service`. Shrinking and hibernating stay open: they give the machine back.
         # The resources as Quantity, only formals of resources (a formal that the node
@@ -397,14 +398,14 @@ class Gateway(celaut_pb2_grpc.Gateway):
             request.resources, "ModifyServiceSystemResourcesInput.resources",
             bibliography=request.bibliography)
         wanted_state = request.hibernated if request.HasField("hibernated") else None
-        if not activity_window.is_open() and not descends_from_dev_client(token):
+        closed = hibernation.closed_reason(token)
+        if closed and not descends_from_dev_client(token):
             action_now = hibernation.plan(token, sysreq, wanted_state)
             if action_now == hibernation.WAKE or (
                     action_now == hibernation.RESIZE
                     and hibernation.is_growth(token, sysreq)):
-                reason = activity_window.closed_reason()
-                log.LOGGER(f'Refusing to resize {token}: {reason}')
-                raise Exception(reason)
+                log.LOGGER(f'Refusing to resize {token}: {closed}')
+                raise Exception(closed)
         # Who asked: the father when the request names the instance by its token, the
         # instance itself when it asks from inside (no token).
         resize_actor = actor_of(sc.father_of(token) or "") if request.service_token \

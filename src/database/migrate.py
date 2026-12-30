@@ -217,6 +217,8 @@ TABLES = {
             max_disk_space INTEGER DEFAULT NULL,
             launch_on_close TEXT DEFAULT NULL,
             launch_closes_at INTEGER DEFAULT NULL,
+            launch_schedule TEXT DEFAULT NULL,
+            launch_hibernated_reclaim INTEGER NOT NULL DEFAULT 1,
             launched_at DATETIME DEFAULT NULL,
             killed_at DATETIME DEFAULT NULL,
             death_reason TEXT DEFAULT NULL,

@@ -4036,10 +4036,10 @@ fn draw_schedule(frame: &mut Frame, app: &mut App, area: Rect) {
     let schedule = app.schedule();
     let now = app.now_minute;
     // Fixed lines regardless of window count: the enabled toggle, `+ add window`, the
-    // duration, one of (flip countdown | off note), `at closing:`, and the dev-client
-    // exemption note -- six -- plus one row per window (or one placeholder line when
-    // there are none), plus the block's own two border rows.
-    let summary_height = 8 + schedule.windows.len().max(1) as u16;
+    // duration, one of (flip countdown | off note), `at closing:`, the note on offers,
+    // and the dev-client exemption note -- seven -- plus one row per window (or one
+    // placeholder line when there are none), plus the block's own two border rows.
+    let summary_height = 9 + schedule.windows.len().max(1) as u16;
     let rows = if area.height >= 11 + 3 + 3 {
         Layout::vertical([
             Constraint::Length(11),
@@ -4471,7 +4471,7 @@ fn draw_schedule_summary(
             Span::styled("at closing: ", Style::default().fg(muted())),
             Span::styled("refuse", Style::default().fg(good())),
             Span::styled(
-                " — new work only. What runs keeps running and keeps being charged.",
+                " — new work only. What runs keeps the conditions of its offer.",
                 Style::default().fg(muted()),
             ),
         ],
@@ -4479,7 +4479,7 @@ fn draw_schedule_summary(
             Span::styled("at closing: ", Style::default().fg(muted())),
             Span::styled("hibernate", Style::default().fg(good())),
             Span::styled(
-                " — running instances stop with their disk kept, and wake when the window opens. Memory and processes are lost.",
+                " — new offers: stop at closing with disk kept, wake at opening. Memory and processes are lost.",
                 Style::default().fg(muted()),
             ),
         ],
@@ -4487,13 +4487,18 @@ fn draw_schedule_summary(
             Span::styled("at closing: ", Style::default().fg(muted())),
             Span::styled("stop", Style::default().fg(bad()).add_modifier(Modifier::BOLD)),
             Span::styled(
-                " — running instances are destroyed mid-flight and refunded.",
+                " — new offers: instances are destroyed mid-flight at closing and refunded.",
                 Style::default().fg(muted()),
             ),
         ],
     }));
     lines.push(Line::from(Span::styled(
         "Work from a dev client is exempt either way, so `nodo execute` and the core services keep working.",
+        Style::default().fg(muted()),
+    )));
+
+    lines.push(Line::from(Span::styled(
+        "A change is for new offers (FORCE_ACTUAL_ON_CLOSE_POLICY overrides). Stored hours are UTC: DST moves them.",
         Style::default().fg(muted()),
     )));
 

@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Estimated
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 4025 bytes.
+The formal is the exact bytes of the extract: 4309 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -20,6 +20,11 @@ package celaut;
 // off when the term is absent, the term is a condition. If the caller is equal or worse
 // off when the term is absent, the term is a promise. The node writes the conditions
 // and the promises of the offer that it keeps in the start movement of the instance.
+//
+// An instance keeps the conditions and the promises of the offer that it started with
+// for all its life. If it started with no valid offer, they are those that the node
+// offered at the time of the start. A later change of what the node offers applies only
+// to later offers.
 message EstimatedCost {
     // The cost that the start spends, in MU. It is the cost to build the service, plus
     // the cost to build its initial children. It does not include a balance, for the

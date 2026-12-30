@@ -133,6 +133,9 @@ class HeldOffer:
 
     def __init__(self):
         self._nonce: Optional[bytes] = None
+        #: The ``conditions`` of the offer that ``take`` accepted, or None with none. The
+        #: start and its instance have them, not the conditions of now.
+        self.conditions: Optional[list] = None
 
     def __enter__(self) -> "HeldOffer":
         return self
@@ -154,6 +157,7 @@ class HeldOffer:
             log.LOGGER("Offer of the start ignored: another start used it.")
             return None
         self._nonce = nonce
+        self.conditions = list(content.conditions)
         return price
 
     def used(self) -> None:

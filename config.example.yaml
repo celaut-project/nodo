@@ -1342,24 +1342,31 @@ activity_window:
   #     END: "06:00"
   #   - START: "12:00"
   #     END: "13:00"
-  # What closing time does to work already running.
-  #   refuse  Only stop taking new work. Instances already running keep running, keep
-  #           being charged, and stop when their balance runs out or their client says so.
-  #   stop    Also stop every instance that is not descended from a dev client, the
-  #           moment the window closes. The client is refunded whatever its balance
+  # What closing time does to the instances that start with the offers you make now.
+  # An instance keeps what its offer said: a change here, in WINDOWS or in ENABLED is
+  # only for new offers. FORCE_ACTUAL_ON_CLOSE_POLICY (below) overrides this.
+  # A stored schedule is in UTC, so daylight saving moves its local hours.
+  #   refuse  Only stop taking new work. Instances keep running, keep being charged,
+  #           and stop when their balance runs out or their client says so.
+  #   stop    Also stop each instance that is not descended from a dev client, the
+  #           moment its window closes. The client is refunded whatever its balance
   #           still holds, exactly as `nodo stop` would refund it -- but its work is
   #           destroyed mid-flight, so only ask for this on a machine whose hours are
   #           genuinely not negotiable.
-  #   hibernate  Hibernate every instance that is not descended from a dev client: the
+  #   hibernate  Hibernate each instance that is not descended from a dev client: the
   #           VM stops and the disk is kept. The node wakes it with its old resources on
-  #           the first tick after the window opens. Memory and processes are lost, so
-  #           work that cannot restart from its disk is lost. A closed node refuses
-  #           resource increases and manual wakes in every mode.
+  #           the first tick after its window opens. Memory and processes are lost, so
+  #           work that cannot restart from its disk is lost.
+  # In every mode, an instance with a schedule gets no resource increase and no manual
+  # wake while that schedule is closed.
   ON_CLOSE: refuse
-  # By default an instance gets the closing action in its own row: the one that its
-  # quote told the client at launch, even if you edit ON_CLOSE while it runs. Set this to
-  # true to ignore the row and use the current ON_CLOSE for every instance. You take the
-  # risk: a delegating node can score a peer that acts differently from its quote.
+  # By default an instance keeps, for all its life, the conditions of the offer that it
+  # started with (the hours, ON_CLOSE, the refusal of growth while closed, and the stop of
+  # hibernated instances to make room), even if you change this file. A change is only for
+  # new offers. Set this to true to force the current configuration on every instance, and
+  # also on a start that brings an offer: the stored conditions do not count. You pay for
+  # it with reputation: your offers still bind you, and a node that delegates to you can
+  # score you when you do not do what your quote said.
   FORCE_ACTUAL_ON_CLOSE_POLICY: false
 
 timing:

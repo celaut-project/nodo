@@ -1,6 +1,7 @@
 from __future__ import annotations
 from functools import partial
 from typing import Callable, List, Optional, Tuple
+import time
 import traceback
 
 from src.utils import descriptor_blocks, descriptor_file, quantities
@@ -14,7 +15,7 @@ from src.gateway.launcher.local_execution.local_execution import local_execution
 from src.database import ledger
 from src.manager.manager import bind_child_token, refund_child_start, replace_child_start, descends_from_dev_client, spend_mu
 from src.manager.networks import NetworkAuthorizationError, refuse_wider_child
-from src.utils import activity_window, demand_history, keyvalue, utils, logger as log
+from src.utils import activity_window, demand_history, keyvalue, terms, utils, logger as log
 from src.utils.partial_service import is_partial
 from src.utils.tools.recursion_guard import RecursionGuard
 from src.utils.utils import from_amount, to_amount
@@ -601,9 +602,19 @@ def launch_service(
         else:
             log.LOGGER(f"Service launch request made by the client {father_id}.")
 
-        # The operator's hours (`activity_window`). First thing after the requester is
-        # known, and before anything is priced, charged or built: outside the window
-        # this node takes no new work at all. Work descended from a dev client is
+        # Check configuration
+        if not configuration:
+            configuration = celaut_pb2.Configuration()
+
+        # The offer of the start, if it is valid: its price and its conditions are the
+        # ones of this start. A refusal below gives the offer back.
+        had_offer = configuration.HasField("offer")
+        price = _held_price(held_offer, service, metadata, configuration, service_id)
+
+        # The operator's hours (`activity_window`). Before anything is charged or built:
+        # outside the window this node takes no new work at all. A start with a valid
+        # offer has the hours of that offer, not the ones of now (but see
+        # `FORCE_ACTUAL_ON_CLOSE_POLICY`). Work descended from a dev client is
         # exactly what "no new work" does not mean -- `nodo execute`, the core services
         # and `nodo pack` all run under one, and the window is there to stop this
         # machine being rented out after hours, not to lock its owner out of it.
@@ -613,8 +624,13 @@ def launch_service(
         # felt by a service that spawns children on demand, which is the honest cost of
         # closing a node while its instances are still running -- `ON_CLOSE: stop` is
         # the setting for an operator who would rather they were not.
-        if not activity_window.is_open() and not descends_from_dev_client(father_id):
-            reason = activity_window.closed_reason()
+        if held_offer.conditions is None or activity_window.force_actual_on_close_policy():
+            closed = None if activity_window.is_open() else activity_window.closed_reason()
+        else:
+            spans = terms.read_schedule(held_offer.conditions)
+            closed = None if terms.is_open_at(spans, time.time()) else terms.closed_reason(spans)
+        if closed and not descends_from_dev_client(father_id):
+            reason = closed
             log.LOGGER(f"Refusing to launch service {service_id}: {reason}")
             # Counted apart from every other refusal (issue #337): this is the only one
             # the operator can undo by moving an edge on the SCHEDULE page, so it is
@@ -623,17 +639,11 @@ def launch_service(
             demand_history.record_refusal(because_closed=True)
             raise Exception(f"Unable to launch service {service_id}: {reason}")
 
-        # Check configuration
-        if not configuration:
-            configuration = celaut_pb2.Configuration()
-
         # Did the father say how much it pays? An absent amount and a zero one are the
         # same here (see Configuration.initial_mu).
         initial_mu_requested = configuration.HasField('initial_mu') \
             and int(configuration.initial_mu.n or 0) > 0
 
-        had_offer = configuration.HasField("offer")
-        price = _held_price(held_offer, service, metadata, configuration, service_id)
         # The configuration of a start on a peer. The offer is for this node only, so that
         # start has the price of now, also for its default balance (#821).
         peer_start_configuration = configuration
@@ -884,6 +894,7 @@ def launch_service(
                 service=service,
                 own=own,
                 price=price,
+                conditions=held_offer.conditions,
         ):
             charge = None  # The charge that this candidate takes, with no earlier one.
             kept_mu = kept.amount_mu if kept is not None else None
@@ -1023,6 +1034,7 @@ def launch_service(
                         # The price that the amount was checked at, and the end of the
                         # hold of the offer: the instance has its price now (#821).
                         price=price, on_instance=held_offer.used,
+                        conditions=held_offer.conditions,
                         on_guest=on_guest,
                     )
                 on_guest()  # Also for a peer, and for a backend that did not call it.
