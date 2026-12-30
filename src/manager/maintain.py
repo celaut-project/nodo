@@ -49,7 +49,12 @@ from src.utils.config import ConfigManager
 from src.utils.instance_lock import instance_lock
 from src.utils.java_dependency import JavaDependencyMissing, log_java_dependency_warning
 from src.virtualizers.microvm.network import firewalld_refusal
-from src.virtualizers.microvm.shares import resolved_disk_bytes
+from src.virtualizers.microvm.shares import (
+    report_unreadable_shares,
+    resolved_disk_bytes,
+    unreadable_shares,
+)
+from src.virtualizers.microvm.errors import ShareStateUnreadable
 from src.virtualizers.microvm.virtiofs import ShareGone
 from src.virtualizers.interface import (
     janitor_cleanup_orphans as vm_janitor_cleanup_orphans,
@@ -695,8 +700,9 @@ def revive_suspended_instances(now: Optional[float] = None) -> int:
                     _stop_guest_of_ended_share(token)
                     continue
                 try:
-                    # A refusal because of firewalld (#941) does not count in the grace.
-                    if firewalld_refusal():
+                    # A refusal because of firewalld (#941), or a share state that the
+                    # node cannot read (#966), does not count in the grace.
+                    if firewalld_refusal() or _holds_unreadable_share(token):
                         sc.clear_failed_revive(token)
                     else:
                         sc.note_failed_revive(token)
@@ -984,11 +990,21 @@ def _stop_disk_writers(vmachine_id: str) -> None:
 
     An exporter pays for all its share, and its guests write to it without paying: they
     are stopped. An instance with no guests, or one that is a member of a network share,
-    is stopped itself: it cannot pay for more disk than its ``at_most``."""
+    is stopped itself: it cannot pay for more disk than its ``at_most``. When the state of
+    a share cannot be read, its guests come from the records of this node
+    (`_recorded_guests`), and the rule is the same (#966)."""
     from src.virtualizers.microvm.shares import guests_of
 
     try:
         targets = guests_of(vmachine_id) or [vmachine_id]
+    except ShareStateUnreadable as e:
+        log.LOGGER(f"The guests of {vmachine_id} come from the records of this node: {e}")
+        try:
+            targets = _recorded_guests(vmachine_id) or [vmachine_id]
+        except Exception as records_error:
+            # "Cannot tell" is not "no guests": the next tick tries again.
+            log.LOGGER(f"Cannot read the guests of {vmachine_id}: {records_error}")
+            return
     except Exception as e:
         log.LOGGER(f"Cannot read the guests of {vmachine_id}: {e}")
         targets = [vmachine_id]
@@ -997,6 +1013,19 @@ def _stop_disk_writers(vmachine_id: str) -> None:
             stop_instance(token=token, reason=dead_instances.DISK_OVER_AT_MOST)
         except Exception as e:
             log.LOGGER(f"Cannot stop {token} for the disk of {vmachine_id}: {e}")
+
+
+def _recorded_guests(vmachine_id: str) -> List[str]:
+    """The guests of an exporter, running, suspended or hibernated, from the records of
+    this node: the instances that it started and that mount a share that it exports."""
+    from src.virtualizers.microvm.shares import exports_of, mounts_any
+
+    shares = exports_of(vmachine_id)
+    return [
+        token for token in sc.get_all_internal_containers_ids()
+        if token != vmachine_id and sc.get_internal_father_id(id=token) == vmachine_id
+        and mounts_any(token, shares)
+    ]
 
 
 def _charge_hibernated(hibernated: List[dict], scarcity, debug_mode: bool = False) -> int:
@@ -2341,6 +2370,17 @@ def _manager_loop() -> None:
             sleep(MANAGER_FAILURE_BACKOFF)
 
 
+def _holds_unreadable_share(token: str) -> bool:
+    """Whether a share of ``token`` has a state that the node cannot read (#966). That is
+    a fault for the operator, so the instance does not lose its grace for it. False when
+    the node cannot tell."""
+    try:
+        return bool(unreadable_shares(token))
+    except Exception as e:
+        log.LOGGER(f"Cannot read the shares of {token}: {e}")
+        return False
+
+
 def reap_expired_suspensions() -> int:
     """Delete the suspended instances whose grace period is over and that were never topped up.
 
@@ -2356,7 +2396,8 @@ def reap_expired_suspensions() -> int:
     deposit, for ever. It is stopped with a refund. One that holds something, but not
     enough for a tick, is still out of balance -- it would be suspended again on the next
     tick -- and goes too. While the node starts no instance because of firewalld (#941),
-    the grace of the failed revives does not run. Returns the number it deleted.
+    or cannot read the state of a share of the instance (#966), the grace of its failed
+    revives does not run. Returns the number it deleted.
     """
     deleted = 0
     try:
@@ -2376,7 +2417,7 @@ def reap_expired_suspensions() -> int:
                 # Forgotten, so the time refused does not count later either (#941).
                 if refused is None:
                     refused = firewalld_refusal() is not None
-                if refused:
+                if refused or _holds_unreadable_share(row["id"]):
                     sc.clear_failed_revive(row["id"])
                     failing_for = None
             if failing_for is not None and int(failing_for) >= failing_grace:
@@ -2616,6 +2657,7 @@ def _manager_pass(short_interval_count: int) -> int:
     if wanted_services:
         _run_step(check_wanted_service, wanted_services.pop())  # IMPORTANT! If you want to manually execute this function via a command, you must ensure thread safety.
     _run_step(maintain_vmachines, debug_mode=DEBUG_MODE())
+    _run_step(report_unreadable_shares)
     # The stops whose notice is over (#645).
     _run_step(stopping.finish_due_stops)
     _run_step(revive_suspended_instances)

@@ -26,7 +26,7 @@ try:
     from src.utils import host_limits
     from src.utils.shared_filesystems import ShareRef
     from src.virtualizers.microvm import paths, shares, virtiofs
-    from src.virtualizers.microvm.runtime_state import save_runtime_state
+    from src.virtualizers.microvm.runtime_state import delete_runtime_state, save_runtime_state
 except Exception as exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = exc
 
@@ -243,6 +243,83 @@ class ShareDiskAccountingTest(unittest.TestCase):
         virtiofs.reserve_share(base, virtiofs.mount_for(ref, base, exported=False), CHILD)
         self.assertEqual(shares.guests_of(PARENT), [CHILD])
         self.assertEqual(shares.guests_of(CHILD), [])
+
+    def test_a_network_member_keeps_its_last_disk_when_the_state_cannot_be_read(self):
+        # Not the whole share, and not its image only (#966). Live and hibernated.
+        base = str(virtiofs.shared_fs_base_dir(self.root))
+        directory = virtiofs.shared_dir(base, SHARE_ID)
+        directory.mkdir(parents=True)
+        (directory / "payload.bin").write_bytes(b"x" * SHARE_BYTES)
+        ref = ShareRef(share_id=SHARE_ID, name="data", env="", discriminator="",
+                       path="/data", readonly=False)
+        mount = virtiofs.mount_for(ref, base, exported=False, network=True)
+        virtiofs.reserve_share(base, mount, PARENT)
+        virtiofs.reserve_share(base, mount, CHILD)
+        part = ROOTFS_BYTES + SHARE_BYTES // 2
+        self._register(PARENT, part, "member", max_disk_space=part)
+        state = {
+            "vmachine_id": PARENT,
+            "rootfs_path": str(self._rootfs(PARENT)),
+            "virtiofs": [{"share_id_hex": SHARE_ID, "network": True}],
+        }
+        save_runtime_state(PARENT, state)
+        self.assertEqual(shares.resolved_disk_bytes(PARENT), part)
+
+        virtiofs.share_state_path(base, SHARE_ID).write_text("{")
+        self.assertIsNone(shares.resolved_disk_bytes(PARENT))
+        self.assertEqual(self._ceiling_tick(PARENT), (part, False))
+
+        runtime_dir = paths.runtime_vm_dir(PARENT)
+        runtime_dir.mkdir(parents=True, exist_ok=True)
+        self._rootfs(PARENT).rename(runtime_dir / "rootfs.ext4")
+        delete_runtime_state(PARENT)
+        with patch.object(shares.launch_spec, "spec_shares", return_value=state["virtiofs"]):
+            self.assertIsNone(shares.resolved_disk_bytes(PARENT))
+        self.assertEqual(self._recorded_disk(PARENT), part)
+
+    def test_the_guests_come_from_the_records_when_the_state_cannot_be_read(self):
+        # "Cannot read" is not "no guests", which would stop the exporter itself (#966).
+        from src.manager import maintain
+        self._exporter_with_share(max_disk_space=4000)
+        base = str(virtiofs.shared_fs_base_dir(self.root))
+        virtiofs.share_state_path(base, SHARE_ID).parent.mkdir(parents=True, exist_ok=True)
+        virtiofs.share_state_path(base, SHARE_ID).write_text("{")
+        # A running guest, a suspended one (only its launch spec is left), a child that
+        # mounts another share, and an instance of another father.
+        tree = {CHILD: (PARENT, SHARE_ID), "vm-asleep": (PARENT, SHARE_ID),
+                "vm-other": (PARENT, "b" * 64), "vm-stranger": ("dev-client-1", SHARE_ID)}
+        for token, (father, share) in tree.items():
+            self._register(token, 500, token)
+            self.db.execute("UPDATE local_instances SET father_id = ? WHERE id = ?",
+                            (father, token))
+            if token != "vm-asleep":
+                save_runtime_state(token, {"vmachine_id": token,
+                                           "virtiofs": [{"share_id_hex": share}]})
+        self.assertTrue(self.sc.suspend_local_instance("vm-asleep", "process_lost"))
+        spec = lambda d: [{"share_id_hex": SHARE_ID}] if d.name == "vm-asleep" else []
+        with patch.object(shares.launch_spec, "spec_shares", side_effect=spec), \
+                patch.object(maintain, "stop_instance") as stop:
+            maintain._stop_disk_writers(PARENT)
+            self.assertEqual(sorted(c.kwargs["token"] for c in stop.call_args_list),
+                             sorted([CHILD, "vm-asleep"]))
+            # The exporter goes only when it has no guests left.
+            self.db.execute("DELETE FROM local_instances WHERE id IN (?, ?)",
+                            (CHILD, "vm-asleep"))
+            stop.reset_mock()
+            maintain._stop_disk_writers(PARENT)
+            stop.assert_called_once_with(token=PARENT, reason="disk_over_at_most")
+        self.assertTrue(virtiofs.share_state_path(base, SHARE_ID).exists())
+
+    def test_nothing_is_stopped_when_the_records_cannot_be_read(self):
+        from src.manager import maintain
+        self._exporter_with_share(max_disk_space=4000)
+        base = str(virtiofs.shared_fs_base_dir(self.root))
+        virtiofs.share_state_path(base, SHARE_ID).parent.mkdir(parents=True, exist_ok=True)
+        virtiofs.share_state_path(base, SHARE_ID).write_text("{")
+        with patch.object(maintain, "_recorded_guests", side_effect=OSError("busy")), \
+                patch.object(maintain, "stop_instance") as stop:
+            maintain._stop_disk_writers(PARENT)
+        stop.assert_not_called()
 
 
 if __name__ == "__main__":

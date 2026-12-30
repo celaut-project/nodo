@@ -32,7 +32,7 @@ from src.manager.shares import (
 from src.utils import descriptor_blocks, logger as log
 from src.utils import keyvalue
 from src.utils.config import ConfigManager
-from src.virtualizers.microvm.errors import MicroVMError
+from src.virtualizers.microvm.errors import MicroVMError, ShareStateUnreadable
 from src.utils.shared_filesystems import NetworkShare, exported_refs, same_share
 from src.virtualizers.microvm import launch_spec, paths, rootfs, serial
 from src.virtualizers.microvm.process import proc_state
@@ -42,7 +42,7 @@ from src.virtualizers.microvm.virtiofs import (
     GUEST_MOUNT_PLAN_PATH,
     attach_virtiofs_backends,
     build_guest_mount_plan,
-    load_share_state,
+    read_share_state,
     holds_network_share,
     hibernate_virtiofs_for_vm,
     load_share_domain,
@@ -52,6 +52,7 @@ from src.virtualizers.microvm.virtiofs import (
     share_users,
     shared_fs_base_dir,
     teardown_virtiofs_for_vm,
+    unreadable_share_dirs,
     virtiofsd_log_path,
 )
 
@@ -244,15 +245,39 @@ def ended_shares(vmachine_id: str) -> List[str]:
     Read from the launch spec, so it is for an instance with no runtime state. A share
     of a guest ends when its exporter is stopped for ever; the node then refuses each
     wake of the guest and does not make the share again (promise ``share-lifetime``).
-    A network share has no exporter and is never in this list.
+    A network share has no exporter and is never in this list. A share whose state cannot
+    be read is not in it either (#966): the node does not know that it ended, and the wake
+    fails at ``restore_shares``.
     """
     base_dir = str(shared_fs_base_dir(paths.cache_root()))
     held = launch_spec.spec_shares(paths.runtime_vm_dir(vmachine_id))
+
+    def ended(share_id: str) -> bool:
+        try:
+            return not (read_share_state(base_dir, share_id) or {}).get("owner")
+        except ShareStateUnreadable:
+            return False
+
     return [
         str(m["share_id_hex"]) for m in held
-        if not m.get("exported") and not m.get("network")
-        and not (load_share_state(base_dir, str(m["share_id_hex"])) or {}).get("owner")
+        if not m.get("exported") and not m.get("network") and ended(str(m["share_id_hex"]))
     ]
+
+
+def unreadable_shares(vmachine_id: str) -> List[str]:
+    """The shares of this instance whose state cannot be read (#966).
+
+    Read from the launch spec, so it is for an instance with no runtime state. None of
+    its revives can work while there is one.
+    """
+    base_dir = str(shared_fs_base_dir(paths.cache_root()))
+    found = []
+    for mount in launch_spec.spec_shares(paths.runtime_vm_dir(vmachine_id)):
+        try:
+            read_share_state(base_dir, str(mount["share_id_hex"]))
+        except ShareStateUnreadable:
+            found.append(str(mount["share_id_hex"]))
+    return found
 
 
 def release_shares(vmachine_id: str, setup: ShareSetup, log_prefix: str,
@@ -281,6 +306,13 @@ def release_shares(vmachine_id: str, setup: ShareSetup, log_prefix: str,
         log.LOGGER(f"{log_prefix} could not release shared filesystems: {e}")
 
 
+def report_unreadable_shares() -> None:
+    """Write the operator notice of the shares whose state cannot be read, or remove it
+    when there are none (#966). ``nodo info`` and the TUI show the notice."""
+    ConfigManager().set_share_state_notice(
+        unreadable_share_dirs(str(shared_fs_base_dir(paths.cache_root()))))
+
+
 def exported_disk_bytes(vmachine_id: str) -> int:
     """Bytes the shares this VM **exports** hold on the host, or 0 if it exports none.
 
@@ -303,15 +335,38 @@ def exported_disk_bytes(vmachine_id: str) -> int:
 
 def guests_of(vmachine_id: str) -> List[str]:
     """The other VMs that use a share that this VM exports: the ones that write to its
-    shares and that it does not run itself (``[]`` if it exports none)."""
+    shares and that it does not run itself (``[]`` if it exports none).
+
+    Raises ``ShareStateUnreadable``: "no guests" is not the answer for a share whose
+    state cannot be read."""
     state = load_runtime_state(vmachine_id) or {}
     base_dir = str(shared_fs_base_dir(paths.cache_root()))
     guests: List[str] = []
     for share_id in state.get("exported_shares") or []:
-        for user in (load_share_state(base_dir, share_id) or {}).get("users") or []:
+        for user in (read_share_state(base_dir, share_id) or {}).get("users") or []:
             if user != vmachine_id and user not in guests:
                 guests.append(user)
     return guests
+
+
+def _held_mounts(vmachine_id: str) -> List[dict]:
+    """The mounts of a VM: from its runtime state, or from its launch spec when it has
+    none (it is suspended or hibernated)."""
+    state = load_runtime_state(vmachine_id)
+    if state:
+        return state.get("virtiofs") or []
+    return launch_spec.spec_shares(paths.runtime_vm_dir(vmachine_id))
+
+
+def exports_of(vmachine_id: str) -> List[str]:
+    """The shares that this running VM exports."""
+    state = load_runtime_state(vmachine_id) or {}
+    return [str(s) for s in state.get("exported_shares") or []]
+
+
+def mounts_any(vmachine_id: str, share_ids: List[str]) -> bool:
+    """Whether this VM mounts one of ``share_ids``."""
+    return any(str(m.get("share_id_hex")) in share_ids for m in _held_mounts(vmachine_id))
 
 
 def holds_network_share_locally(share_id_hex: str) -> bool:
@@ -356,6 +411,8 @@ def network_share_bytes(share_ids: List[str]) -> int:
     now: the parts of the current members add up to the directory, so the host's
     disk ceiling sees it once, not once per member. The part changes when members
     join or leave, and the maintenance sweep re-derives it.
+
+    Raises ``ShareStateUnreadable``: without the users there is no part to count.
     """
     base_dir = str(shared_fs_base_dir(paths.cache_root()))
     total = 0
@@ -381,6 +438,10 @@ def resolved_disk_bytes(vmachine_id: str) -> Optional[int]:
     everywhere a row counts: in what the maintenance tick charges, in what the
     host's disk ceiling adds up (``host_limits.committed``), and in what the next
     launch is admitted against.
+
+    ``None`` also when the state of a network share of the instance cannot be read
+    (#966): the row keeps the last figure, so the instance is not counted the whole
+    share, and it does not get the part that it paid for free.
     """
     state = load_runtime_state(vmachine_id) or {}
     exported = state.get("exported_shares") or []
@@ -405,10 +466,15 @@ def resolved_disk_bytes(vmachine_id: str) -> Optional[int]:
     rootfs_bytes = rootfs.runtime_disk_bytes("[shares]", Path(str(rootfs_path)))
     if not rootfs_bytes:
         return None
+    try:
+        network_bytes = network_share_bytes(in_network)
+    except ShareStateUnreadable as e:
+        log.LOGGER(f"[SHARES] the disk of {vmachine_id} stays as recorded: {e}")
+        return None
     return (
         rootfs_bytes
         + share_bytes(str(shared_fs_base_dir(paths.cache_root())), exported)
-        + network_share_bytes(in_network)
+        + network_bytes
     )
 
 

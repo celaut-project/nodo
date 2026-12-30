@@ -7,11 +7,14 @@ authorizes anything -- the backend is handed shares that were already granted
 """
 import importlib.util
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 try:
+    from src.utils.node_failure import node_failure_in
     from src.utils.shared_filesystems import ShareRef
     from src.virtualizers.microvm.errors import MicroVMError
     # Load the backend module directly from its file rather than through the
@@ -319,6 +322,152 @@ class VirtiofsOrchestrationTest(unittest.TestCase):
                 pid_alive_fn=lambda pid: False, seed_fn=lambda m, d: seeded.append(d),
             )
             self.assertEqual(seeded, [])
+
+
+@unittest.skipIf(IMPORT_ERROR, f"imports unavailable: {IMPORT_ERROR}")
+class UnreadableShareStateTest(unittest.TestCase):
+    """A state that the node cannot read is not a share that nobody uses (#966)."""
+
+    SID = "a" * 64
+    DAMAGED = ("", "{", "[]")
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = tmp.name
+        self.socks = str(Path(tmp.name) / "socks")
+        vf.shared_dir(self.base, self.SID).mkdir(parents=True)
+        (vf.shared_dir(self.base, self.SID) / "data").write_text("kept")
+        self.path = vf.share_state_path(self.base, self.SID)
+
+    def _mount(self, **kwargs):
+        return vf.mount_for(_ref(share_id=self.SID), self.base, **kwargs)
+
+    def _assert_untouched(self, content):
+        self.assertEqual(self.path.read_text(), content)
+        self.assertEqual((vf.shared_dir(self.base, self.SID) / "data").read_text(), "kept")
+
+    def test_a_member_that_leaves_stops_only_its_own_daemon(self):
+        for content in self.DAMAGED:
+            for member in ("vm-parent", "vm-child"):
+                with self.subTest(content=content, member=member):
+                    self.path.write_text(content)
+                    vf.share_domain_path(self.base, self.SID).write_bytes(b"domain")
+                    killed, logged = [], []
+                    vf.teardown_virtiofs_for_vm(
+                        member, [{"share_id_hex": self.SID, "pid": 303}],
+                        base_dir=self.base, kill_fn=killed.append, logger_fn=logged.append,
+                    )
+                    self.assertEqual(killed, [303])
+                    self._assert_untouched(content)
+                    self.assertEqual(
+                        vf.share_domain_path(self.base, self.SID).read_bytes(), b"domain")
+                    self.assertTrue(any("remove it by hand" in line for line in logged))
+
+    def test_a_member_cannot_join(self):
+        kinds = {
+            "exporter": dict(exported=True),
+            "guest": dict(exported=False),
+            "network": dict(exported=False, network=True),
+        }
+        for content in self.DAMAGED:
+            for kind, kwargs in kinds.items():
+                with self.subTest(content=content, kind=kind):
+                    self.path.write_text(content)
+                    spawned = []
+                    with self.assertRaises(MicroVMError) as raised:
+                        vf.attach_virtiofs_backends(
+                            [self._mount(**kwargs)], "vm-new", base_dir=self.base,
+                            socket_dir=self.socks, virtiofsd_binary="x",
+                            spawn_fn=lambda cmd, log_path: spawned.append(cmd) or 1,
+                            records={self.SID: lambda: b"domain"},
+                        )
+                    self.assertTrue(node_failure_in(raised.exception))
+                    self.assertEqual(spawned, [])
+                    self.assertFalse(vf.share_domain_path(self.base, self.SID).exists())
+                    self._assert_untouched(content)
+
+    def test_a_share_that_cannot_be_read_is_held(self):
+        # "Not held" would let another node create a second, empty share (#966).
+        self.assertFalse(vf.holds_network_share(self.base, self.SID))   # no state
+        for content in self.DAMAGED:
+            with self.subTest(content=content):
+                self.path.write_text(content)
+                self.assertTrue(vf.holds_network_share(self.base, self.SID))
+
+    def test_the_damaged_directories_are_listed_until_they_are_fixed(self):
+        self.assertEqual(vf.unreadable_share_dirs(self.base + "/none"), [])
+        self.assertEqual(vf.unreadable_share_dirs(self.base), [])   # no state file
+        (Path(self.base) / "a-file").write_text("")
+        self.path.write_text("{")
+        self.assertEqual(vf.unreadable_share_dirs(self.base), [str(self.path.parent)])
+        self.path.write_text("{}")
+        self.assertEqual(vf.unreadable_share_dirs(self.base), [])
+
+    def test_a_network_member_does_not_seed_and_remove_the_directory(self):
+        (vf.shared_dir(self.base, self.SID) / "data").unlink()
+        vf.shared_dir(self.base, self.SID).rmdir()
+        self.path.write_text("{")
+
+        def seed(mount, dest):
+            raise OSError("no image")
+
+        with self.assertRaises(MicroVMError):
+            vf.ensure_share_backend(
+                self._mount(exported=False, network=True), "vm-new", base_dir=self.base,
+                socket_dir=self.socks, virtiofsd_binary="x", seed_fn=seed,
+                spawn_fn=lambda cmd, log_path: 1,
+            )
+        self.assertEqual(self.path.read_text(), "{")
+
+    def test_a_state_damaged_during_the_start_is_not_written_over(self):
+        def spawn(cmd, log_path):
+            self.path.write_text("{")
+            return 4242
+
+        killed = []
+        with self.assertRaises(MicroVMError) as raised:
+            vf.attach_virtiofs_backends(
+                [self._mount(exported=False)], "vm-new", base_dir=self.base,
+                socket_dir=self.socks, virtiofsd_binary="x", spawn_fn=spawn,
+                kill_fn=killed.append,
+            )
+        self.assertTrue(node_failure_in(raised.exception))
+        self.assertEqual(killed, [4242])
+        self._assert_untouched("{")
+
+    def test_a_state_damaged_before_the_removal_keeps_the_directory(self):
+        vf.reserve_share(self.base, self._mount(exported=True), "vm-parent")
+
+        def kill(pid):
+            self.path.write_text("{")
+
+        vf.teardown_virtiofs_for_vm(
+            "vm-parent", [{"share_id_hex": self.SID, "pid": 101}],
+            base_dir=self.base, kill_fn=kill,
+        )
+        self._assert_untouched("{")
+
+    def test_the_state_is_on_the_disk_before_and_after_the_rename(self):
+        events = []
+        real_fsync, real_replace = os.fsync, Path.replace
+
+        def fsync(fd):
+            events.append(("fsync", os.readlink(f"/proc/self/fd/{fd}")))
+            real_fsync(fd)
+
+        def replace(source, target):
+            events.append(("replace", str(target)))
+            return real_replace(source, target)
+
+        with patch.object(vf.os, "fsync", fsync), patch.object(Path, "replace", replace):
+            vf.reserve_share(self.base, self._mount(exported=True), "vm-parent")
+        directory = os.path.realpath(self.path.parent)
+        self.assertEqual(events, [
+            ("fsync", os.path.join(directory, "share.tmp")),
+            ("replace", str(self.path)),
+            ("fsync", directory),
+        ])
 
 
 @unittest.skipIf(IMPORT_ERROR, f"imports unavailable: {IMPORT_ERROR}")

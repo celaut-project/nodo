@@ -310,6 +310,36 @@ def firewalld_refusal_alert(config_manager=None) -> Optional[OperatorAlert]:
     )
 
 
+def share_state_alert(config_manager=None) -> Optional[OperatorAlert]:
+    """A shared directory has a state that the node cannot read (#966).
+
+    The node does not know who uses it, so it does not remove it. The notice on disk has
+    one directory per line. The maintenance pass writes it and removes it when each state
+    can be read again or its directory is gone. Same cheapness contract as the others.
+    """
+    from src.utils.config import SHARE_STATE_NOTICE_FILE, ConfigManager
+
+    manager = config_manager or ConfigManager()
+    try:
+        notice_dir = os.path.dirname(os.path.realpath(manager.config_path)) or "."
+        pending = _read_text(os.path.join(notice_dir, SHARE_STATE_NOTICE_FILE))
+    except Exception:
+        return None
+    if not pending:
+        return None
+    directories = ", ".join(pending.splitlines())
+    return OperatorAlert(
+        key="share_state_unreadable",
+        summary=(
+            "nodo cannot read the state of a shared directory, so it does not remove it: "
+            f"{directories}. "
+            "Repair share.json there, or remove the directory by hand: first stop the "
+            "instances that use it and copy the data in shared/ that you need."
+        ),
+        detail=pending,
+    )
+
+
 def guest_forwarding_alert(config_manager=None) -> Optional[OperatorAlert]:
     """firewalld rejects guest-to-guest or guest-to-Internet traffic nodo allowed.
 
@@ -456,6 +486,7 @@ def collect(config_manager=None, serving: Optional[bool] = None) -> List[Operato
         gateway_port_alert(config_manager, serving),
         plaintext_gateway_port_alert(config_manager),
         firewalld_refusal_alert(config_manager),
+        share_state_alert(config_manager),
         guest_forwarding_alert(config_manager),
         java_alert(),
     ):

@@ -43,6 +43,41 @@ class _FakeConfigManager:
         return self._port
 
 
+class ShareStateAlertTests(unittest.TestCase):
+    def test_the_alert_names_the_directory_and_goes_when_it_is_fixed(self):
+        from src.utils.config import ConfigManager
+
+        with tempfile.TemporaryDirectory() as directory:
+            logged = []
+            manager = mock.Mock(config_path=os.path.join(directory, "config.yaml"))
+            manager._config_dir.return_value = directory
+            manager._lock = mock.MagicMock()
+            manager.log = logged.append
+            manager._clear_notice_unlocked = lambda name: \
+                ConfigManager._clear_notice_unlocked(manager, name)
+
+            def record(dirs):
+                ConfigManager.set_share_state_notice(manager, dirs)
+
+            record([])
+            self.assertIsNone(operator_alerts.share_state_alert(manager))
+            record(["/c/shared_fs/aa", "/c/shared_fs/bb"])
+            record(["/c/shared_fs/aa", "/c/shared_fs/bb"])
+            alert = operator_alerts.share_state_alert(manager)
+            self.assertEqual(alert.key, "share_state_unreadable")
+            self.assertIn("/c/shared_fs/aa, /c/shared_fs/bb.", alert.summary)
+            self.assertIn("Repair share.json there, or remove the directory by hand", alert.summary)
+            self.assertEqual(len(logged), 1)   # each pass calls it, one line per change
+            with mock.patch.object(operator_alerts, "gateway_port_alert", return_value=None), \
+                    mock.patch.object(operator_alerts, "java_alert", return_value=None), \
+                    mock.patch.object(operator_alerts, "plaintext_gateway_port_alert",
+                                      return_value=None):
+                self.assertEqual([a.key for a in operator_alerts.collect(manager)],
+                                 ["share_state_unreadable"])
+            record([])
+            self.assertIsNone(operator_alerts.share_state_alert(manager))
+
+
 class GatewayPortAlertTests(unittest.TestCase):
     def setUp(self):
         self._dir = tempfile.TemporaryDirectory()

@@ -316,8 +316,8 @@ is placed, the node finds which node holds the share
    after the settings of the network), the name, the variable and its value, and the
    descriptors that the references of the domain name. It does not hold the rest of
    `Service.Network`. A peer compares it by structure with its own shares, and answers
-   `held=true` when it has the directory and at least one instance uses it. A parent
-   share is never reported.
+   `held=true` when it has the directory and at least one instance uses it, or when it cannot
+   read the state of that directory. A parent share is never reported.
 3. If one node holds the share, the balancer runs the member **only on that
    node**. If no node holds it, placement is free, and the node that runs the
    member creates the share.
@@ -447,6 +447,54 @@ failure for the one rule only the node can enforce.
    makes it acceptable is that it cannot happen quietly at launch — a child whose
    exporter is already gone is refused before it starts, because authorization is
    asked again on the materialization path.
+
+#### A share state that the node cannot read
+
+The node records the owner and the users of a share in `share.json`, in the directory of
+the share. It writes the file to the disk before it replaces the old one, so a power cut
+does not leave an empty file.
+
+If the file is there and the node cannot read it, the node does not know who uses the
+share. It does not read this as "nobody":
+
+- **A member leaves.** The node stops only the virtiofsd daemon of that member. It does
+  not remove the directory and does not change the file. The log gives the reason and the
+  path of the directory.
+- **A member joins or wakes.** The start fails, and nothing is written. This is a failure
+  of the node, so the charge of the start goes back (issue #923).
+  A hibernated instance stays hibernated. The node does not say that its share ended.
+- **The node suspended an instance with no request.** The node cannot start it. These
+  failures do not count in `REVIVE_FAILURE_GRACE_SECONDS`, so the node does not stop it.
+  It keeps the disk, and it starts the instance again when the state can be read. A
+  suspension for lack of balance that no top-up pays for keeps its usual grace.
+- **The disk of a member of a network share is measured.** The node does not know the
+  part of that member. It keeps the last recorded disk of the instance, charges that
+  figure and does not stop the instance for it. The growth of its directories is not
+  charged while the state is damaged. A start of a new instance has no recorded figure,
+  so it fails.
+- **The exporter is over its `at_most` disk.** The usual rule applies
+  (`disk_over_at_most`). The node finds the guests in its own records, also the suspended
+  and hibernated ones: the instances that the exporter started and that mount one of its
+  shares. It stops them, and a stop deletes the instance and its disk. It stops the
+  exporter at a later tick, when it has no guests and is still over. The directory with
+  the damaged state stays.
+
+- **Another node asks for a network share (`LocateShare`).** The node answers that it
+  holds it. Thus, no node creates a second, empty share. A member that the balancer then
+  places here cannot join.
+
+`nodo info`, `nodo status` and the TUI show the alert `share_state_unreadable`, with the
+path of each directory. The node examines the states on each maintenance pass. The alert
+goes away when the node can read the state again, or when the directory is gone.
+
+The node does not remove a damaged share. Repair `share.json`, or remove the directory by
+hand:
+
+1. Find the path of the directory in the alert or in the log
+   (`<cache>/microvm/shared_fs/<share id>`).
+2. Make sure that no instance uses it. Stop the instances that do.
+3. Copy the data in `shared/` that you must keep.
+4. Delete the directory of the share.
 
 A member of a network share is materialized the same way, with these
 differences: its daemon follows the `access` it declared, the first member seeds
@@ -589,7 +637,8 @@ Every instance can be hibernated and revived, with or without shares (issue #690
   ancestor, and the death reason is `share_ended`. A stop that fails keeps the row
   marked as stopping, and the next tick tries it again.
   The node does this only when the exporter instance is stopped. A share state that the
-  node cannot read, or a missing state while the exporter is alive, is a failed revive
-  and follows the usual grace.
+  node cannot read, or a missing state while the exporter is alive, is a failed revive.
+  A missing state follows the usual grace. A state that cannot be read
+  [does not count in it](#a-share-state-that-the-node-cannot-read).
   A guest that needs a top-up to pay a tick is not revived, so the node does not find
   this before the top-up. Its usual suspension grace applies.

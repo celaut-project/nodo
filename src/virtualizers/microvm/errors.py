@@ -16,3 +16,11 @@ class MicroVMError(RuntimeError):
 
 class HostFailure(MicroVMError, NodeFailure):
     """This host cannot start a guest, whatever the service is (#923)."""
+
+
+class ShareStateUnreadable(MicroVMError, NodeFailure):
+    """The state file of a share is there, and the node cannot read it (#966).
+
+    Only the node writes that file, so this is the node's own failure. "Cannot read" is
+    never "nobody uses the share": do not remove or write anything because of it.
+    """

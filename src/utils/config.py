@@ -88,6 +88,8 @@ GATEWAY_PLAINTEXT_NOTICE_PORT_FILE = ".gateway_plaintext_notice.port"
 # doctor` when a real guest-to-guest packet gets through.
 FORWARD_NOTICE_FILE = ".forward_notice"
 FIREWALLD_REFUSAL_NOTICE_FILE = ".firewalld_refusal_notice"
+# The shared directories whose state the node cannot read (#966), one path per line.
+SHARE_STATE_NOTICE_FILE = ".share_state_notice"
 
 
 def _command_file_for(notice_file: str) -> str:
@@ -644,6 +646,27 @@ class ConfigManager(metaclass=Singleton):
         with self._lock:
             self.ensure_loaded()
             self._clear_notice_unlocked(FIREWALLD_REFUSAL_NOTICE_FILE)
+
+    def set_share_state_notice(self, directories: List[str]) -> None:
+        """Record the shared directories whose state cannot be read, for `nodo info`
+        and the TUI (#966). An empty list removes the notice. Called on each maintenance
+        pass, so it writes and logs only when the list changes."""
+        with self._lock:
+            self.ensure_loaded()
+            if not directories:
+                self._clear_notice_unlocked(SHARE_STATE_NOTICE_FILE)
+                return
+            path = os.path.join(self._config_dir(), SHARE_STATE_NOTICE_FILE)
+            text = "".join(f"{directory}\n" for directory in directories)
+            try:
+                with open(path, "r") as f:
+                    if f.read() == text:
+                        return
+            except FileNotFoundError:
+                pass
+            with open(path, "w") as f:
+                f.write(text)
+            self.log(f"Cannot read the state of these shared directories: {', '.join(directories)}")
 
     def assign_gateway_port_if_unset(self) -> Optional[int]:
         """Assign the gateway port if there is none. Returns the port in force, or None.
