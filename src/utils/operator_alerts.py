@@ -314,7 +314,8 @@ def share_state_alert(config_manager=None) -> Optional[OperatorAlert]:
     """A shared directory has a state that the node cannot read (#966).
 
     The node does not know who uses it, so it does not remove it. The notice on disk has
-    one directory per line. The maintenance pass writes it and removes it when each state
+    one directory per line, and one ``running <instance>`` line for each writer that the
+    node did not suspend. The maintenance pass writes it and removes it when each state
     can be read again or its directory is gone. Same cheapness contract as the others.
     """
     from src.utils.config import SHARE_STATE_NOTICE_FILE, ConfigManager
@@ -327,15 +328,21 @@ def share_state_alert(config_manager=None) -> Optional[OperatorAlert]:
         return None
     if not pending:
         return None
-    directories = ", ".join(pending.splitlines())
+    lines = pending.splitlines()
+    directories = ", ".join(line for line in lines if not line.startswith("running "))
+    running = ", ".join(line[len("running "):] for line in lines if line.startswith("running "))
+    summary = (
+        "nodo cannot read the state of a shared directory, so it does not remove it: "
+        f"{directories}. "
+        "To get the suspended instances back, repair share.json there. "
+        "If a disk is still over its at_most then, "
+        "nodo stops and deletes the writers."
+    )
+    if running:
+        summary += f" Still running, because nodo could not start them again: {running}."
     return OperatorAlert(
         key="share_state_unreadable",
-        summary=(
-            "nodo cannot read the state of a shared directory, so it does not remove it: "
-            f"{directories}. "
-            "Fix it: stop the instances that use it, copy the data in shared/ that you need, "
-            "then delete the directory."
-        ),
+        summary=summary,
         detail=pending,
     )
 

@@ -647,9 +647,11 @@ class ConfigManager(metaclass=Singleton):
             self.ensure_loaded()
             self._clear_notice_unlocked(FIREWALLD_REFUSAL_NOTICE_FILE)
 
-    def set_share_state_notice(self, directories: List[str]) -> None:
+    def set_share_state_notice(self, directories: List[str],
+                               left_running: List[str] = ()) -> None:
         """Record the shared directories whose state cannot be read, for `nodo info`
-        and the TUI (#966). An empty list removes the notice. Called on each maintenance
+        and the TUI (#966). ``left_running`` are the instances that write and were not
+        suspended. With no directory the notice is removed. Called on each maintenance
         pass, so it writes and logs only when the list changes."""
         with self._lock:
             self.ensure_loaded()
@@ -658,6 +660,7 @@ class ConfigManager(metaclass=Singleton):
                 return
             path = os.path.join(self._config_dir(), SHARE_STATE_NOTICE_FILE)
             text = "".join(f"{directory}\n" for directory in directories)
+            text += "".join(f"running {token}\n" for token in left_running)
             try:
                 with open(path, "r") as f:
                     if f.read() == text:
@@ -667,6 +670,8 @@ class ConfigManager(metaclass=Singleton):
             with open(path, "w") as f:
                 f.write(text)
             self.log(f"Cannot read the state of these shared directories: {', '.join(directories)}")
+            if left_running:
+                self.log(f"Not suspended, they cannot start again: {', '.join(left_running)}")
 
     def assign_gateway_port_if_unset(self) -> Optional[int]:
         """Assign the gateway port if there is none. Returns the port in force, or None.

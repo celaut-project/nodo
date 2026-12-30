@@ -301,6 +301,7 @@ class ShareDiskAccountingTest(unittest.TestCase):
             return True
 
         with patch.object(maintain, "stop_instance") as stop, \
+                patch.object(maintain, "revivable", return_value=True), \
                 patch.object(manager, "kill", side_effect=kill):
             self.assertEqual(maintain._stop_disk_writers(PARENT), {CHILD, PARENT})
         stop.assert_not_called()
@@ -308,6 +309,78 @@ class ShareDiskAccountingTest(unittest.TestCase):
         self.assertEqual({r["id"]: r["suspended_reason"]
                           for r in self.sc.get_suspended_local_instances()},
                          {CHILD: "share_unreadable", PARENT: "share_unreadable"})
+
+    def _chain(self):
+        """E exports a damaged share and a readable one. c1 mounts the readable one and
+        exports; c2 mounts the share of c1. ``n`` is a child of c1 that mounts nothing."""
+        from src.manager import maintain, manager
+        a, b, c = SHARE_ID, "b" * 64, "c" * 64
+        base = str(virtiofs.shared_fs_base_dir(self.root))
+        tree = {PARENT: ("dev-client-1", [a, b], []), "c1": (PARENT, [c], [b]),
+                "c2": ("c1", [], [c]), "n": ("c1", [], [])}
+        mounts = {}
+        for token, (father, exported, used) in tree.items():
+            self._register(token, 500, token)
+            self.db.execute("UPDATE local_instances SET father_id = ? WHERE id = ?",
+                            (father, token))
+            mounts[token] = ([{"share_id_hex": s, "exported": True} for s in exported]
+                             + [{"share_id_hex": s} for s in used])
+            save_runtime_state(token, {"vmachine_id": token, "virtiofs": mounts[token],
+                                       "exported_shares": exported})
+        path = virtiofs.share_state_path(base, a)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{")
+        for target, name, side_effect in (
+                (shares.launch_spec, "spec_shares", lambda d: mounts.get(Path(d).name, [])),
+                (maintain, "revivable", lambda token: True),
+                (maintain, "_can_pay_a_tick", lambda *args: True),
+                (maintain, "system_scarcity", lambda *args, **kw: {})):
+            patcher = patch.object(target, name, side_effect=side_effect)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        maintain._revive_not_before.clear()
+        maintain._left_running.clear()
+        return maintain, manager, path
+
+    def _suspended(self):
+        return {r["id"] for r in self.sc.get_suspended_local_instances()}
+
+    def test_the_whole_chain_is_suspended_and_comes_back_when_the_state_is_read(self):
+        maintain, manager, path = self._chain()
+        order = []
+        with patch.object(manager, "kill", side_effect=lambda vmachine_id, **kw:
+                          order.append(vmachine_id) or True):
+            maintain._stop_disk_writers(PARENT)
+        self.assertEqual(order, ["c2", "c1", PARENT])
+        self.assertEqual(self._suspended(), {PARENT, "c1", "c2"})
+        with patch.object(maintain, "revive_instance", return_value=True) as revive, \
+                patch.object(maintain, "REVIVES_PER_PASS", 10):
+            maintain.revive_suspended_instances(now=0.0)
+            revive.assert_not_called()
+            path.write_text("{}")
+            maintain.revive_suspended_instances(now=0.0)
+        self.assertEqual({call.args[0] for call in revive.call_args_list},
+                         {PARENT, "c1", "c2"})
+
+    def test_a_chain_that_could_not_go_down_is_retried_and_not_revived(self):
+        maintain, manager, _ = self._chain()
+        with patch.object(manager, "kill",
+                          side_effect=lambda vmachine_id, **kw: vmachine_id != "c1"):
+            self.assertEqual(maintain._stop_disk_writers(PARENT), {"c2"})
+        with patch.object(maintain, "revive_instance") as revive:
+            maintain.revive_suspended_instances(now=0.0)
+        revive.assert_not_called()
+        with patch.object(manager, "kill", return_value=True):
+            self.assertEqual(maintain._stop_disk_writers(PARENT), {"c1", PARENT})
+
+    def test_an_instance_that_could_not_start_again_keeps_running_and_is_named(self):
+        maintain, manager, _ = self._chain()
+        maintain.revivable.side_effect = lambda token: token != "c2"
+        with patch.object(manager, "kill", return_value=True):
+            self.assertEqual(maintain._stop_disk_writers(PARENT), {"c1", PARENT})
+        with patch.object(maintain, "report_unreadable_shares") as report:
+            maintain._report_unreadable_shares()
+        self.assertEqual(set(report.call_args.args[0]), {"c2"})
 
     def test_the_exporter_waits_for_a_guest_that_did_not_stop(self):
         from src.manager import maintain, manager
@@ -319,7 +392,8 @@ class ShareDiskAccountingTest(unittest.TestCase):
         self.db.execute("UPDATE local_instances SET father_id = ? WHERE id = ?", (PARENT, CHILD))
         save_runtime_state(CHILD, {"vmachine_id": CHILD,
                                    "virtiofs": [{"share_id_hex": SHARE_ID}]})
-        with patch.object(manager, "kill", return_value=False):
+        with patch.object(manager, "kill", return_value=False), \
+                patch.object(maintain, "revivable", return_value=True):
             self.assertEqual(maintain._stop_disk_writers(PARENT), set())
         self.assertEqual(self.sc.get_suspended_local_instances(), [])
 

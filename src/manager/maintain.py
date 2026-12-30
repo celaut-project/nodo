@@ -59,6 +59,7 @@ from src.virtualizers.microvm.virtiofs import ShareGone
 from src.virtualizers.interface import (
     janitor_cleanup_orphans as vm_janitor_cleanup_orphans,
     maintain as vm_maintain,
+    revivable,
 )
 from src.core_services.low_demand import scheduler_tick
 from src.manager.announcement_change import announcement_change_tick
@@ -673,8 +674,10 @@ def revive_suspended_instances(now: Optional[float] = None) -> int:
         if row.get("suspended_reason") in dead_instances.HIBERNATED_REASONS:
             continue
         unreadable = row.get("suspended_reason") == dead_instances.SHARE_UNREADABLE
-        # It must not write again before the node can read the state of its share.
-        if unreadable and _holds_unreadable_share(token):
+        # It must not write again before the node can read the state of the share. Nor
+        # may a guest of one that waits for that, whatever it is suspended for.
+        if (unreadable or _father_suspended_for_share(token)) \
+                and _held_by_unreadable_share(token):
             continue
         try:
             balance = int(row.get("balance_mu") or 0)
@@ -998,6 +1001,10 @@ def hold_disk_to_ceiling(vmachine_id: str, sys_req, resolved_disk: Optional[int]
     return sys_req, True
 
 
+#: The writers of an unreadable share that the node did not suspend (not revivable).
+_left_running: Set[str] = set()
+
+
 def _stop_disk_writers(vmachine_id: str) -> Set[str]:
     """Stop who writes the share of an instance that is over its ``at_most`` (#661).
 
@@ -1024,47 +1031,68 @@ def _stop_disk_writers(vmachine_id: str) -> Set[str]:
 
 
 def _suspend_disk_writers(vmachine_id: str, why: Exception) -> Set[str]:
-    """Suspend the exporter ``vmachine_id`` and its guests that mount a share with a state
-    that cannot be read (#966). Nothing is stopped and nothing is deleted.
+    """Suspend the exporter ``vmachine_id`` and each instance that writes below it (#966):
+    its guests that mount one of its shares, the guests of each of them that exports, and
+    so on. Nothing is stopped and nothing is deleted.
 
     The guests come from the records of this node (the father of each instance and the
-    mounts of its runtime state), not from the state of the share. The exporter goes last,
-    and only when its guests are down: while it runs, the next tick tries again. Returns
-    the instances that this call suspended.
+    mounts that it holds), not from the state of the share. An exporter goes only when its
+    guests are down: while one is not, the exporters above it keep running and the next
+    tick tries again. One that could never be started again (not ``revivable``) keeps
+    running, because its suspension would end its shares; the alert names it. Returns the
+    instances that this call suspended.
     """
-    from src.virtualizers.microvm.shares import mounts_any, unreadable_exports
+    from src.virtualizers.microvm.shares import exports_of, mounts_any
 
     log.LOGGER(f"Suspending the writers of the shares of {vmachine_id}, which is over its "
                f"at_most of disk: {why}")
     suspended: Set[str] = set()
-    failed = False
-
-    def suspend(token: str) -> None:
-        nonlocal failed
-        try:
-            # One with a notice out stops at its limit, and not before (#645).
-            if stopping.is_stopping(token):
-                return
-            if suspend_instance(token=token, reason=dead_instances.SHARE_UNREADABLE):
-                suspended.add(token)
-            elif not sc.is_local_instance_suspended(id=token):
-                failed = True
-        except Exception as e:
-            failed = True
-            log.LOGGER(f"Cannot suspend {token} for the disk of {vmachine_id}: {e}")
-
     try:
-        shares = unreadable_exports(vmachine_id)
-        for token in sc.get_running_internal_containers_ids():
-            if (token != vmachine_id and sc.get_internal_father_id(id=token) == vmachine_id
-                    and mounts_any(token, shares)):
-                suspend(token)
+        running = set(sc.get_running_internal_containers_ids())
+        children: Dict[str, List[str]] = {}
+        for token in sc.get_all_internal_containers_ids():
+            children.setdefault(sc.get_internal_father_id(id=token), []).append(token)
     except Exception as e:
         log.LOGGER(f"Cannot read the guests of {vmachine_id}: {e}")
         return suspended
-    if not failed:
-        suspend(vmachine_id)
+
+    seen: Set[str] = set()
+
+    def down(token: str) -> bool:
+        """Suspend the guests of ``token`` and then ``token``. False to try again."""
+        seen.add(token)
+        try:
+            shares = exports_of(token)
+            guests_down = True
+            for child in children.get(token, []):
+                if shares and child not in seen and mounts_any(child, shares):
+                    guests_down = down(child) and guests_down
+            if not guests_down:
+                return False
+            # One with a notice out stops at its limit, and not before (#645).
+            if token not in running or stopping.is_stopping(token):
+                return True
+            if not revivable(token):
+                _left_running.add(token)
+                return True
+            if suspend_instance(token=token, reason=dead_instances.SHARE_UNREADABLE):
+                suspended.add(token)
+                return True
+            return sc.is_local_instance_suspended(id=token)
+        except Exception as e:
+            log.LOGGER(f"Cannot suspend {token} for the disk of {vmachine_id}: {e}")
+            return False
+
+    down(vmachine_id)
     return suspended
+
+
+def _report_unreadable_shares() -> None:
+    """The alert of the shares whose state cannot be read, with the writers that the node
+    left running and that still run (#966)."""
+    if _left_running:
+        _left_running.intersection_update(sc.get_running_internal_containers_ids())
+    report_unreadable_shares(_left_running)
 
 
 def _charge_hibernated(hibernated: List[dict], scarcity, debug_mode: bool = False) -> int:
@@ -2420,6 +2448,34 @@ def _holds_unreadable_share(token: str) -> bool:
         return False
 
 
+def _held_by_unreadable_share(token: str) -> bool:
+    """Whether a share of ``token``, or of an instance above it, has a state that the node
+    cannot read (#966): what holds an instance suspended for that."""
+    seen: Set[str] = set()
+    while token and token not in seen:
+        if _holds_unreadable_share(token):
+            return True
+        seen.add(token)
+        try:
+            token = sc.get_internal_father_id(id=token)
+        except Exception as e:
+            log.LOGGER(f"Cannot read the father of {token}: {e}")
+            return False
+    return False
+
+
+def _father_suspended_for_share(token: str) -> bool:
+    """Whether the father of ``token`` is suspended for an unreadable share state."""
+    try:
+        father_id = sc.get_internal_father_id(id=token)
+        return any(row["id"] == father_id
+                   and row.get("suspended_reason") == dead_instances.SHARE_UNREADABLE
+                   for row in sc.get_suspended_local_instances())
+    except Exception as e:
+        log.LOGGER(f"Cannot read the father of {token}: {e}")
+        return False
+
+
 def reap_expired_suspensions() -> int:
     """Delete the suspended instances whose grace period is over and that were never topped up.
 
@@ -2453,7 +2509,7 @@ def reap_expired_suspensions() -> int:
                 row = dict(row, suspended_reason=dead_instances.OUT_OF_BALANCE)
             if row.get("suspended_reason") == dead_instances.SHARE_UNREADABLE:
                 # No grace runs while the state cannot be read (#966).
-                if _holds_unreadable_share(row["id"]):
+                if _held_by_unreadable_share(row["id"]):
                     sc.restart_suspension(row["id"])
                     sc.clear_failed_revive(row["id"])
                     continue
@@ -2704,7 +2760,7 @@ def _manager_pass(short_interval_count: int) -> int:
     if wanted_services:
         _run_step(check_wanted_service, wanted_services.pop())  # IMPORTANT! If you want to manually execute this function via a command, you must ensure thread safety.
     _run_step(maintain_vmachines, debug_mode=DEBUG_MODE())
-    _run_step(report_unreadable_shares)
+    _run_step(_report_unreadable_shares)
     # The stops whose notice is over (#645).
     _run_step(stopping.finish_due_stops)
     _run_step(revive_suspended_instances)
