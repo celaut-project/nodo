@@ -790,8 +790,10 @@ def teardown_virtiofs_for_vm(
 
 
 def share_users(base_dir: str, share_id_hex: str) -> int:
-    """How many VMs use the share now, from its state file (0 if it has none)."""
-    return len((load_share_state(base_dir, share_id_hex) or {}).get("users") or [])
+    """How many VMs use the share now, from its state file (0 if it has none).
+
+    Raises ``ShareStateUnreadable``: the part of a member is not known then."""
+    return len((read_share_state(base_dir, share_id_hex) or {}).get("users") or [])
 
 
 def share_bytes(base_dir: str, share_ids: List[str]) -> int:

@@ -32,7 +32,7 @@ from src.manager.shares import (
 from src.utils import descriptor_blocks, logger as log
 from src.utils import keyvalue
 from src.utils.config import ConfigManager
-from src.virtualizers.microvm.errors import MicroVMError
+from src.virtualizers.microvm.errors import MicroVMError, ShareStateUnreadable
 from src.utils.shared_filesystems import NetworkShare, exported_refs, same_share
 from src.virtualizers.microvm import launch_spec, paths, rootfs, serial
 from src.virtualizers.microvm.process import proc_state
@@ -360,6 +360,8 @@ def network_share_bytes(share_ids: List[str]) -> int:
     now: the parts of the current members add up to the directory, so the host's
     disk ceiling sees it once, not once per member. The part changes when members
     join or leave, and the maintenance sweep re-derives it.
+
+    Raises ``ShareStateUnreadable``: without the users there is no part to count.
     """
     base_dir = str(shared_fs_base_dir(paths.cache_root()))
     total = 0
@@ -385,6 +387,10 @@ def resolved_disk_bytes(vmachine_id: str) -> Optional[int]:
     everywhere a row counts: in what the maintenance tick charges, in what the
     host's disk ceiling adds up (``host_limits.committed``), and in what the next
     launch is admitted against.
+
+    ``None`` also when the state of a network share of the instance cannot be read
+    (#966): the row keeps the last figure, so the instance is not counted the whole
+    share, and it does not get the part that it paid for free.
     """
     state = load_runtime_state(vmachine_id) or {}
     exported = state.get("exported_shares") or []
@@ -409,10 +415,15 @@ def resolved_disk_bytes(vmachine_id: str) -> Optional[int]:
     rootfs_bytes = rootfs.runtime_disk_bytes("[shares]", Path(str(rootfs_path)))
     if not rootfs_bytes:
         return None
+    try:
+        network_bytes = network_share_bytes(in_network)
+    except ShareStateUnreadable as e:
+        log.LOGGER(f"[SHARES] the disk of {vmachine_id} stays as recorded: {e}")
+        return None
     return (
         rootfs_bytes
         + share_bytes(str(shared_fs_base_dir(paths.cache_root())), exported)
-        + network_share_bytes(in_network)
+        + network_bytes
     )
 
 
