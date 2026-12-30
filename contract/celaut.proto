@@ -576,7 +576,9 @@ message Configuration {
     // does not spend. If the build does not fit in the amount, or if the balance that
     // is left is less than what the conditions of the offer need, the node rejects the
     // start and charges nothing. If it is absent or zero, the node uses
-    // EstimatedCost.cost plus a default balance that it calculates.
+    // EstimatedCost.cost plus a default balance that it calculates. When a start fails,
+    // the node can keep all of this amount although no instance started (the RPC
+    // StartService).
     optional Amount initial_mu = 2;
     // Settings of the start, from the caller: a list of Policy in a requirement. A node
     // that does not know a setting, or does not understand its value, refuses the start.
@@ -1778,11 +1780,22 @@ service Gateway {
     // instance ran, on it or on a peer that it asked, and that it gave back to the caller
     // each charge of the call. A caller that gets an error without it must assume that an
     // instance can have run, and that the node can keep the charge.
+    //
+    // When a start fails, the node can keep all of Configuration.initial_mu, not only the
+    // cost of the build, also when no instance started. The node gives the charge back
+    // when it knows that no instance ran and that the failure is its own.
     rpc StartService(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Stops an instance. The TokenMessage gives the instance token. If the parent of
     // the instance is a client, the request must also have that Client, first. The node gives
     // the unused balance back to the parent, and returns a Refund with that amount. If
     // the node does not know the token, the Refund is 0.
+    //
+    // A Refund of 0 can also mean that the stop is not complete: the service declared a
+    // stop notice and the node stops the instance later, or the virtual machine of the
+    // instance did not stop. Until the stop is complete, the instance can still run and
+    // the node still charges it. The node then completes the stop and gives the unused
+    // balance back to the parent. The call can also return an error: when the node
+    // cannot stop the instance and will not try again, the instance can still run.
     rpc StopService(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Changes the balance of an instance (ModifyDepositInput). If the parent is a
     // client, the request must also have that Client, first, for a positive and for a negative

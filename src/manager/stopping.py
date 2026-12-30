@@ -32,7 +32,7 @@ instance that asks for its own hibernation. They call ``stop_instance`` or
 import time
 from typing import Optional
 
-from src.database.sql_connection import SQLConnection
+from src.database.sql_connection import HIBERNATION_NOTICE, SQLConnection
 from src.manager import hibernation
 from src.manager.manager import stop_instance
 from src.utils import dead_instances, notice
@@ -43,7 +43,7 @@ from src.virtualizers.microvm.maintain import vm_has_ended
 sc = SQLConnection()
 
 STOP = "stop"
-HIBERNATE = "hibernate"
+HIBERNATE = HIBERNATION_NOTICE
 
 #: How often a caller that waits looks at the VM.
 POLL_SECONDS = 0.25
@@ -55,6 +55,16 @@ def is_stopping(token: str) -> bool:
     """Whether the instance ``token`` has a notice that is not over."""
     try:
         return sc.get_local_stopping(token) is not None
+    except Exception:
+        return False
+
+
+def is_stop_out(token: str) -> bool:
+    """Whether the instance ``token`` is stopping. A hibernation that is not complete does
+    not count: a stop replaces it."""
+    try:
+        mark = sc.get_local_stopping(token)
+        return mark is not None and mark["kind"] != HIBERNATE
     except Exception:
         return False
 
@@ -71,7 +81,10 @@ def begin_notice(
     None means that there is no notice, and the caller stops the instance at once: the
     wait is 0, the instance is not a local one that runs, or its VM has no console of the
     notice (its service declares none, or it started before this existed). If a notice is
-    already out, it returns the limit of that one.
+    already out, it returns the limit of that one. The exception (#977): a ``STOP`` replaces
+    a hibernation that is not complete. The service gets the ``STOP`` line with the whole
+    wait, or, with no notice, the mark of the hibernation goes and the caller stops at once.
+    A ``HIBERNATE`` never replaces a stop.
 
     The service declared a notice, so the node does not stop it before the limit just
     because the line did not arrive: it could be in the middle of a write. The row stays
@@ -92,22 +105,36 @@ def begin_notice(
         return None
 
 
+def _drop_hibernation(token: str) -> None:
+    """Take off the mark of a hibernation that is not complete, so that the tick does not
+    hibernate an instance that a stop asked for. Called under the lock of the instance."""
+    mark = sc.get_local_stopping(token)
+    if mark and mark["kind"] == HIBERNATE:
+        sc.clear_local_stopping(token)
+
+
 def _begin_notice(
     token: str, kind: str, reason: str, grace_seconds: Optional[int]
 ) -> Optional[float]:
     grace = notice.stop_grace_seconds() if grace_seconds is None else grace_seconds
-    if grace <= 0:
-        return None
     if not sc.internal_instance_exists(id=token):
+        return None
+    if grace <= 0:
+        if kind == STOP:
+            with instance_lock(token):
+                _drop_hibernation(token)
         return None
     with instance_lock(token):
         stopping = sc.get_local_stopping(token)
-        if stopping:
+        replaces = HIBERNATE if kind == STOP else None
+        if stopping and stopping["kind"] != replaces:
             return stopping["until"]
         if not notice.has_device(token):
+            if kind == STOP:
+                _drop_hibernation(token)
             return None
         deadline = notice.grace_deadline(grace)
-        if not sc.begin_local_stopping(token, deadline, kind, reason):
+        if not sc.begin_local_stopping(token, deadline, kind, reason, replaces=replaces):
             return None
         delivered = notice.deliver(token, _VERB[kind], deadline)
     if delivered:
@@ -207,19 +234,26 @@ def finish_stop(token: str, stopping: dict) -> None:
     """
     try:
         if stopping["kind"] == HIBERNATE:
-            try:
-                hibernation.hibernate_instance(token, reason=stopping["reason"])
-                return
-            except hibernation.VmNotStopped as e:
-                log.LOGGER(f"Instance {token} is not hibernated yet ({e}); the tick tries again.")
-                return
-            except Exception as e:
-                # Refused, or any other failure (the VM ended in a state that the
-                # hibernation cannot save, a full disk). The row must not stay marked for
-                # the tick to try again at each pass, so the instance is stopped.
-                log.LOGGER(f"Instance {token} could not be hibernated ({e}); stopping it.")
-                stop_instance(token=token, reason=dead_instances.ACTIVITY_WINDOW)
-                return
+            with instance_lock(token):
+                current = sc.get_local_stopping(token)
+                if not current or current["kind"] != HIBERNATE:
+                    # The hibernation is off the row since the caller read it (#977): a
+                    # stop replaced it, or a stop with no notice took it off and has not
+                    # stopped the instance yet.
+                    return
+                try:
+                    hibernation.hibernate_instance(token, reason=stopping["reason"])
+                    return
+                except hibernation.VmNotStopped as e:
+                    log.LOGGER(f"Instance {token} is not hibernated yet ({e}); the tick tries again.")
+                    return
+                except Exception as e:
+                    # Refused, or any other failure (the VM ended in a state that the
+                    # hibernation cannot save, a full disk). The row must not stay marked for
+                    # the tick to try again at each pass, so the instance is stopped.
+                    log.LOGGER(f"Instance {token} could not be hibernated ({e}); stopping it.")
+                    stop_instance(token=token, reason=dead_instances.ACTIVITY_WINDOW)
+                    return
         stop_instance(
             token=token,
             reason=stopping["reason"],

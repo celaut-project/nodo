@@ -1990,7 +1990,7 @@ def _run_window_actions(actions) -> None:
 def _stop_for_window(vmachine_id: str):
     """Stop one instance at closing time (`ON_CLOSE: stop`), after a notice if its service
     declared one. The tick cannot wait: with a notice the stop ends in a later tick."""
-    if stopping.is_stopping(vmachine_id):
+    if stopping.is_stop_out(vmachine_id):
         return  # Its notice is out. The tick ends the stop (#645).
     log.LOGGER(
         f"Stopping instance {vmachine_id}: this node is outside its activity "

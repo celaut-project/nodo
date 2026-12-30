@@ -48,6 +48,8 @@ MANAGER_ITERATION_TIME = int(env_manager.get("MANAGER_ITERATION_TIME"))
 # so the ring holds ~3600 / MANAGER_ITERATION_TIME samples; at least one so a slow
 # tick never yields an empty window.
 # `stopping_kind` of a stop that could not stop the VM (#949): the tick tries it again.
+# `stopping_kind` of a hibernation that waits after its notice (#645). A stop replaces it.
+HIBERNATION_NOTICE = "hibernate"
 STOP_PENDING = "stop_pending"
 STOP_PENDING_UNCREDITED = "stop_pending_uncredited"
 STOP_PENDING_KINDS = (STOP_PENDING, STOP_PENDING_UNCREDITED)
@@ -1882,19 +1884,21 @@ class SQLConnection(metaclass=Singleton):
         ''', (id,)).fetchone()
         return row is not None
 
-    def begin_local_stopping(self, id: str, until: float, kind: str, reason: str) -> bool:
+    def begin_local_stopping(self, id: str, until: float, kind: str, reason: str,
+                             replaces: Optional[str] = None) -> bool:
         """Mark a running local instance as stopping (#645): the node wrote a notice to its
         service and waits until the unix time ``until``.
 
         True if the row is marked now. False if it is not alive, is suspended, or is
-        already stopping: a second request does not move the first deadline.
+        already stopping: a second request does not move the first deadline. A mark of
+        the kind ``replaces`` does not count: the new mark takes its place (#977).
         """
         cursor = self._execute('''
             UPDATE local_instances
             SET stopping_until = ?, stopping_kind = ?, stopping_reason = ?
             WHERE id = ? AND killed_at IS NULL AND suspended_at IS NULL
-              AND stopping_until IS NULL
-        ''', (float(until), kind, reason, id))
+              AND (stopping_until IS NULL OR stopping_kind = ?)
+        ''', (float(until), kind, reason, id, replaces))
         return cursor.rowcount > 0
 
     def set_local_stop_pending(self, id: str, reason: str, credit: bool) -> None:

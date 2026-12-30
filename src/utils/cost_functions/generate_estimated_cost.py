@@ -148,7 +148,7 @@ def generate_estimated_cost(
         # The terms (``terms.node_terms``): the promise price-bound (#636), the promise
         # launch-load, the load of this price for a start that keeps the offer (#657;
         # the node signs the offer when it sends it, ``signed_offer.seal``, or takes the
-        # load out), and the conditions schedule and on-close of the activity window,
-        # from the configuration of the node and never from its load (#344).
+        # load out), and the conditions of the node, from its configuration and never
+        # from its load (#344).
         **terms.node_terms(bound, launch_load),
     )

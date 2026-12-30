@@ -882,6 +882,97 @@ class TickTests(StoppingTestCase):
 
 
 @skip
+class StopReplacesHibernationTests(StoppingTestCase):
+    """A stop replaces a hibernation that is not complete (#977)."""
+
+    def _hibernation_out(self, now=1000.0):
+        with mock.patch.object(stopping.time, "time", return_value=now):
+            stopping.begin_notice("a", stopping.HIBERNATE, dead_instances.HIBERNATED)
+
+    def test_a_stop_writes_its_own_notice_with_the_whole_wait(self):
+        self._hibernation_out()
+        with mock.patch.object(stopping.time, "time", return_value=1010.0), \
+                mock.patch.object(stopping, "stop_instance") as stop:
+            self.assertEqual(stopping.request_stop("a", reason="father_stop"), 0)
+        stop.assert_not_called()
+        self.assertEqual(self.sent, [("HIBERNATE", 1015), ("STOP", 1025)])
+        self.assertEqual(self.sc.get_local_stopping("a"),
+                         {"until": 1025.0, "kind": "stop", "reason": "father_stop"})
+        with mock.patch.object(hibernation, "hibernate_instance") as hib, \
+                mock.patch.object(stopping, "stop_instance") as stop:
+            self.assertEqual(stopping.finish_due_stops(now=1024.0), 0)
+            self.assertEqual(stopping.finish_due_stops(now=1025.0), 1)
+        hib.assert_not_called()
+        stop.assert_called_once_with(token="a", reason="father_stop")
+
+    def test_the_operator_kill_waits_for_the_limit_of_its_own_notice(self):
+        self._hibernation_out()
+        clock = {"now": 1010.0}
+
+        def sleep(seconds):
+            clock["now"] += seconds
+
+        with mock.patch.object(stopping.time, "time", side_effect=lambda: clock["now"]), \
+                mock.patch.object(stopping.time, "sleep", side_effect=sleep), \
+                mock.patch.object(stopping, "stop_instance", return_value=9):
+            self.assertEqual(stopping.stop_with_notice("a"), 9)
+        self.assertGreaterEqual(clock["now"], 1025.0)
+
+    def test_with_no_notice_for_the_stop_the_hibernation_goes(self):
+        for attribute, value in (("has_device", False), ("stop_grace_seconds", 0)):
+            with self.subTest(attribute=attribute):
+                self.sc.clear_local_stopping("a")
+                self._hibernation_out()
+                with mock.patch.object(stopping.notice, attribute, return_value=value), \
+                        mock.patch.object(stopping, "stop_instance", return_value=42):
+                    self.assertEqual(stopping.request_stop("a"), 42)
+                self.assertIsNone(self.sc.get_local_stopping("a"))
+
+    def test_a_hibernation_request_does_not_replace_a_stop(self):
+        stopping.request_stop("a", reason="father_stop")
+        before = self.sc.get_local_stopping("a")
+        with self.assertRaises(hibernation.HibernationRefused):
+            stopping.request_hibernation("a")
+        stopping.begin_notice("a", stopping.HIBERNATE, dead_instances.HIBERNATED_BY_WINDOW)
+        self.assertEqual(self.sc.get_local_stopping("a"), before)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_an_instance_that_hibernates_itself_does_not_remove_a_stop(self):
+        stopping.request_stop("a", reason="father_stop")
+        with mock.patch.object(hibernation, "kill") as kill:
+            with self.assertRaises(hibernation.HibernationRefused):
+                hibernation.hibernate_instance("a")
+        kill.assert_not_called()
+        self.assertEqual(self.sc.get_local_stopping("a")["kind"], "stop")
+
+    def test_a_tick_that_read_the_hibernation_before_the_stop_leaves_the_stop(self):
+        self._hibernation_out()
+        stale = self.sc.get_local_stopping("a")
+        stopping.request_stop("a", reason="father_stop")
+        with mock.patch.object(hibernation, "hibernate_instance") as hib, \
+                mock.patch.object(stopping, "stop_instance") as stop:
+            stopping.finish_stop("a", stale)
+        hib.assert_not_called()
+        stop.assert_not_called()
+        self.assertEqual(self.sc.get_local_stopping("a")["kind"], "stop")
+
+    def test_a_tick_does_not_hibernate_what_a_stop_with_no_notice_takes(self):
+        for attribute, value in (("has_device", False), ("stop_grace_seconds", 0)):
+            with self.subTest(attribute=attribute):
+                self.sc.clear_local_stopping("a")
+                self._hibernation_out()
+                stale = self.sc.get_local_stopping("a")
+                with mock.patch.object(hibernation, "hibernate_instance") as hib:
+                    # The tick runs after the mark is gone and before the instance is.
+                    with mock.patch.object(stopping.notice, attribute, return_value=value), \
+                            mock.patch.object(
+                                stopping, "stop_instance",
+                                side_effect=lambda **_: stopping.finish_stop("a", stale) or 42):
+                        self.assertEqual(stopping.request_stop("a"), 42)
+                hib.assert_not_called()
+
+
+@skip
 class WindowTests(StoppingTestCase):
     """The window cannot wait in the tick: with a notice, the stop ends in a later tick."""
 
@@ -952,6 +1043,12 @@ class WindowTests(StoppingTestCase):
         with mock.patch.object(stopping, "begin_notice", side_effect=begin):
             self._close("stop")
         self.assertIn("b", calls)
+
+    def test_a_window_that_stops_replaces_a_hibernation_that_is_not_complete(self):
+        stopping.begin_notice("a", stopping.HIBERNATE, dead_instances.HIBERNATED)
+        self._close(maintain.activity_window.ON_CLOSE_STOP)
+        self.assertEqual([verb for verb, _ in self.sent], ["HIBERNATE", "STOP"])
+        self.assertEqual(self.sc.get_local_stopping("a")["kind"], "stop")
 
     def test_with_no_device_the_window_stops_at_once_as_before(self):
         with mock.patch.object(stopping.notice, "has_device", return_value=False):

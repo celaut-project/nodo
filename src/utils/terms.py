@@ -12,6 +12,10 @@ reads the terms that nodo uses:
   00:00 UTC.
 * ``conditions/on-close``: what the node does with the instance when it closes
   (``on_close``).
+* ``conditions/disk-over-at-most``, ``conditions/hibernated-reclaim`` and
+  ``conditions/closed-growth``: the node can stop an instance for its disk, stop a
+  hibernated instance for the room that it holds, and refuse growth while it is closed.
+  Their value is empty.
 
 A term is found by its formal, equal by structure, never by its tags. The value of the
 key=value terms is the canonical form of ``node_identity.component_formal``.
@@ -32,6 +36,9 @@ PRICE_BOUND = "terms/promises/price-bound.descriptor"
 LAUNCH_LOAD = "terms/promises/launch-load.descriptor"
 SCHEDULE = "terms/conditions/schedule.descriptor"
 ON_CLOSE = "terms/conditions/on-close.descriptor"
+DISK_OVER_AT_MOST = "terms/conditions/disk-over-at-most.descriptor"
+HIBERNATED_RECLAIM = "terms/conditions/hibernated-reclaim.descriptor"
+CLOSED_GROWTH = "terms/conditions/closed-growth.descriptor"
 
 # The largest denominator of the volatility of a price bound: a millionth.
 VOLATILITY_DENOMINATOR = 1_000_000
@@ -57,7 +64,8 @@ def descriptor(rel: str) -> celaut.Descriptor:
 @functools.lru_cache(maxsize=None)
 def _known_terms() -> Dict[str, celaut.Descriptor]:
     out = {}
-    for rel in (PRICE_BOUND, LAUNCH_LOAD, SCHEDULE, ON_CLOSE):
+    for rel in (PRICE_BOUND, LAUNCH_LOAD, SCHEDULE, ON_CLOSE,
+                DISK_OVER_AT_MOST, HIBERNATED_RECLAIM, CLOSED_GROWTH):
         d = descriptor(rel)
         out[descriptor_file.local_hash(d)] = d
     return out
@@ -292,16 +300,25 @@ def node_terms(bound, load_ppm: Optional[Dict[str, int]] = None,
                now: Optional[float] = None) -> Dict[str, List[celaut.Policy]]:
     """The ``conditions`` and ``promises`` of an offer of this node: the price bound
     ``bound`` (``price_bound.PriceBound`` or None), the load ``load_ppm`` of the price,
-    and the schedule and the on-close of the activity window of the node."""
-    from src.utils import activity_window
+    and the conditions of the node.
+
+    A condition is in the list when the node can do its action: ``disk-over-at-most``
+    always, ``hibernated-reclaim`` when an instance that cannot pay has a grace period
+    (with none, the node stops it at once and keeps nothing to reclaim), and
+    ``schedule``, ``on-close`` and ``closed-growth`` when the node has an activity window.
+    """
+    from src.utils import activity_window, dead_instances
     promises = []
     if bound is not None:
         promises.append(price_bound(bound.volatility, bound.period_seconds))
     if load_ppm:
         promises.append(launch_load(load_ppm))
-    conditions = []
+    conditions = [make(DISK_OVER_AT_MOST, b"")]
+    if dead_instances.suspended_grace_seconds() > 0:
+        conditions.append(make(HIBERNATED_RECLAIM, b""))
     window = schedule(activity_window.utc_spans()) if activity_window.is_enabled() else None
     if window is not None:
         conditions.append(window)
         conditions.append(on_close(activity_window.effective_on_close()))
+        conditions.append(make(CLOSED_GROWTH, b""))
     return {"conditions": conditions, "promises": promises}
