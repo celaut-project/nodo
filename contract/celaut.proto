@@ -1795,12 +1795,11 @@ service Gateway {
     // the unused balance back to the parent, and returns a Refund with that amount. If
     // the node does not know the token, the Refund is 0.
     //
-    // A Refund of 0 can also mean that the stop is not complete: the service declared a
-    // stop notice and the node stops the instance later, or the virtual machine of the
-    // instance did not stop. Until the stop is complete, the instance can still run and
-    // the node still charges it. The node then completes the stop and gives the unused
-    // balance back to the parent. The call can also return an error: when the node
-    // cannot stop the instance and will not try again, the instance can still run.
+    // The node answers only when the instance is stopped. If the service declared a stop
+    // notice, the call waits until the end of the notice. The call returns an error when
+    // the node cannot stop the instance. Then the instance can still run and the node
+    // still charges it. The node can stop the instance later, and then it gives the
+    // unused balance back to the parent.
     rpc StopService(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Changes the balance of an instance (ModifyDepositInput). If the parent is a
     // client, the request must also have that Client, first, for a positive and for a negative

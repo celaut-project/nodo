@@ -88,12 +88,12 @@ class Gateway(celaut_pb2_grpc.Gateway):
             token = (request or celaut_pb2.TokenMessage()).token
             log.LOGGER(f'    with id {token}')
             require_father(caller, token)
-            # A service that declared a notice is marked to stop at its limit and the tick
-            # ends it: this call does not wait, and its refund is 0 (#645).
+            # This call answers when the instance is stopped. A service that declared a
+            # notice makes it wait until the end of the notice (#645, #980).
             refunded_amount = stopping.request_stop(token=token, reason=dead_instances.FATHER_STOP)
             if not refunded_amount: refunded_amount = 0
 
-            log.LOGGER(f'Stop of instance {token} accepted.')
+            log.LOGGER(f'Instance {token} stopped.')
             yield from BeeClient.respond(
                     message_iterator=celaut_pb2.Refund(
                         amount=to_amount(refunded_amount)
