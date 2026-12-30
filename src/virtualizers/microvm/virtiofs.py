@@ -358,9 +358,31 @@ def holds_network_share(base_dir: str, share_id_hex: str) -> bool:
     Held means a state file that marks it as a network share and lists at least
     one user. A parent share is never reported: its id is the parent's business,
     and no instance on another node can join it.
+
+    A state that cannot be read is "held" (#966): the directory is here, and "not held"
+    lets another node create a second, empty share. A join of it here fails.
     """
-    state = load_share_state(base_dir, share_id_hex) or {}
+    try:
+        state = read_share_state(base_dir, share_id_hex) or {}
+    except ShareStateUnreadable:
+        return True
     return bool(state.get("network")) and bool(state.get("users"))
+
+
+def unreadable_share_dirs(base_dir: str) -> List[str]:
+    """The directories of the shares whose state is there and cannot be read (#966)."""
+    try:
+        entries = sorted(Path(base_dir).iterdir())
+    except FileNotFoundError:
+        return []
+    found = []
+    for entry in entries:
+        try:
+            read_share_state(base_dir, entry.name)
+        except ShareStateUnreadable:
+            if entry.is_dir():
+                found.append(str(entry))
+    return found
 
 
 def release_share(base_dir: str, share_id_hex: str, vmachine_id: str) -> dict:

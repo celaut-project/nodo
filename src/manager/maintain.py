@@ -49,7 +49,7 @@ from src.utils.config import ConfigManager
 from src.utils.instance_lock import instance_lock
 from src.utils.java_dependency import JavaDependencyMissing, log_java_dependency_warning
 from src.virtualizers.microvm.network import firewalld_refusal
-from src.virtualizers.microvm.shares import resolved_disk_bytes
+from src.virtualizers.microvm.shares import report_unreadable_shares, resolved_disk_bytes
 from src.virtualizers.microvm.errors import ShareStateUnreadable
 from src.virtualizers.microvm.virtiofs import ShareGone
 from src.virtualizers.interface import (
@@ -2622,6 +2622,7 @@ def _manager_pass(short_interval_count: int) -> int:
     if wanted_services:
         _run_step(check_wanted_service, wanted_services.pop())  # IMPORTANT! If you want to manually execute this function via a command, you must ensure thread safety.
     _run_step(maintain_vmachines, debug_mode=DEBUG_MODE())
+    _run_step(report_unreadable_shares)
     # The stops whose notice is over (#645).
     _run_step(stopping.finish_due_stops)
     _run_step(revive_suspended_instances)

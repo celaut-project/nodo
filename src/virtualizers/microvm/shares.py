@@ -53,6 +53,7 @@ from src.virtualizers.microvm.virtiofs import (
     share_users,
     shared_fs_base_dir,
     teardown_virtiofs_for_vm,
+    unreadable_share_dirs,
     virtiofsd_log_path,
 )
 
@@ -280,6 +281,13 @@ def release_shares(vmachine_id: str, setup: ShareSetup, log_prefix: str,
         )
     except Exception as e:  # noqa: BLE001 - best effort on a failure path
         log.LOGGER(f"{log_prefix} could not release shared filesystems: {e}")
+
+
+def report_unreadable_shares() -> None:
+    """Write the operator notice of the shares whose state cannot be read, or remove it
+    when there are none (#966). ``nodo info`` and the TUI show the notice."""
+    ConfigManager().set_share_state_notice(
+        unreadable_share_dirs(str(shared_fs_base_dir(paths.cache_root()))))
 
 
 def exported_disk_bytes(vmachine_id: str) -> int:

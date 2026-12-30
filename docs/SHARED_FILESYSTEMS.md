@@ -316,8 +316,8 @@ is placed, the node finds which node holds the share
    after the settings of the network), the name, the variable and its value, and the
    descriptors that the references of the domain name. It does not hold the rest of
    `Service.Network`. A peer compares it by structure with its own shares, and answers
-   `held=true` when it has the directory and at least one instance uses it. A parent
-   share is never reported.
+   `held=true` when it has the directory and at least one instance uses it, or when it cannot
+   read the state of that directory. A parent share is never reported.
 3. If one node holds the share, the balancer runs the member **only on that
    node**. If no node holds it, placement is free, and the node that runs the
    member creates the share.
@@ -470,9 +470,18 @@ share. It does not read this as "nobody":
 - **The exporter is over its `at_most` disk.** The node cannot find the guests, so it
   stops no instance. The charge stays limited to the `at_most`.
 
+- **Another node asks for a network share (`LocateShare`).** The node answers that it
+  holds it. Thus, no node creates a second, empty share. A member that the balancer then
+  places here cannot join.
+
+`nodo info`, `nodo status` and the TUI show the alert `share_state_unreadable`, with the
+path of each directory. The node examines the states on each maintenance pass. The alert
+goes away when the node can read the state again, or when the directory is gone.
+
 The node does not remove a damaged share. Remove it by hand:
 
-1. Find the path of the directory in the log (`<cache>/microvm/shared_fs/<share id>`).
+1. Find the path of the directory in the alert or in the log
+   (`<cache>/microvm/shared_fs/<share id>`).
 2. Make sure that no instance uses it. Stop the instances that do.
 3. Copy the data in `shared/` that you must keep.
 4. Delete the directory of the share.

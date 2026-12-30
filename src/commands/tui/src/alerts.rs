@@ -52,6 +52,9 @@ impl Alerts {
         if let Some(alert) = firewalld_refusal_alert(config) {
             found.push(alert);
         }
+        if let Some(alert) = share_state_alert(config) {
+            found.push(alert);
+        }
         if let Some(alert) = guest_forwarding_alert(config) {
             found.push(alert);
         }
@@ -105,6 +108,10 @@ pub const FORWARD_NOTICE_FILE: &str = ".forward_notice";
 /// Why no instance starts on a host with firewalld, matching
 /// `FIREWALLD_REFUSAL_NOTICE_FILE` in `src/utils/config.py`.
 pub const FIREWALLD_REFUSAL_NOTICE_FILE: &str = ".firewalld_refusal_notice";
+
+/// The shared directories whose state the node cannot read, matching
+/// `SHARE_STATE_NOTICE_FILE` in `src/utils/config.py`.
+pub const SHARE_STATE_NOTICE_FILE: &str = ".share_state_notice";
 
 /// The port a pending plaintext notice is about, matching
 /// `GATEWAY_PLAINTEXT_NOTICE_PORT_FILE` in `src/utils/config.py` (issue #438).
@@ -349,6 +356,25 @@ fn firewalld_refusal_alert(config: &Path) -> Option<OperatorAlert> {
                   firewalld runs (or its state is unknown). Install nft and restart the \
                   node, or stop firewalld."
             .to_string(),
+    })
+}
+
+/// A shared directory has a state that the node cannot read. Mirrors
+/// `share_state_alert` in `src/utils/operator_alerts.py`.
+fn share_state_alert(config: &Path) -> Option<OperatorAlert> {
+    let pending = fs::read_to_string(notice_files(config, SHARE_STATE_NOTICE_FILE)[0].clone())
+        .ok()
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty())?;
+    let directories = pending.lines().collect::<Vec<_>>().join(", ");
+
+    Some(OperatorAlert {
+        key: "share_state_unreadable",
+        summary: format!(
+            "nodo cannot read the state of a shared directory, so it does not remove it: \
+             {directories}. Fix it: stop the instances that use it, copy the data in shared/ \
+             that you need, then delete the directory."
+        ),
     })
 }
 
@@ -746,12 +772,22 @@ mod tests {
             "gateway_port_closed",
             "gateway_plaintext_port_unreachable",
             "guest_forwarding_firewalld",
+            "share_state_unreadable",
             "java_missing",
         ] {
             assert!(
                 python.contains(&format!("key=\"{key}\"")),
                 "{key} is raised by the TUI but not by src/utils/operator_alerts.py"
             );
+        }
+
+        // The words of the alert that has no lead.
+        for words in [
+            "nodo cannot read the state of a shared directory, so it does not remove it: ",
+            "Fix it: stop the instances that use it, copy the data in shared/ that you need, ",
+            "then delete the directory.",
+        ] {
+            assert!(python.contains(words), "src/utils/operator_alerts.py does not say {words:?}");
         }
 
         // And the same three leads, so the two do not describe one node in two
@@ -789,6 +825,10 @@ mod tests {
              does not write"
         );
         assert!(
+            python.contains(&format!("SHARE_STATE_NOTICE_FILE = \"{SHARE_STATE_NOTICE_FILE}\"")),
+            "the TUI looks for {SHARE_STATE_NOTICE_FILE}, which src/utils/config.py does not write"
+        );
+        assert!(
             python.contains(&format!("FORWARD_NOTICE_FILE = \"{FORWARD_NOTICE_FILE}\"")),
             "the TUI looks for {FORWARD_NOTICE_FILE}, which src/utils/config.py does not write"
         );
@@ -799,6 +839,21 @@ mod tests {
             "the TUI looks for {FIREWALLD_REFUSAL_NOTICE_FILE}, which src/utils/config.py \
              does not write"
         );
+    }
+
+    #[test]
+    fn the_share_state_alert_names_each_directory_until_the_notice_is_gone() {
+        let dir = scratch("share-state");
+        let config = dir.join("config.yaml");
+        assert_eq!(share_state_alert(&config), None);
+        fs::write(dir.join(SHARE_STATE_NOTICE_FILE), "/c/shared_fs/aa\n/c/shared_fs/bb\n").unwrap();
+
+        let alert = share_state_alert(&config).expect("an alert");
+
+        assert_eq!(alert.key, "share_state_unreadable");
+        assert!(alert.summary.contains("/c/shared_fs/aa, /c/shared_fs/bb."), "{}", alert.summary);
+        fs::remove_file(dir.join(SHARE_STATE_NOTICE_FILE)).unwrap();
+        assert_eq!(share_state_alert(&config), None);
     }
 
     #[test]

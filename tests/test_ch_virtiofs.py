@@ -387,6 +387,23 @@ class UnreadableShareStateTest(unittest.TestCase):
                     self.assertFalse(vf.share_domain_path(self.base, self.SID).exists())
                     self._assert_untouched(content)
 
+    def test_a_share_that_cannot_be_read_is_held(self):
+        # "Not held" would let another node create a second, empty share (#966).
+        self.assertFalse(vf.holds_network_share(self.base, self.SID))   # no state
+        for content in self.DAMAGED:
+            with self.subTest(content=content):
+                self.path.write_text(content)
+                self.assertTrue(vf.holds_network_share(self.base, self.SID))
+
+    def test_the_damaged_directories_are_listed_until_they_are_fixed(self):
+        self.assertEqual(vf.unreadable_share_dirs(self.base + "/none"), [])
+        self.assertEqual(vf.unreadable_share_dirs(self.base), [])   # no state file
+        (Path(self.base) / "a-file").write_text("")
+        self.path.write_text("{")
+        self.assertEqual(vf.unreadable_share_dirs(self.base), [str(self.path.parent)])
+        self.path.write_text("{}")
+        self.assertEqual(vf.unreadable_share_dirs(self.base), [])
+
     def test_a_network_member_does_not_seed_and_remove_the_directory(self):
         (vf.shared_dir(self.base, self.SID) / "data").unlink()
         vf.shared_dir(self.base, self.SID).rmdir()
