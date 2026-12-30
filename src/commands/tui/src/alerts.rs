@@ -366,30 +366,15 @@ fn share_state_alert(config: &Path) -> Option<OperatorAlert> {
         .ok()
         .map(|text| text.trim().to_string())
         .filter(|text| !text.is_empty())?;
-    let directories = pending
-        .lines()
-        .filter(|line| !line.starts_with("running "))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let running = pending
-        .lines()
-        .filter_map(|line| line.strip_prefix("running "))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let mut summary = format!(
-        "nodo cannot read the state of a shared directory, so it does not remove it: \
-         {directories}. To get the suspended instances back, repair share.json there. \
-         If a disk is still over its at_most then, nodo stops and deletes the writers."
-    );
-    if !running.is_empty() {
-        summary.push_str(&format!(
-            " Still running, because nodo could not start them again: {running}."
-        ));
-    }
+    let directories = pending.lines().collect::<Vec<_>>().join(", ");
 
     Some(OperatorAlert {
         key: "share_state_unreadable",
-        summary,
+        summary: format!(
+            "nodo cannot read the state of a shared directory, so it does not remove it: \
+             {directories}. Repair share.json there, or remove the directory by hand: first \
+             stop the instances that use it and copy the data in shared/ that you need."
+        ),
     })
 }
 
@@ -799,9 +784,8 @@ mod tests {
         // The words of the alert that has no lead.
         for words in [
             "nodo cannot read the state of a shared directory, so it does not remove it: ",
-            "To get the suspended instances back, repair share.json there. ",
-            "nodo stops and deletes the writers.",
-            "Still running, because nodo could not start them again: ",
+            "Repair share.json there, or remove the directory by hand: first stop the ",
+            "instances that use it and copy the data in shared/ that you need.",
         ] {
             assert!(python.contains(words), "src/utils/operator_alerts.py does not say {words:?}");
         }
@@ -868,11 +852,6 @@ mod tests {
 
         assert_eq!(alert.key, "share_state_unreadable");
         assert!(alert.summary.contains("/c/shared_fs/aa, /c/shared_fs/bb."), "{}", alert.summary);
-        assert!(alert.summary.contains("repair share.json"), "{}", alert.summary);
-        fs::write(dir.join(SHARE_STATE_NOTICE_FILE), "/c/shared_fs/aa\nrunning x1\n").unwrap();
-        let alert = share_state_alert(&config).expect("an alert");
-        assert!(alert.summary.contains("/c/shared_fs/aa."), "{}", alert.summary);
-        assert!(alert.summary.ends_with("could not start them again: x1."), "{}", alert.summary);
         fs::remove_file(dir.join(SHARE_STATE_NOTICE_FILE)).unwrap();
         assert_eq!(share_state_alert(&config), None);
     }

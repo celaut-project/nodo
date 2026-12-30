@@ -704,40 +704,6 @@ class ShareGoneEndsTheGuestTests(unittest.TestCase):
         self._fail_for_300_s()
         self.assertEqual(self._reap(), 1)
 
-    def _age_suspension(self):
-        SQLConnection._connection.execute(
-            "UPDATE local_instances SET suspended_at = datetime('now', '-30 days') "
-            "WHERE id = 'a'")
-
-    def test_one_suspended_for_an_unreadable_state_has_no_grace_and_comes_back(self):
-        self.sc.suspend_local_instance("a", dead_instances.SHARE_UNREADABLE)
-        state = vf.share_state_path(self.base, self.SHARE)
-        good = state.read_text()
-        self._damage()
-        self._age_suspension()
-        # No balance too: no grace of any kind runs.
-        SQLConnection._connection.execute("UPDATE local_instances SET balance_mu = 0 WHERE id = 'a'")
-        with mock.patch.object(maintain.dead_instances, "suspended_grace_seconds",
-                               return_value=100):
-            self.assertEqual(self._reap(), 0)
-            # Readable: the grace counts from the last pass that could not read it.
-            state.write_text(good)
-            self.assertEqual(self._reap(), 0)
-        SQLConnection._connection.execute("UPDATE local_instances SET balance_mu = 10 WHERE id = 'a'")
-        self._damage()
-        self.assertEqual(maintain.revive_suspended_instances(now=0.0), 0)
-        self.revive.assert_not_called()
-        state.write_text(good)
-        self.assertEqual(maintain.revive_suspended_instances(now=0.0), 1)
-
-    def test_its_share_ending_does_not_stop_it(self):
-        self.sc.suspend_local_instance("a", dead_instances.SHARE_UNREADABLE)
-        self._exporter_stops()
-        maintain.revive_suspended_instances(now=0.0)
-        stopping.finish_due_stops()
-        self.assertTrue(self.sc.is_local_instance_suspended("a"))
-        self.assertIsNone(self._a("revive_failing_since"))
-
     def test_no_state_while_the_exporter_is_alive_does_not_stop_the_guest(self):
         vf.share_state_path(self.base, self.SHARE).unlink()
         self._assert_waits()

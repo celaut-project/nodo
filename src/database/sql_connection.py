@@ -1857,12 +1857,6 @@ class SQLConnection(metaclass=Singleton):
         self._execute('UPDATE local_instances SET revive_failing_since = NULL WHERE id = ?',
                       (id,))
 
-    def restart_suspension(self, id: str) -> None:
-        """Count the suspension of an instance from now, so that the time until now is
-        not in its grace period (#966)."""
-        self._execute('UPDATE local_instances SET suspended_at = CURRENT_TIMESTAMP '
-                      'WHERE id = ? AND killed_at IS NULL AND suspended_at IS NOT NULL', (id,))
-
     def get_suspended_local_instances(self) -> List[dict]:
         """The suspended local instances, oldest suspension first, with their balance,
         why they are suspended, how many seconds ago each was suspended and, for one

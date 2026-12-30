@@ -66,13 +66,7 @@ class ShareStateAlertTests(unittest.TestCase):
             alert = operator_alerts.share_state_alert(manager)
             self.assertEqual(alert.key, "share_state_unreadable")
             self.assertIn("/c/shared_fs/aa, /c/shared_fs/bb.", alert.summary)
-            self.assertIn("repair share.json", alert.summary)
-            ConfigManager.set_share_state_notice(manager, ["/c/shared_fs/aa"], ["x1"])
-            named = operator_alerts.share_state_alert(manager).summary
-            self.assertIn("/c/shared_fs/aa.", named)
-            self.assertIn("could not start them again: x1.", named)
-            record(["/c/shared_fs/aa", "/c/shared_fs/bb"])
-            del logged[1:]
+            self.assertIn("Repair share.json there, or remove the directory by hand", alert.summary)
             self.assertEqual(len(logged), 1)   # each pass calls it, one line per change
             with mock.patch.object(operator_alerts, "gateway_port_alert", return_value=None), \
                     mock.patch.object(operator_alerts, "java_alert", return_value=None), \

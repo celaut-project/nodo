@@ -21,7 +21,7 @@ here.
 """
 import os
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Dict, List, NamedTuple, Optional
 
 from protos import celaut_pb2 as celaut
 from src.manager.shares import (
@@ -306,16 +306,11 @@ def release_shares(vmachine_id: str, setup: ShareSetup, log_prefix: str,
         log.LOGGER(f"{log_prefix} could not release shared filesystems: {e}")
 
 
-def report_unreadable_shares(left_running: Sequence[str] = ()) -> None:
+def report_unreadable_shares() -> None:
     """Write the operator notice of the shares whose state cannot be read, or remove it
-    when there are none (#966). ``nodo info`` and the TUI show the notice.
-
-    ``left_running`` are the writers that the node did not suspend, because it could not
-    start them again.
-    """
+    when there are none (#966). ``nodo info`` and the TUI show the notice."""
     ConfigManager().set_share_state_notice(
-        unreadable_share_dirs(str(shared_fs_base_dir(paths.cache_root()))),
-        sorted(left_running))
+        unreadable_share_dirs(str(shared_fs_base_dir(paths.cache_root()))))
 
 
 def exported_disk_bytes(vmachine_id: str) -> int:
@@ -354,26 +349,24 @@ def guests_of(vmachine_id: str) -> List[str]:
     return guests
 
 
-def _held_mounts(vmachine_id: str) -> Tuple[List[dict], List[str]]:
-    """The mounts and the exported shares of a VM: from its runtime state, or from its
-    launch spec when it has none (it is suspended)."""
+def _held_mounts(vmachine_id: str) -> List[dict]:
+    """The mounts of a VM: from its runtime state, or from its launch spec when it has
+    none (it is suspended or hibernated)."""
     state = load_runtime_state(vmachine_id)
     if state:
-        return state.get("virtiofs") or [], [str(s) for s in state.get("exported_shares") or []]
-    mounts = launch_spec.spec_shares(paths.runtime_vm_dir(vmachine_id))
-    return mounts, [str(m["share_id_hex"]) for m in mounts
-                    if m.get("exported") and not m.get("external")]
+        return state.get("virtiofs") or []
+    return launch_spec.spec_shares(paths.runtime_vm_dir(vmachine_id))
 
 
 def exports_of(vmachine_id: str) -> List[str]:
-    """The shares that this VM exports."""
-    return _held_mounts(vmachine_id)[1]
+    """The shares that this running VM exports."""
+    state = load_runtime_state(vmachine_id) or {}
+    return [str(s) for s in state.get("exported_shares") or []]
 
 
 def mounts_any(vmachine_id: str, share_ids: List[str]) -> bool:
     """Whether this VM mounts one of ``share_ids``."""
-    return any(str(m.get("share_id_hex")) in share_ids
-               for m in _held_mounts(vmachine_id)[0])
+    return any(str(m.get("share_id_hex")) in share_ids for m in _held_mounts(vmachine_id))
 
 
 def holds_network_share_locally(share_id_hex: str) -> bool:

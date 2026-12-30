@@ -73,10 +73,6 @@ HIBERNATED_OUT_OF_BALANCE = "hibernated_out_of_balance"
 # is never woken by the node.
 HIBERNATED_BY_WINDOW = "hibernated_by_window"
 HIBERNATED_REASONS = (HIBERNATED, HIBERNATED_BY_WINDOW, HIBERNATED_OUT_OF_BALANCE)
-# Not a death either: a writer of a share whose exporter was over its `at_most` disk while
-# the node could not read the state of the share (#966). No grace period ends it, and the
-# node starts it again when the state can be read.
-SHARE_UNREADABLE = "share_unreadable"
 
 # An instance id is a hash, so it holds hex digits only. Other text is refused to
 # make sure an id can never name a path outside the dead-instance directory.

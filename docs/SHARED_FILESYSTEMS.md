@@ -472,34 +472,23 @@ share. It does not read this as "nobody":
   figure and does not stop the instance for it. The growth of its directories is not
   charged while the state is damaged. A start of a new instance has no recorded figure,
   so it fails.
-- **The exporter is over its `at_most` disk.** The node suspends the exporter and each
-  instance that writes below it (`share_unreadable`): each guest that mounts one of its
-  shares, also a share with a state that the node can read. If a guest exports too, the
-  node suspends its guests the same way, to the last level. A child that mounts no share
-  of its father keeps running. The node finds the guests in its own records: the father of
-  each instance and the mounts that it holds. It does not stop them. The disks and the
-  shares stay, and no instance is charged while it is suspended. The charge before the
-  suspension stays limited to the `at_most`.
-  - The deepest guests are suspended first. If one cannot be suspended, the exporters
-    above it keep running, and the next tick tries again.
-  - The node does not suspend an instance that it could never start again, because this
-    would end its shares. That instance keeps running, and the alert names it.
-  - No grace period runs while the state cannot be read, and the node does not start
-    these instances. It also does not start a suspended guest of one of them.
-  - When the state can be read, the node starts them again. If the disk of an exporter is
-    still over its `at_most`, the node stops the writers at the next tick
-    (`disk_over_at_most`). **A stop deletes the instance and its disk.** Make the share
-    smaller than the limit before you repair `share.json`.
-  - If the exporter stops while a guest is suspended, the guest stays suspended. Its
-    client can stop it.
+- **The exporter is over its `at_most` disk.** The usual rule applies
+  (`disk_over_at_most`). The node finds the guests in its own records, also the suspended
+  and hibernated ones: the instances that the exporter started and that mount one of its
+  shares. It stops them, and a stop deletes the instance and its disk. It stops the
+  exporter at a later tick, when it has no guests and is still over. The directory with
+  the damaged state stays.
+
+- **Another node asks for a network share (`LocateShare`).** The node answers that it
+  holds it. Thus, no node creates a second, empty share. A member that the balancer then
+  places here cannot join.
 
 `nodo info`, `nodo status` and the TUI show the alert `share_state_unreadable`, with the
 path of each directory. The node examines the states on each maintenance pass. The alert
 goes away when the node can read the state again, or when the directory is gone.
 
-The node does not remove a damaged share. To get the suspended instances back, repair
-`share.json` in the directory of the share. If you cannot repair it, remove the directory
-by hand. The data of the share is then lost for its instances:
+The node does not remove a damaged share. Repair `share.json`, or remove the directory by
+hand:
 
 1. Find the path of the directory in the alert or in the log
    (`<cache>/microvm/shared_fs/<share id>`).
@@ -609,9 +598,7 @@ ceiling). At each tick, when the disk with its shares is over it:
 - the writers are stopped after the charge (`disk_over_at_most`): the guests of an
   exporter, which write without paying; or the instance itself when it has no guests or
   is a member of a network share. What the share holds stays, so the next tick of an
-  exporter with no guests left stops the exporter. When the state of the share
-  [cannot be read](#a-share-state-that-the-node-cannot-read), the node suspends the
-  writers and does not stop them.
+  exporter with no guests left stops the exporter.
 
 The check is at the tick, not at the write: between two ticks a guest can write more
 than the ceiling. A guest cannot make the share grow beyond what its exporter has
