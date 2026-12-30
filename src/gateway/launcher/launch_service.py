@@ -894,6 +894,7 @@ def launch_service(
                 service=service,
                 own=own,
                 price=price,
+                conditions=held_offer.conditions,
         ):
             charge = None  # The charge that this candidate takes, with no earlier one.
             kept_mu = kept.amount_mu if kept is not None else None

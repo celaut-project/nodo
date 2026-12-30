@@ -9,7 +9,8 @@ import unittest
 from datetime import datetime
 from unittest.mock import Mock, patch
 
-from tests.test_offer_one_start import _Node
+from tests.test_offer_one_start import (_Node, _metadata, _service, balancer, launcher,
+                                        quote_module)
 
 from protos import celaut_pb2 as celaut  # noqa: E402
 from src.database.sql_connection import SQLConnection  # noqa: E402
@@ -226,6 +227,55 @@ class TheReclaimOfHibernatedInstancesFollowsTheOffer(_Window):
         self.assertEqual(self.reclaimable(), [])
         self.grace = 3600
         self.assertCountEqual(self.reclaimable(), [without, with_it])
+
+
+class TheBalancerRanksThisNodeByTheOffer(_Window):
+    """With delegation on. The peer hibernates inside the funded life: worse than a node
+    with no close, better than one that stops."""
+
+    CONFIG = {**_Window.CONFIG, "network__DELEGATE_EXECUTION": True}
+
+    def setUp(self):
+        super().setUp()
+        self.now = _at(17) - 5
+        self.set_window()
+        self.peer = quote_module.generate_estimated_cost(
+            metadata=_metadata(), config=celaut.Configuration(),
+            resources=_service().container.resources, arch="linux/amd64", service=_service())
+        del self.peer.conditions[:]
+        self.peer.conditions.extend([terms.schedule([(540, 1020)]), terms.on_close("hibernate")])
+        self.patch(balancer, "quotes_from_peers", return_value={"peer": self.peer})
+
+    def first(self, offer):
+        """The candidate that the launcher tries first."""
+        order, real = [], launcher.execution_balancer
+
+        def candidates(**kwargs):
+            order.extend(peer for peer, _ in real(**kwargs))
+            return iter(())
+
+        with patch.object(launcher, "execution_balancer", side_effect=candidates):
+            with self.assertRaises(Exception):
+                self.launch(offer)
+        self.assertCountEqual(order, ["local", "peer"])
+        return order[0]
+
+    def test_a_window_added_after_the_offer_does_not_send_the_start_away(self):
+        offer = self.offer(self.load)
+        self.set_window(("09:00", "17:00"), on_close="stop")
+        self.assertEqual(self.first(offer), "local")
+        self.assertEqual(self.first(None), "peer")
+        self.values[FORCE] = True
+        self.assertEqual(self.first(offer), "peer")
+
+    def test_a_window_removed_after_the_offer_still_counts(self):
+        self.set_window(("09:00", "17:00"), on_close="stop")
+        offer = self.offer(self.load)
+        self.set_window()
+        self.assertEqual(self.first(offer), "peer")
+        self.assertEqual(self.first(None), "local")
+        self.values[FORCE] = True
+        self.assertEqual(self.first(offer), "local")
 
 
 class TheRowKeepsTheTermsOfTheOffer(unittest.TestCase):

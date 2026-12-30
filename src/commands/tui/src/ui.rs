@@ -4471,7 +4471,7 @@ fn draw_schedule_summary(
             Span::styled("at closing: ", Style::default().fg(muted())),
             Span::styled("refuse", Style::default().fg(good())),
             Span::styled(
-                " — new work only. What runs keeps running and keeps being charged.",
+                " — new work only. What runs keeps the conditions of its offer.",
                 Style::default().fg(muted()),
             ),
         ],
@@ -4479,7 +4479,7 @@ fn draw_schedule_summary(
             Span::styled("at closing: ", Style::default().fg(muted())),
             Span::styled("hibernate", Style::default().fg(good())),
             Span::styled(
-                " — running instances stop with their disk kept, and wake when the window opens. Memory and processes are lost.",
+                " — new offers: stop at closing with disk kept, wake at opening. Memory and processes are lost.",
                 Style::default().fg(muted()),
             ),
         ],
@@ -4487,13 +4487,18 @@ fn draw_schedule_summary(
             Span::styled("at closing: ", Style::default().fg(muted())),
             Span::styled("stop", Style::default().fg(bad()).add_modifier(Modifier::BOLD)),
             Span::styled(
-                " — running instances are destroyed mid-flight and refunded.",
+                " — new offers: instances are destroyed mid-flight at closing and refunded.",
                 Style::default().fg(muted()),
             ),
         ],
     }));
     lines.push(Line::from(Span::styled(
         "Work from a dev client is exempt either way, so `nodo execute` and the core services keep working.",
+        Style::default().fg(muted()),
+    )));
+
+    lines.push(Line::from(Span::styled(
+        "A change is for new offers (FORCE_ACTUAL_ON_CLOSE_POLICY overrides). Stored hours are UTC: DST moves them.",
         Style::default().fg(muted()),
     )));
 
