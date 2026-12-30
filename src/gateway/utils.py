@@ -440,15 +440,16 @@ _ANNOUNCED_TERMS.append(("the resources", _fill_resources))
 
 
 def _fill_conditions(peer: celaut_pb2.Peer) -> None:
-    """The conditions ``schedule`` and ``on-close`` of the activity window of the node.
+    """The conditions of the node (``terms.node_terms``).
 
-    With no window, the node is always open and the announcement has no schedule."""
+    With no activity window, the node is always open and the announcement has no
+    ``schedule``, ``on-close`` or ``closed-growth``."""
     from src.utils import terms
 
     peer.conditions.extend(terms.node_terms(None)["conditions"])
 
 
-_ANNOUNCED_TERMS.append(("the schedule", _fill_conditions))
+_ANNOUNCED_TERMS.append(("the conditions", _fill_conditions))
 
 
 # The function that writes each list of the announcement. ``nodo offer`` reads it to say where
