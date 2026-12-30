@@ -1,17 +1,17 @@
 tags: disk-over-at-most
 
-A condition of the node: what the node does with a running instance whose disk, with its
-shares, is more than the disk of at_most.
+A condition of the node: what the node does with an instance whose disk, with its shares,
+is more than the disk of at_most.
 
 The value is empty. Any other value is not valid.
 
-The node does this at a maintenance charge. It charges the disk at the value of at_most,
-not more. Then it stops instances for ever. If the instance has guests in the shares that
-it exports, the node stops all of them, also the guests that are hibernated or suspended
-and write nothing at that time. It does not stop the exporter at that charge. The files of
-the share stay. Thus, at a subsequent charge, an exporter whose disk is still more than
-at_most has no guests, and the node stops the exporter also. If the instance has no
-guests, the node stops the instance itself.
+The node charges the disk at the value of at_most, not more. Then it stops instances for
+ever. If the instance has guests in the shares that it exports, the node stops all of
+them, also the guests that are hibernated or suspended and write nothing at that time. It
+does not stop the exporter at that charge. The files of the share stay. Thus, at a
+subsequent charge, an exporter whose disk is still more than at_most has no guests, and
+the node stops the exporter also. If the instance has no guests, the node stops the
+instance itself.
 
 With no condition, the node does not stop an instance for this reason. The caller is bound.
 
@@ -22,7 +22,7 @@ example=an exporter and its 2 guests, 1 of them hibernated, have a share; the di
 name=disk-over-at-most
 order=the node charges the instance before it stops anything; it does not stop an exporter at the same charge as its guests
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-rule=when at a maintenance charge of a running instance the bytes of its disk, with the bytes that the promise share-cost gives to it, are more than the value of the resource disk in Resources.at_most of its service, the node charges the disk at that value and stops for ever the instances that the line stops gives
+rule=when the bytes of the disk of an instance, with the bytes that the promise share-cost gives to it, are more than the value of the resource disk in Resources.at_most of its service, the node charges the disk at that value and stops for ever the instances that the line stops gives
 share-cost=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:65e9b26eff35890243ae51c2f3912bac100012701ef11354b8009905f56dd039
 stops=for an instance with role=shared that has guests, the node stops all its guests, whether they are running, hibernated or suspended, and not the instance itself; the files of the share stay; for an instance with no guests, such as the same exporter at a later charge after its guests stopped, the node stops the instance itself
 value=empty

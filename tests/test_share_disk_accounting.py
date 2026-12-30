@@ -244,6 +244,18 @@ class ShareDiskAccountingTest(unittest.TestCase):
         self.assertEqual(shares.guests_of(PARENT), [CHILD])
         self.assertEqual(shares.guests_of(CHILD), [])
 
+    def test_a_guest_that_is_hibernated_or_suspended_is_still_a_guest(self):
+        # The condition disk-over-at-most stops it too (#971). Its VM keeps its reservation.
+        self._exporter_with_share(max_disk_space=4000)
+        base = str(virtiofs.shared_fs_base_dir(self.root))
+        ref = ShareRef(share_id=SHARE_ID, name="data", env="", discriminator="",
+                       path="/data", readonly=False)
+        mount = virtiofs.mount_for(ref, base, exported=False)
+        virtiofs.reserve_share(base, mount, CHILD)
+        virtiofs.hibernate_virtiofs_for_vm(CHILD, [{"share_id_hex": SHARE_ID}], base_dir=base,
+                                           kill_fn=lambda pid: None)
+        self.assertEqual(shares.guests_of(PARENT), [CHILD])
+
     def test_a_network_member_keeps_its_last_disk_when_the_state_cannot_be_read(self):
         # Not the whole share, and not its image only (#966). Live and hibernated.
         base = str(virtiofs.shared_fs_base_dir(self.root))
