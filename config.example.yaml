@@ -1356,10 +1356,13 @@ activity_window:
   #           work that cannot restart from its disk is lost. A closed node refuses
   #           resource increases and manual wakes in every mode.
   ON_CLOSE: refuse
-  # By default an instance gets the closing action in its own row: the one that its
-  # quote told the client at launch, even if you edit ON_CLOSE while it runs. Set this to
-  # true to ignore the row and use the current ON_CLOSE for every instance. You take the
-  # risk: a delegating node can score a peer that acts differently from its quote.
+  # By default an instance keeps, for all its life, the conditions of the offer that it
+  # started with (the hours, ON_CLOSE, the refusal of growth while closed, and the stop of
+  # hibernated instances to make room), even if you change this file. A change is only for
+  # new offers. Set this to true to force the current configuration on every instance, and
+  # also on a start that brings an offer: the stored conditions do not count. You pay for
+  # it with reputation: your offers still bind you, and a node that delegates to you can
+  # score you when you do not do what your quote said.
   FORCE_ACTUAL_ON_CLOSE_POLICY: false
 
 timing:

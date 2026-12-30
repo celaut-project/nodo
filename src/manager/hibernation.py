@@ -11,6 +11,7 @@ hibernated row holds 0 for both. So a request that sets only one of the two cann
 """
 from __future__ import annotations
 
+import time
 from typing import Optional
 
 from protos import celaut_pb2
@@ -18,7 +19,7 @@ from protos import registry_pb2
 from src.database.sql_connection import HIBERNATION_NOTICE, SQLConnection
 from src.manager.manager import _revive_locked, get_sysresources
 from src.manager.modify_resources import modify_sysreq
-from src.utils import dead_instances
+from src.utils import activity_window, dead_instances, terms
 from src.utils import logger as log
 from src.utils.instance_lock import instance_lock
 from src.virtualizers.interface import kill, revivable
@@ -172,11 +173,12 @@ def wake_saved_instance(token: str) -> bool:
         return False
 
 
-def wake_window_instances() -> int:
-    """Wake every instance that the activity window hibernated (issue #344), with the
-    resources it held when it went down. Returns how many are running again.
+def wake_window_instances(now: Optional[float] = None) -> int:
+    """Wake every instance that the activity window hibernated (issue #344) and that is
+    not closed at ``now`` (:func:`is_closed`), with the resources it held when it went
+    down. Returns how many are running again.
 
-    Called on each tick while the node is open. One that cannot be woken (the service
+    Called on each tick. One that cannot be woken (the service
     pool or the host limits have no room for it) stays hibernated and is tried again on
     the next tick; one that a client hibernated (`hibernated`) is not in this list and is
     never touched. Never raises: this runs in the manager loop.
@@ -187,8 +189,11 @@ def wake_window_instances() -> int:
     except Exception as e:
         log.LOGGER(f"Error reading the instances hibernated by the activity window: {e}")
         return 0
+    now = time.time() if now is None else now
     for row in rows:
         token = row["id"]
+        if is_closed(row.get("launch_schedule"), now):
+            continue
         try:
             if wake_saved_instance(token):
                 woken += 1
@@ -198,6 +203,28 @@ def wake_window_instances() -> int:
         except Exception as e:
             log.LOGGER(f"Error waking {token} at opening time: {e}")
     return woken
+
+
+def is_closed(schedule: Optional[str], now: float) -> bool:
+    """Whether an instance whose row keeps ``schedule`` (``launch_schedule``) is closed
+    at ``now``. With no schedule it is never closed.
+
+    With ``activity_window.FORCE_ACTUAL_ON_CLOSE_POLICY`` true the row does not count: the
+    current ``activity_window`` says it."""
+    if activity_window.force_actual_on_close_policy():
+        return not activity_window.is_open()
+    return not terms.is_open_at(terms.parse_spans(schedule), now)
+
+
+def closed_reason(token: str) -> Optional[str]:
+    """Why ``token`` cannot grow or wake now (condition ``closed-growth``), or None when
+    it can."""
+    schedule = sc.get_local_schedule(token)
+    if not is_closed(schedule, time.time()):
+        return None
+    if activity_window.force_actual_on_close_policy():
+        return activity_window.closed_reason()
+    return terms.closed_reason(terms.parse_spans(schedule))
 
 
 def is_growth(token: str, sysreq: registry_pb2.Sysresources) -> bool:

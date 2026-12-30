@@ -223,18 +223,51 @@ def read_schedule(conditions: Iterable[celaut.Policy], bibliography=None) -> Lis
     """The spans of the condition ``schedule``; empty with no condition or a value that is
     not valid."""
     policy = find(conditions, SCHEDULE, bibliography)
-    if policy is None:
+    return [] if policy is None else parse_spans(policy.value)
+
+
+def parse_spans(value) -> List[Tuple[int, int]]:
+    """The spans of a value of the condition ``schedule``, as bytes or as the text that
+    an instance row keeps (:func:`kept_terms`). Empty with no value or a value that is
+    not valid."""
+    if not value:
         return []
     spans = []
     try:
-        for part in bytes(policy.value).decode("utf-8").split(","):
-            a, b = (_integer(text) for text in part.split("-"))
+        text = value if isinstance(value, str) else bytes(value).decode("utf-8")
+        for part in text.split(","):
+            a, b = (_integer(number) for number in part.split("-"))
             if a is None or b is None or not (a <= 1439 and b <= 1439):
                 return []
             spans.append((a, b))
     except (UnicodeDecodeError, ValueError):
         return []
     return spans
+
+
+def kept_terms(conditions: Iterable[celaut.Policy], bibliography=None) -> Dict[str, object]:
+    """What the row of a local instance keeps of the ``conditions`` of its offer, for
+    all the life of the instance: the arguments of ``add_local_instance``.
+
+    ``disk-over-at-most`` is not here: each offer of this node has it."""
+    from src.utils import on_close as on_close_values
+    conditions = list(conditions)
+    spans = read_schedule(conditions, bibliography)
+    return {
+        "launch_on_close": read_on_close(conditions, bibliography) or on_close_values.default(),
+        "launch_schedule": ",".join(f"{a}-{b}" for a, b in spans) or None,
+        "launch_hibernated_reclaim":
+            find(conditions, HIBERNATED_RECLAIM, bibliography) is not None,
+    }
+
+
+def closed_reason(spans: Iterable[Tuple[int, int]]) -> str:
+    """Why a request is refused for the schedule ``spans`` of an offer."""
+    text = " or ".join(
+        f"{a // 60:02d}:{a % 60:02d} and {b // 60:02d}:{b % 60:02d}" for a, b in spans
+    )
+    return (f"The schedule of the accepted offer is closed: the node takes new work only "
+            f"between {text} UTC.")
 
 
 def on_close(name: str) -> celaut.Policy:

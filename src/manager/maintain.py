@@ -1905,16 +1905,19 @@ def _follow_peer_suspension(row: dict, said: Optional[bool]) -> bool:
 
 
 def enforce_activity_window(debug_mode: bool = False):
-    """Act on what is still running once the activity window closes, and wake it at opening.
+    """Act on what runs while its schedule is closed, and wake it when the schedule opens.
 
-    What happens to an instance is the action in its own row (`launch_on_close`, issue
-    #344): the one that this node told the client at launch, kept as the price bound is.
+    The hours and the action of an instance are the ones in its own row
+    (`launch_schedule`, `launch_on_close`, issue #344): the conditions of its offer, kept
+    for all its life. A change of `activity_window` is only for later offers, so an
+    instance with no schedule is never closed.
     `refuse` leaves it running and charged, and only an empty balance reaps it. `stop`
     stops it and refunds what its balance holds, exactly as `nodo stop` would. `hibernate`
     puts it down with its disk kept (`hibernation.hibernate_instance`), and the first tick
-    after the window opens wakes it. A row with no value takes the current
-    `activity_window.ON_CLOSE`, and so does every row when
-    `activity_window.FORCE_ACTUAL_ON_CLOSE_POLICY` is true.
+    after its schedule opens wakes it.
+
+    With `activity_window.FORCE_ACTUAL_ON_CLOSE_POLICY` true the rows do not count: the
+    current windows and the current `activity_window.ON_CLOSE` apply to every instance.
 
     Instances descended from a dev client are left alone, the same exemption
     `launch_service` applies at admission: the window is about renting this machine out
@@ -1927,30 +1930,31 @@ def enforce_activity_window(debug_mode: bool = False):
     Runs after the charging sweep, so an instance is billed for the interval it really
     did hold before it is taken away.
     """
-    if activity_window.is_open():
-        # Opening (or no window at all): what the window put down comes back, with the
-        # resources it had. Only the node's own hibernations, never a client's.
-        hibernation.wake_window_instances()
-        return
+    now = time.time()
+    # What the window put down comes back when it opens, with the resources it had. Only
+    # the node's own hibernations, never a client's.
+    hibernation.wake_window_instances(now)
 
     force = activity_window.force_actual_on_close_policy()
     current = activity_window.on_close_policy()
-    terms = sc.get_local_closing_terms() if not force else {}
+    closing = sc.get_local_closing_terms()
     running = None
-    now = time.time()
     # What to do to each instance, run together at the end: a notice (#645) writes to the
     # VM and may take a second or two, and the window must not hold the tick for the sum
     # of them.
     actions = []
 
     for vmachine_id in sc.get_all_internal_containers_ids():
+        policy, closes_at, schedule = closing.get(vmachine_id, (None, None, None))
+        if not hibernation.is_closed(schedule, now):
+            continue
         if descends_from_dev_client(vmachine_id):
             if debug_mode:
                 log.LOGGER(f"Instance {vmachine_id} descends from a dev client; the "
                            "activity window does not touch it.")
             continue
-        policy, closes_at = terms.get(vmachine_id, (None, None))
-        policy = policy or current
+        if force:
+            policy = current
         if policy == activity_window.ON_CLOSE_HIBERNATE:
             if running is None:
                 running = set(sc.get_running_internal_containers_ids())
@@ -1962,8 +1966,8 @@ def enforce_activity_window(debug_mode: bool = False):
                 _log_broken_commitment(vmachine_id, closes_at, now)
             actions.append((_stop_for_window, vmachine_id))
         elif debug_mode:
-            log.LOGGER(f"Outside the activity window; the on-close policy of {vmachine_id} "
-                       "is 'refuse', so it is left alone.")
+            log.LOGGER(f"The schedule of {vmachine_id} is closed; its on-close policy is "
+                       "'refuse', so it is left alone.")
 
     _run_window_actions(actions)
 
@@ -2006,7 +2010,7 @@ def _stop_for_window(vmachine_id: str):
 
 def _log_broken_commitment(vmachine_id: str, closes_at: int, now: float):
     """The node closes an instance before the close that its quote announced (#344): the
-    operator shortened the window. It is logged and never blocked."""
+    operator forced the current windows. It is logged and never blocked."""
     log.LOGGER(f"Broken commitment: instance {vmachine_id} is closed {int(closes_at - now)}s "
                f"before the close that its quote announced.")
 
@@ -2481,6 +2485,16 @@ def _reclaimable_suspensions(father_id: Optional[str] = None) -> List[dict]:
     return rows
 
 
+def _reclaimable_for_room() -> List[dict]:
+    """The ones of ``_reclaimable_suspensions`` whose offer had the condition
+    ``hibernated-reclaim``: only they make room for a start or a wake. With
+    ``activity_window.FORCE_ACTUAL_ON_CLOSE_POLICY`` the current configuration says it."""
+    rows = _reclaimable_suspensions()
+    if activity_window.force_actual_on_close_policy():
+        return rows if dead_instances.suspended_grace_seconds() > 0 else []
+    return [row for row in rows if row.get("launch_hibernated_reclaim", True)]
+
+
 def _reclaim(row: dict, why: str) -> bool:
     log.LOGGER(f"Deleting suspended instance {row['id']} of {row.get('father_id')} "
                f"before its grace period ends: {why}.")
@@ -2533,7 +2547,7 @@ def reclaim_suspended_disk(still_short: Callable[[], bool]) -> int:
     """
     deleted = 0
     try:
-        rows = _reclaimable_suspensions()
+        rows = _reclaimable_for_room()
     except Exception as e:
         log.LOGGER(f"Error reading the suspended instances: {e}")
         return 0
@@ -2549,7 +2563,7 @@ def reclaim_suspended_address() -> bool:
     """Delete the oldest suspended instance out of balance, for a launch that found no free
     address. True if one was deleted, and its address is free."""
     try:
-        rows = _reclaimable_suspensions()
+        rows = _reclaimable_for_room()
     except Exception as e:
         log.LOGGER(f"Error reading the suspended instances: {e}")
         return False

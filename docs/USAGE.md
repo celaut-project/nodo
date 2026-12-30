@@ -1240,7 +1240,8 @@ nodo tunnel_close <tunnel id> --json       # and close one
   `hibernated` and prints `State: hibernated`: see "Hibernating an instance" in
   `docs/PRICING.md`. An instance that the activity window put down (`ON_CLOSE: hibernate`,
   issue #344) has `suspended_reason` `hibernated_by_window` and prints
-  `State: hibernated (activity window)`; the node wakes it when the window opens.
+  `State: hibernated (activity window)`; the node wakes it when its window opens (the one
+  of the offer that it started with).
   Each instance also prints `Closing: <action>, <next close>`: what the node told the client
   about closing time when it launched the instance (a local instance), or what the peer
   quoted (a delegated one). `--json` has `on_close` and `closes_at` (unix time, 0 if none was

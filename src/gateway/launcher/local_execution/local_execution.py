@@ -1,5 +1,6 @@
 from __future__ import annotations
 import json
+import time
 import traceback
 from typing import Optional, Callable, List, Dict, Sequence
 
@@ -14,7 +15,7 @@ from src.manager.manager import reserve_instance_name
 from src.manager.networks import network_variables
 from src.gateway.launcher.failed_start import stops_instance_on_failure
 from src.utils import descriptor_blocks, descriptor_file, descriptor_limit, descriptor_store, logger as log, utils
-from src.utils import activity_window, dead_instances, env_record, keyvalue
+from src.utils import dead_instances, env_record, keyvalue, terms
 from src.utils.shared_filesystems import exported_dirs
 from src.utils.instance_names import extract_instance_name
 from src.utils.utils import from_amount
@@ -153,6 +154,7 @@ def local_execution(
         price: Optional[offer_honor.StartPrice] = None,
         on_instance: Optional[Callable[[], None]] = None,
         on_guest: Optional[Callable[[], None]] = None,
+        conditions: Optional[Sequence[celaut.Policy]] = None,
 ) -> celaut_pb2.ServiceInstance:
     """Start the service on this node.
 
@@ -160,7 +162,9 @@ def local_execution(
     caller accepts (#657), or the ones that ``launch_service`` read for the check of the
     amount (#821). Omitted (a direct call), they are the ones of now. ``on_instance`` is
     called when the instance is on record. ``on_guest`` is called when the guest runs,
-    before its row is written: from then on the charge stays (#904).
+    before its row is written: from then on the charge stays (#904). ``conditions`` are
+    those of the accepted offer; None with no offer, and then they are the ones of now.
+    The instance keeps them for all its life.
     """
     requested_instance_name, sanitized_config = extract_instance_name(config)
     config = sanitized_config or celaut_pb2.Configuration()
@@ -498,8 +502,13 @@ def local_execution(
         # memory figures come from `resolved_resources` -- what the virtualizer
         # actually reserved, floors applied -- never from a second, defaults-free
         # re-read of the manifest (#249).
-        launch_on_close = activity_window.effective_on_close()
-        launch_closes_at = activity_window.next_close()
+        # The conditions of the offer of this start, or with no offer the ones of an
+        # offer of now. The row keeps them for all the life of the instance.
+        kept = terms.kept_terms(terms.node_terms(None)["conditions"]
+                                if conditions is None else conditions)
+        launch_on_close = kept["launch_on_close"]
+        launch_closes_at = terms.next_close(terms.parse_spans(kept["launch_schedule"]),
+                                            time.time())
         sc.add_local_instance(
             father_id=father_id,
             container_id=vmachine_id,
@@ -517,10 +526,9 @@ def local_execution(
             arch=service_arch,
             launch_bp=launch_bp,
             launch_bound=launch_bound,
-            # What this node does at closing time, read from its own configuration at the
-            # launch and kept for the life of the instance (#344).
-            launch_on_close=launch_on_close,
+            # The conditions of the instance (#344), and the close that its quote says.
             launch_closes_at=launch_closes_at,
+            **kept,
             # The most disk that the instance may hold with its shares (#661): the tick
             # holds it to this, and the quote of its start is made at it.
             max_disk_space=_max_disk(resolved_resources, disk_space),

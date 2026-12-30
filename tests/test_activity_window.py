@@ -18,6 +18,7 @@ The third is that the schedule is a *list*: a night shift and a weekday lunch br
 two separate open stretches, and the node must be open in either one, not only the
 first one configured.
 """
+import time
 import unittest
 from datetime import datetime
 from unittest import mock
@@ -198,13 +199,20 @@ class ClosingTimeReaperTests(unittest.TestCase):
     work mid-flight because a clock ticked is not something to arrive at by default.
     """
 
+    @staticmethod
+    def _rows(tokens, is_open: bool, stops: bool):
+        """The closing conditions of rows whose schedule is open or closed now."""
+        minute = int(time.time() // 60) % 1440
+        first = minute - 60 if is_open else minute + 120
+        schedule = f"{first % 1440}-{(first + 120 if is_open else first + 60) % 1440}"
+        return {token: ("stop" if stops else "refuse", 0, schedule) for token in tokens}
+
     def _run(self, *, is_open: bool, stops: bool, dev_ids=()):
         connection = mock.MagicMock()
         connection.get_all_internal_containers_ids.return_value = ["rented-1", "mine-1"]
-        connection.get_local_closing_terms.return_value = {}
-        with mock.patch.object(maintain_module.activity_window, "is_open", return_value=is_open), \
-                mock.patch.object(maintain_module.activity_window,
-                                  "on_close_policy", return_value="stop" if stops else "refuse"), \
+        connection.get_local_closing_terms.return_value = self._rows(
+            ["rented-1", "mine-1"], is_open, stops)
+        with mock.patch.object(maintain_module.hibernation, "wake_window_instances"), \
                 mock.patch.object(maintain_module, "sc", connection), \
                 mock.patch.object(maintain_module, "descends_from_dev_client",
                                   side_effect=lambda id: id in dev_ids), \
@@ -239,10 +247,9 @@ class ClosingTimeReaperTests(unittest.TestCase):
         """This runs in the manager loop, which nothing above it catches."""
         connection = mock.MagicMock()
         connection.get_all_internal_containers_ids.return_value = ["a", "b"]
-        connection.get_local_closing_terms.return_value = {}
-        with mock.patch.object(maintain_module.activity_window, "is_open", return_value=False), \
-                mock.patch.object(maintain_module.activity_window,
-                                  "on_close_policy", return_value="stop"), \
+        connection.get_local_closing_terms.return_value = self._rows(
+            ["a", "b"], is_open=False, stops=True)
+        with mock.patch.object(maintain_module.hibernation, "wake_window_instances"), \
                 mock.patch.object(maintain_module, "sc", connection), \
                 mock.patch.object(maintain_module, "descends_from_dev_client",
                                   return_value=False), \

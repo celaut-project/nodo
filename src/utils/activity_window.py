@@ -18,6 +18,11 @@ machine out, not about locking its owner out of it. The exemption is the caller'
 apply -- this module only answers what time it is -- and `descends_from_dev_client` in
 `src/manager/manager.py` is what answers it.
 
+A running instance does not follow this configuration: it keeps the conditions of the
+offer that it started with (`terms.kept_terms`, issue #981). This module says what a new
+offer, and a start with no offer, has now. The exception is
+`FORCE_ACTUAL_ON_CLOSE_POLICY` (:func:`force_actual_on_close_policy`).
+
 Times are the host's local time, read at every call rather than cached: the answer
 depends on the clock, not only on the config. The window itself is the one the node
 booted with, and an edit reaches it through the restart `nodo tui` performs.
@@ -200,8 +205,13 @@ def effective_on_close() -> str:
 
 
 def force_actual_on_close_policy() -> bool:
-    """Whether every instance gets the current ``ON_CLOSE``, not the one in its row
-    (``activity_window.FORCE_ACTUAL_ON_CLOSE_POLICY``, default false)."""
+    """``activity_window.FORCE_ACTUAL_ON_CLOSE_POLICY``, default false.
+
+    When true, the conditions stored for an instance do not count: the current windows,
+    ``ON_CLOSE``, refusal of growth and reclaim of hibernated instances apply to all of
+    them, and to a start that brings an offer. The name says only ``ON_CLOSE``, but it is
+    all the conditions. The node is still bound by what it offered, so a peer can lower
+    its reputation."""
     global _force_announced
     try:
         forced = env_manager.get(f"{SECTION}.FORCE_ACTUAL_ON_CLOSE_POLICY", False) is True
@@ -210,8 +220,8 @@ def force_actual_on_close_policy() -> bool:
     if forced and not _force_announced:
         _force_announced = True
         _log(f"[WINDOW] {SECTION}.FORCE_ACTUAL_ON_CLOSE_POLICY is true: this node ignores "
-             "the on-close action that each instance was quoted and uses the current "
-             f"{SECTION}.ON_CLOSE for all of them. A peer can score this.")
+             "the conditions that each instance was offered and applies the current "
+             "configuration to all of them. A peer can lower your reputation for this.")
     return forced
 
 

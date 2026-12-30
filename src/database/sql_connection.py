@@ -1403,6 +1403,8 @@ class SQLConnection(metaclass=Singleton):
         launch_on_close: Optional[str] = None,
         launch_closes_at: Optional[int] = None,
         max_disk_space: Optional[int] = None,
+        launch_schedule: Optional[str] = None,
+        launch_hibernated_reclaim: bool = True,
     ):
         """
         Adds an internal container to the database, with the first rows of its account.
@@ -1449,11 +1451,16 @@ class SQLConnection(metaclass=Singleton):
             movements (Optional[Sequence[ledger.Movement]]): How the instance came to
                 hold ``balance_mu``, in order: the ``start`` and the ``build``. They
                 must add up to ``balance_mu``. None is one ``start`` of ``balance_mu``.
-            launch_on_close (Optional[str]): What this node told the client it does at
-                closing time (#344): "refuse", "stop" or "hibernate". The instance keeps
-                this action, as it keeps its price bound. None stores NULL.
-            launch_closes_at (Optional[int]): The unix time of the next close at launch,
-                0 if none was scheduled. None stores NULL.
+            launch_on_close (Optional[str]): The value of the condition ``on-close`` of
+                the offer of the instance (#344): "refuse", "stop" or "hibernate". The
+                instance keeps it, as it keeps its price bound. None stores NULL.
+            launch_closes_at (Optional[int]): The unix time of the next close that the
+                quote of the start says, 0 if none was scheduled. None stores NULL.
+            launch_schedule (Optional[str]): The value of the condition ``schedule`` of
+                the offer of the instance (``terms.kept_terms``). The instance keeps it.
+                None: the offer had no schedule, and the node does not close for it.
+            launch_hibernated_reclaim (bool): The offer had the condition
+                ``hibernated-reclaim``.
         """
         launch_bp = launch_bp or {}
         movements = _opening_movements(balance_mu, movements)
@@ -1466,8 +1473,8 @@ class SQLConnection(metaclass=Singleton):
             # database's column defaults to NULL however the fresh schema is declared.
             # Writing it at the one insert is what makes the two agree.
             cursor.execute('''
-                INSERT INTO local_instances (id, name, ip, father_id, balance_mu, mem_limit, disk_space, cpu_period, cpu_quota, serialized_instance, service_id, virtualizer, envs, arch, launch_cpu_bp, launch_mem_bp, launch_disk_bp, launch_volatility, launch_period_seconds, launch_on_close, launch_closes_at, max_disk_space, launched_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                INSERT INTO local_instances (id, name, ip, father_id, balance_mu, mem_limit, disk_space, cpu_period, cpu_quota, serialized_instance, service_id, virtualizer, envs, arch, launch_cpu_bp, launch_mem_bp, launch_disk_bp, launch_volatility, launch_period_seconds, launch_on_close, launch_closes_at, max_disk_space, launch_schedule, launch_hibernated_reclaim, launched_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ''', (container_id, name, container_ip, father_id, str(balance_mu), int(mem_limit or 0),
                   disk_space, int(cpu_period or 0), int(cpu_quota or 0),
                   serialized_instance, service_id,
@@ -1476,7 +1483,8 @@ class SQLConnection(metaclass=Singleton):
                   None if launch_bound is None else float(launch_bound.volatility),
                   None if launch_bound is None else int(launch_bound.period_seconds),
                   launch_on_close, launch_closes_at,
-                  None if max_disk_space is None else int(max_disk_space)))
+                  None if max_disk_space is None else int(max_disk_space),
+                  launch_schedule, int(bool(launch_hibernated_reclaim))))
             self._append_opening(cursor, container_id, movements)
 
         self._transaction(work)
@@ -1795,14 +1803,23 @@ class SQLConnection(metaclass=Singleton):
         return [row['id'] for row in result.fetchall()]
 
     def get_local_closing_terms(self) -> dict:
-        """What each live local instance was told about closing time (#344), by id:
-        ``(launch_on_close, launch_closes_at)``. A column that is NULL reads as None."""
+        """The closing conditions of each live local instance (#344), by id:
+        ``(launch_on_close, launch_closes_at, launch_schedule)``. A column that is NULL
+        reads as None."""
         result = self._execute('''
-            SELECT id, launch_on_close, launch_closes_at FROM local_instances
+            SELECT id, launch_on_close, launch_closes_at, launch_schedule FROM local_instances
             WHERE killed_at IS NULL
         ''')
-        return {row['id']: (row['launch_on_close'], row['launch_closes_at'])
+        return {row['id']: (row['launch_on_close'], row['launch_closes_at'],
+                            row['launch_schedule'])
                 for row in result.fetchall()}
+
+    def get_local_schedule(self, id: str) -> Optional[str]:
+        """The ``launch_schedule`` of a live local instance, or None."""
+        row = self._execute('''
+            SELECT launch_schedule FROM local_instances WHERE id = ? AND killed_at IS NULL
+        ''', (id,)).fetchone()
+        return None if row is None else row['launch_schedule']
 
     def suspend_local_instance(self, id: str, reason: Optional[str] = None) -> bool:
         """Mark a live local instance suspended: VM stopped, disk and row kept.
@@ -1865,6 +1882,7 @@ class SQLConnection(metaclass=Singleton):
         whose revives fail, how many seconds ago the first of them failed (else None)."""
         result = self._execute('''
             SELECT id, name, father_id, balance_mu, disk_space, suspended_at, suspended_reason,
+                   launch_hibernated_reclaim,
                    CAST(strftime('%s', 'now') AS INTEGER)
                        - CAST(strftime('%s', suspended_at) AS INTEGER) AS suspended_for_s,
                    CASE WHEN revive_failing_since IS NULL THEN NULL
@@ -1996,10 +2014,11 @@ class SQLConnection(metaclass=Singleton):
 
     def get_window_hibernated_instances(self) -> List[dict]:
         """The instances that the activity window hibernated (issue #344), with the
-        resources saved to wake them: id, mem_limit, cpu_period and cpu_quota."""
+        resources saved to wake them and their schedule: id, mem_limit, cpu_period,
+        cpu_quota and launch_schedule."""
         result = self._execute('''
             SELECT id, saved_mem_limit AS mem_limit, saved_cpu_period AS cpu_period,
-                   saved_cpu_quota AS cpu_quota
+                   saved_cpu_quota AS cpu_quota, launch_schedule
             FROM local_instances
             WHERE killed_at IS NULL AND suspended_at IS NOT NULL AND suspended_reason = ?
             ORDER BY id
