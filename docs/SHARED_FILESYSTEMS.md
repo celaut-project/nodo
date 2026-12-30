@@ -472,8 +472,18 @@ share. It does not read this as "nobody":
   figure and does not stop the instance for it. The growth of its directories is not
   charged while the state is damaged. A start of a new instance has no recorded figure,
   so it fails.
-- **The exporter is over its `at_most` disk.** The node cannot find the guests, so it
-  stops no instance. The charge stays limited to the `at_most`.
+- **The exporter is over its `at_most` disk.** The node suspends the exporter and its
+  guests that mount the share (`share_unreadable`). It finds them in its own records: the
+  father of each instance and the mounts of its runtime state. It does not stop them. The
+  disks and the share stay, and no instance is charged while it is suspended. The charge
+  before the suspension stays limited to the `at_most`.
+  - No grace period runs while the state cannot be read, and the node does not start
+    these instances.
+  - When the state can be read, the node starts them again. If the disk is still over
+    the `at_most`, the usual rule applies at the next tick: the writers are stopped
+    (`disk_over_at_most`).
+  - If the exporter stops while a guest is suspended, the guest stays suspended. Its
+    client can stop it.
 
 - **Another node asks for a network share (`LocateShare`).** The node answers that it
   holds it. Thus, no node creates a second, empty share. A member that the balancer then
@@ -593,7 +603,9 @@ ceiling). At each tick, when the disk with its shares is over it:
 - the writers are stopped after the charge (`disk_over_at_most`): the guests of an
   exporter, which write without paying; or the instance itself when it has no guests or
   is a member of a network share. What the share holds stays, so the next tick of an
-  exporter with no guests left stops the exporter.
+  exporter with no guests left stops the exporter. When the state of the share
+  [cannot be read](#a-share-state-that-the-node-cannot-read), the node suspends the
+  writers and does not stop them.
 
 The check is at the tick, not at the write: between two ticks a guest can write more
 than the ceiling. A guest cannot make the share grow beyond what its exporter has

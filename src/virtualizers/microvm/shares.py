@@ -349,6 +349,24 @@ def guests_of(vmachine_id: str) -> List[str]:
     return guests
 
 
+def unreadable_exports(vmachine_id: str) -> List[str]:
+    """The shares that this running VM exports and whose state cannot be read."""
+    base_dir = str(shared_fs_base_dir(paths.cache_root()))
+    found = []
+    for share_id in (load_runtime_state(vmachine_id) or {}).get("exported_shares") or []:
+        try:
+            read_share_state(base_dir, share_id)
+        except ShareStateUnreadable:
+            found.append(str(share_id))
+    return found
+
+
+def mounts_any(vmachine_id: str, share_ids: List[str]) -> bool:
+    """Whether the runtime state of this running VM has a mount of one of ``share_ids``."""
+    mounts = (load_runtime_state(vmachine_id) or {}).get("virtiofs") or []
+    return any(str(m.get("share_id_hex")) in share_ids for m in mounts)
+
+
 def holds_network_share_locally(share_id_hex: str) -> bool:
     """Whether this node holds the network share now (see ``LocateShare``)."""
     return holds_network_share(str(shared_fs_base_dir(paths.cache_root())), share_id_hex)

@@ -277,16 +277,51 @@ class ShareDiskAccountingTest(unittest.TestCase):
             self.assertIsNone(shares.resolved_disk_bytes(PARENT))
         self.assertEqual(self._recorded_disk(PARENT), part)
 
-    def test_nothing_is_stopped_when_the_guests_cannot_be_read(self):
+    def test_the_writers_are_suspended_when_the_guests_cannot_be_read(self):
         # "Cannot read" is not "no guests", which would stop the exporter itself (#966).
         from src.manager import maintain
         self._exporter_with_share(max_disk_space=4000)
         base = str(virtiofs.shared_fs_base_dir(self.root))
         virtiofs.share_state_path(base, SHARE_ID).parent.mkdir(parents=True, exist_ok=True)
         virtiofs.share_state_path(base, SHARE_ID).write_text("{")
-        with patch.object(maintain, "stop_instance") as stop:
-            maintain._stop_disk_writers(PARENT)
+        # A guest that mounts the share, one that does not, and an instance of another
+        # father that does.
+        for token, father, share in ((CHILD, PARENT, SHARE_ID), ("vm-other", PARENT, "b" * 64),
+                                     ("vm-stranger", "dev-client-1", SHARE_ID)):
+            self._register(token, 500, token)
+            self.db.execute("UPDATE local_instances SET father_id = ? WHERE id = ?",
+                            (father, token))
+            save_runtime_state(token, {"vmachine_id": token,
+                                       "virtiofs": [{"share_id_hex": share}]})
+        order = []
+        from src.manager import manager
+
+        def kill(vmachine_id, archive, keep_disk):
+            order.append((vmachine_id, archive, keep_disk))
+            return True
+
+        with patch.object(maintain, "stop_instance") as stop, \
+                patch.object(manager, "kill", side_effect=kill):
+            self.assertEqual(maintain._stop_disk_writers(PARENT), {CHILD, PARENT})
         stop.assert_not_called()
+        self.assertEqual(order, [(CHILD, False, True), (PARENT, False, True)])
+        self.assertEqual({r["id"]: r["suspended_reason"]
+                          for r in self.sc.get_suspended_local_instances()},
+                         {CHILD: "share_unreadable", PARENT: "share_unreadable"})
+
+    def test_the_exporter_waits_for_a_guest_that_did_not_stop(self):
+        from src.manager import maintain, manager
+        self._exporter_with_share(max_disk_space=4000)
+        base = str(virtiofs.shared_fs_base_dir(self.root))
+        virtiofs.share_state_path(base, SHARE_ID).parent.mkdir(parents=True, exist_ok=True)
+        virtiofs.share_state_path(base, SHARE_ID).write_text("{")
+        self._register(CHILD, 500, "guest")
+        self.db.execute("UPDATE local_instances SET father_id = ? WHERE id = ?", (PARENT, CHILD))
+        save_runtime_state(CHILD, {"vmachine_id": CHILD,
+                                   "virtiofs": [{"share_id_hex": SHARE_ID}]})
+        with patch.object(manager, "kill", return_value=False):
+            self.assertEqual(maintain._stop_disk_writers(PARENT), set())
+        self.assertEqual(self.sc.get_suspended_local_instances(), [])
 
 
 if __name__ == "__main__":
