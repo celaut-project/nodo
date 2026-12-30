@@ -244,6 +244,17 @@ class ShareDiskAccountingTest(unittest.TestCase):
         self.assertEqual(shares.guests_of(PARENT), [CHILD])
         self.assertEqual(shares.guests_of(CHILD), [])
 
+    def test_nothing_is_stopped_when_the_guests_cannot_be_read(self):
+        # "Cannot read" is not "no guests", which would stop the exporter itself (#966).
+        from src.manager import maintain
+        self._exporter_with_share(max_disk_space=4000)
+        base = str(virtiofs.shared_fs_base_dir(self.root))
+        virtiofs.share_state_path(base, SHARE_ID).parent.mkdir(parents=True, exist_ok=True)
+        virtiofs.share_state_path(base, SHARE_ID).write_text("{")
+        with patch.object(maintain, "stop_instance") as stop:
+            maintain._stop_disk_writers(PARENT)
+        stop.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

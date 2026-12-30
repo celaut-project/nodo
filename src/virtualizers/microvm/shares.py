@@ -43,6 +43,7 @@ from src.virtualizers.microvm.virtiofs import (
     attach_virtiofs_backends,
     build_guest_mount_plan,
     load_share_state,
+    read_share_state,
     holds_network_share,
     hibernate_virtiofs_for_vm,
     load_share_domain,
@@ -303,12 +304,15 @@ def exported_disk_bytes(vmachine_id: str) -> int:
 
 def guests_of(vmachine_id: str) -> List[str]:
     """The other VMs that use a share that this VM exports: the ones that write to its
-    shares and that it does not run itself (``[]`` if it exports none)."""
+    shares and that it does not run itself (``[]`` if it exports none).
+
+    Raises ``ShareStateUnreadable``: "no guests" is not the answer for a share whose
+    state cannot be read."""
     state = load_runtime_state(vmachine_id) or {}
     base_dir = str(shared_fs_base_dir(paths.cache_root()))
     guests: List[str] = []
     for share_id in state.get("exported_shares") or []:
-        for user in (load_share_state(base_dir, share_id) or {}).get("users") or []:
+        for user in (read_share_state(base_dir, share_id) or {}).get("users") or []:
             if user != vmachine_id and user not in guests:
                 guests.append(user)
     return guests

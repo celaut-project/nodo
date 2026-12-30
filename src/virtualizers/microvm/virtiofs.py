@@ -53,7 +53,7 @@ from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Union
 from src.utils.privileges import without_capabilities
 from src.utils.shared_filesystems import ShareRef
 from src.virtualizers.microvm import paths
-from src.virtualizers.microvm.errors import MicroVMError
+from src.virtualizers.microvm.errors import MicroVMError, ShareStateUnreadable
 from src.virtualizers.microvm.host import ensure_private_dir
 
 # Guest metadata file injected into the rootfs: a JSON list of the virtiofs
@@ -244,8 +244,9 @@ def _lock_for(path: Path) -> threading.Lock:
 def read_share_state(base_dir: str, share_id_hex: str) -> Optional[dict]:
     """The state of a share, or None if the share has no state file.
 
-    Raises ``MicroVMError`` if the file is there and the node cannot read or parse it.
-    Use this where "no state" and "cannot tell" must not be the same answer."""
+    Raises ``ShareStateUnreadable`` if the file is there and the node cannot read or parse
+    it. Use this where "no state" and "cannot tell" must not be the same answer, which is
+    everywhere that can write or remove something."""
     path = share_state_path(base_dir, share_id_hex)
     try:
         with open(path, "r", encoding="utf-8") as f:
@@ -253,9 +254,9 @@ def read_share_state(base_dir: str, share_id_hex: str) -> Optional[dict]:
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as e:
-        raise MicroVMError(f"cannot read the state of share {share_id_hex}: {e}") from e
+        raise ShareStateUnreadable(f"cannot read the state of share {share_id_hex}: {e}") from e
     if not isinstance(state, dict):
-        raise MicroVMError(f"the state of share {share_id_hex} is not valid")
+        raise ShareStateUnreadable(f"the state of share {share_id_hex} is not valid")
     return state
 
 
@@ -263,7 +264,7 @@ def load_share_state(base_dir: str, share_id_hex: str) -> Optional[dict]:
     """:func:`read_share_state`, with None also for a state that cannot be read."""
     try:
         return read_share_state(base_dir, share_id_hex)
-    except MicroVMError:
+    except ShareStateUnreadable:
         return None
 
 
@@ -272,7 +273,16 @@ def _save_share_state(path: Path, payload: dict) -> None:
     tmp = path.with_suffix(".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2, sort_keys=True)
+        f.flush()
+        # On the disk before the rename, and the rename too: after a power cut the file
+        # holds the old state or the new one, never nothing (#966).
+        os.fsync(f.fileno())
     tmp.replace(path)
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def load_share_domain(base_dir: str, share_id_hex: str) -> Optional[bytes]:
@@ -318,10 +328,14 @@ def _reserve_locked(
     """:func:`reserve_share` for a caller that already holds the share's lock.
 
     ``record`` gives the description of a network share. It is kept when the first member
-    joins, or when a member joins a share that has none."""
+    joins, or when a member joins a share that has none.
+
+    Raises ``ShareStateUnreadable``, and writes nothing, if the state cannot be read: a
+    new state over it would lose the owner and the users."""
+    stored = read_share_state(base_dir, mount.share_id_hex)
     if mount.network and record:
         _keep_share_domain(share_domain_path(base_dir, mount.share_id_hex), record)
-    state = load_share_state(base_dir, mount.share_id_hex) or {
+    state = stored or {
         "share_id_hex": mount.share_id_hex,
         "users": [],
         "external": mount.external,
@@ -369,10 +383,16 @@ def release_share(base_dir: str, share_id_hex: str, vmachine_id: str) -> dict:
     as ``released``: it served that VM alone, so it goes with it either way. When
     the share is spent, ``daemons`` still lists the ones serving the guests that
     remain, which go too.
+
+    A state that cannot be read does not say who uses the share: it is not spent, the
+    files stay as they are, and ``unreadable`` has the reason.
     """
     path = share_state_path(base_dir, share_id_hex)
     with _lock_for(path):
-        state = load_share_state(base_dir, share_id_hex) or {"users": []}
+        try:
+            state = read_share_state(base_dir, share_id_hex) or {"users": []}
+        except ShareStateUnreadable as e:
+            return {"released": None, "spent": False, "unreadable": str(e)}
         users = [u for u in state.get("users") or [] if u != vmachine_id]
         state["users"] = users
         daemons = dict(state.get("daemons") or {})
@@ -430,6 +450,7 @@ def ensure_share_backend(
     logger_fn: Callable[[str], None] = lambda _m: None,
     keep: bool = False,
     record: Optional[Callable[[], bytes]] = None,
+    kill_fn: Callable[[int], None] = lambda pid: os.kill(pid, signal.SIGTERM),
 ) -> Dict[str, object]:
     """Reserve ``mount``'s share for this VM, start the daemon that serves it, and
     return the state needed to attach the guest and, later, release it.
@@ -484,6 +505,8 @@ def ensure_share_backend(
             state = _reserve_locked(path, base_dir, mount, vmachine_id)
     elif mount.network:
         with _lock_for(path):
+            # Before the seed: a seed that fails removes the directory of the share.
+            read_share_state(base_dir, sid)
             if materialize() and not mount.external and seed_fn:
                 logger_fn(
                     f"[virtiofs] share={sid} first member; seeding from its packaged "
@@ -543,7 +566,13 @@ def ensure_share_backend(
         raise
 
     with _lock_for(path):
-        stored = load_share_state(base_dir, sid) or state
+        try:
+            stored = read_share_state(base_dir, sid) or state
+        except ShareStateUnreadable:
+            # The caller gets no record of this daemon, so it stops here.
+            _stop_daemon(sid, {"pid": pid, "socket": str(socket_path)},
+                         f"vm={vmachine_id}", kill_fn, logger_fn)
+            raise
         daemons = dict(stored.get("daemons") or {})
         daemons[vmachine_id] = {"pid": pid, "socket": str(socket_path)}
         stored["daemons"] = daemons
@@ -606,6 +635,7 @@ def attach_virtiofs_backends(
                 logger_fn=logger_fn,
                 keep=keep,
                 record=(records or {}).get(mount.share_id_hex),
+                kill_fn=kill_fn,
             )
             fs_device_values.append(build_fs_device_arg(mount.tag, backend["socket"]))
             mounts_state.append(backend)
@@ -693,7 +723,8 @@ def teardown_virtiofs_for_vm(
     left to hold it or pay for it -- or, if the exporter is already gone, when its
     last user does. Ending it stops the daemons of the guests that remain, which
     lose the directory. A directory the node does not own (a rundev sandbox's) is
-    released but never deleted.
+    released but never deleted. A share whose state cannot be read is kept as it is:
+    only the daemon of this VM stops.
     """
     def stop(sid: str, daemon: Optional[dict], whose: str) -> None:
         _stop_daemon(sid, daemon, whose, kill_fn, logger_fn)
@@ -711,6 +742,12 @@ def teardown_virtiofs_for_vm(
             own = {"pid": mount.get("pid"), "socket": mount.get("socket")}
         stop(sid, own, f"vm={vmachine_id}")
 
+        if state.get("unreadable"):
+            logger_fn(
+                f"[virtiofs] share={sid} {state['unreadable']}. The node keeps "
+                f"{share_state_dir(base_dir, sid)}; remove it by hand."
+            )
+            continue
         if not state.get("spent"):
             logger_fn(
                 f"[virtiofs] share={sid} still used by "
@@ -733,7 +770,12 @@ def teardown_virtiofs_for_vm(
         # spent: a network share can get a new member at any time, and that member
         # must not lose the directory it just reserved.
         with _lock_for(share_state_path(base_dir, sid)):
-            if (load_share_state(base_dir, sid) or {}).get("users"):
+            try:
+                users = (read_share_state(base_dir, sid) or {}).get("users")
+            except ShareStateUnreadable as e:
+                logger_fn(f"[virtiofs] share={sid} {e}. The node keeps {disk_dir}.")
+                continue
+            if users:
                 logger_fn(
                     f"[virtiofs] share={sid} reserved again before its removal; keeping it."
                 )

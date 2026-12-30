@@ -448,6 +448,30 @@ failure for the one rule only the node can enforce.
    exporter is already gone is refused before it starts, because authorization is
    asked again on the materialization path.
 
+#### A share state that the node cannot read
+
+The node records the owner and the users of a share in `share.json`, in the directory of
+the share. It writes the file to the disk before it replaces the old one, so a power cut
+does not leave an empty file.
+
+If the file is there and the node cannot read it, the node does not know who uses the
+share. It does not read this as "nobody":
+
+- **A member leaves.** The node stops only the virtiofsd daemon of that member. It does
+  not remove the directory and does not change the file. The log gives the reason and the
+  path of the directory.
+- **A member joins or wakes.** The start fails, and nothing is written. This is a failure
+  of the node, so the charge of the start goes back (issue #923).
+- **The exporter is over its `at_most` disk.** The node cannot find the guests, so it
+  stops no instance. The charge stays limited to the `at_most`.
+
+The node does not remove a damaged share. Remove it by hand:
+
+1. Find the path of the directory in the log (`<cache>/microvm/shared_fs/<share id>`).
+2. Make sure that no instance uses it. Stop the instances that do.
+3. Copy the data in `shared/` that you must keep.
+4. Delete the directory of the share.
+
 A member of a network share is materialized the same way, with these
 differences: its daemon follows the `access` it declared, the first member seeds
 the directory, and the share's state records no owner (see

@@ -50,6 +50,7 @@ from src.utils.instance_lock import instance_lock
 from src.utils.java_dependency import JavaDependencyMissing, log_java_dependency_warning
 from src.virtualizers.microvm.network import firewalld_refusal
 from src.virtualizers.microvm.shares import resolved_disk_bytes
+from src.virtualizers.microvm.errors import ShareStateUnreadable
 from src.virtualizers.microvm.virtiofs import ShareGone
 from src.virtualizers.interface import (
     janitor_cleanup_orphans as vm_janitor_cleanup_orphans,
@@ -984,11 +985,16 @@ def _stop_disk_writers(vmachine_id: str) -> None:
 
     An exporter pays for all its share, and its guests write to it without paying: they
     are stopped. An instance with no guests, or one that is a member of a network share,
-    is stopped itself: it cannot pay for more disk than its ``at_most``."""
+    is stopped itself: it cannot pay for more disk than its ``at_most``. When the state of
+    a share cannot be read, the node does not know which of the two it is, and stops
+    nothing (#966)."""
     from src.virtualizers.microvm.shares import guests_of
 
     try:
         targets = guests_of(vmachine_id) or [vmachine_id]
+    except ShareStateUnreadable as e:
+        log.LOGGER(f"Nothing is stopped for the disk of {vmachine_id}: {e}")
+        return
     except Exception as e:
         log.LOGGER(f"Cannot read the guests of {vmachine_id}: {e}")
         targets = [vmachine_id]
