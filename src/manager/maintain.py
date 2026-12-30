@@ -1247,7 +1247,9 @@ def _check_our_account(peer_id: str, debug_mode: bool = False) -> None:
         mark = statement_check.mark_after(chain, statement, mark)
         _save_our_mark(peer_id, mark, check, (len(queries), queries_mu) if queries else None)
         if not chain.more:
-            orphan_starts.stop_orphans(peer_id, client_id, statement_check.peer_call_timeout(), sc)
+            if sc.orphan_starts(peer_id):
+                _off_tick(f"orphans:{peer_id}", lambda: orphan_starts.stop_orphans(
+                    peer_id, client_id, statement_check.peer_call_timeout(), sc))
             return
         balance = _payable_balance(peer_id, statement_check.number_of(statement.balance))
 
@@ -1642,6 +1644,45 @@ def _unmoved_state(row: dict) -> dict:
             "ts": row.get('peer_statement_ts')}
 
 
+# The calls of the tick to a peer that wait for a stop there. Each runs on its own thread.
+_peer_stops: Dict[str, threading.Thread] = {}
+_peer_stops_guard = threading.Lock()
+
+
+def _off_tick(key: str, work: Callable[[], object]) -> None:
+    """Run ``work``, which waits for the answer of ``StopService`` on a peer (#980), on
+    its own thread: the tick does not wait for it. While a call with ``key`` runs, a
+    second one does not start."""
+    def run():
+        try:
+            work()
+        except Exception as e:
+            log.LOGGER(f"Error in the stop on a peer for {key}: {e}")
+        finally:
+            with _peer_stops_guard:
+                _peer_stops.pop(key, None)
+
+    with _peer_stops_guard:
+        if key in _peer_stops:
+            return
+        _peer_stops[key] = thread = threading.Thread(target=run, name="peer-stop", daemon=True)
+        thread.start()
+
+
+def join_peer_stops(timeout: Optional[float] = None) -> None:
+    """Wait for the stops on peers that the tick started."""
+    with _peer_stops_guard:
+        threads = list(_peer_stops.values())
+    for thread in threads:
+        thread.join(timeout)
+
+
+def _stop_delegated(vmachine_id: str, reason: str) -> None:
+    """``stop_instance`` of a delegated instance, off the tick. The row is settled only
+    after the answer of the peer."""
+    _off_tick(vmachine_id, lambda: stop_instance(token=vmachine_id, reason=reason))
+
+
 def settle_child(row: dict, charge_peer_mu: int, state: dict, *, stop_if_short: bool = True,
                  charge_time: bool = True, debug_mode: bool = False) -> bool:
     """Charge the child what this node advertises for the time since the last charge, and
@@ -1703,10 +1744,7 @@ def settle_child(row: dict, charge_peer_mu: int, state: dict, *, stop_if_short: 
         sc.settle_delegated_tick(token=token, charge_mu=balance_mu, mark=state, detail=detail)
         # No reputation penalty, the same as in the local tick: the father holds the
         # balance, so this death is not a fault of the service.
-        try:
-            stop_instance(token=vmachine_id, reason=dead_instances.OUT_OF_BALANCE)
-        except Exception as e:
-            log.LOGGER(f"Error stopping the delegated instance {vmachine_id}: {e}")
+        _stop_delegated(vmachine_id, dead_instances.OUT_OF_BALANCE)
         return True
 
     # Charge and mark in one transaction, because they are one fact. Charging first
@@ -1839,10 +1877,7 @@ def maintain_delegated_instances(debug_mode: bool = False):
                         f"Peer {short_key(peer_id)} no longer holds the delegated instance "
                         f"{vmachine_id} ({e}); stopping it here too."
                     )
-                    try:
-                        stop_instance(token=vmachine_id, reason=dead_instances.PEER_STOPPED)
-                    except Exception as stop_error:
-                        log.LOGGER(f"Error stopping the delegated instance {vmachine_id}: {stop_error}")
+                    _stop_delegated(vmachine_id, dead_instances.PEER_STOPPED)
                 else:
                     # The time is charged without the peer: our price does not need it.
                     # What the peer charged waits for the next reading. One that the peer
@@ -1897,10 +1932,7 @@ def _follow_peer_suspension(row: dict, said: Optional[bool]) -> bool:
         return False
     log.LOGGER(f"The delegated instance {vmachine_id} has been suspended on {short_key(peer_id)} for the "
                f"whole grace period; stopping it.")
-    try:
-        stop_instance(token=vmachine_id, reason=dead_instances.OUT_OF_BALANCE)
-    except Exception as e:
-        log.LOGGER(f"Error stopping the delegated instance {vmachine_id}: {e}")
+    _stop_delegated(vmachine_id, dead_instances.OUT_OF_BALANCE)
     return True
 
 

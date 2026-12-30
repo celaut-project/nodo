@@ -144,6 +144,7 @@ class InstanceDeathReputationTests(unittest.TestCase):
              patch.object(maintain, "stop_instance", self.stop), \
              patch.object(maintain, "_reputation_interface", return_value=self.reputation):
             maintain.maintain_delegated_instances()
+            maintain.join_peer_stops(30)
 
         self.reputation.update_vmachine_reputation.assert_not_called()
         self.stop.assert_called_once_with(

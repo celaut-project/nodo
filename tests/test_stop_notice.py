@@ -1216,6 +1216,55 @@ class StopAnswersWhenStoppedTests(StoppingTestCase):
             stopping.request_stop("a")
         self.assertIsNone(stopping.request_stop("a"))
 
+    def test_a_stop_during_the_notice_of_the_window_keeps_the_reason_of_the_window(self):
+        for stop in (stopping.request_stop, stopping.stop_with_notice):
+            with self.subTest(stop=stop.__name__):
+                self.sc.clear_local_stopping("a")
+                clock = _Clock(1000.0)
+                with clock.patched(), \
+                        mock.patch.object(stopping, "stop_instance", return_value=1) as end:
+                    stopping.begin_notice("a", stopping.STOP, dead_instances.ACTIVITY_WINDOW)
+                    stop("a")
+                end.assert_called_once_with(token="a", reason=dead_instances.ACTIVITY_WINDOW)
+
+    def test_the_tick_does_not_wait_for_the_stop_of_a_peer(self):
+        manager = self.manager
+        self.sc.add_delegated_instance(
+            father_id="father", alias="enc", external_token="ext",
+            peer_id="peer", serialized_instance=b"", service_id="svc", balance_mu=70)
+        answer = threading.Event()
+        self.addCleanup(answer.set)
+        calls = []
+
+        def peer_stop(*_, **__):
+            calls.append(1)
+            answer.wait(30)
+            return celaut_pb2.Refund(amount=manager.to_amount(0))
+
+        with mock.patch.object(manager.BeeClient, "stop_service", side_effect=peer_stop), \
+                mock.patch.object(manager.utils, "generate_uris_by_peer_id",
+                                  side_effect=lambda _: iter(["uri"])), \
+                mock.patch.object(manager, "node_channel"), \
+                mock.patch.object(maintain, "close_delegated_charge"), \
+                mock.patch.object(maintain, "_delegated_price", return_value=1000), \
+                mock.patch.object(maintain, "ALLOW_DEBT", False), \
+                mock.patch.object(manager.delegated_endpoints, "close"):
+            for _ in range(2):  # two ticks
+                row = self.sc.get_delegated_row("ext")
+                maintain.settle_child(row, 0, maintain._unmoved_state(row))
+            # The ticks returned, the row lives, and the lock of its deposit is taken.
+            self.assertTrue(self.sc.get_delegated_token_by_id(id="enc"))
+            for _ in range(100):
+                if calls:
+                    break
+                time.sleep(0.05)
+            lock = manager.delegation_lock("enc")
+            self.assertFalse(lock.acquire(blocking=False))
+            answer.set()
+            maintain.join_peer_stops(30)
+        self.assertEqual(calls, [1])
+        self.assertIsNone(self.sc.get_delegated_token_by_id(id="enc"))
+
     def test_a_delegated_instance_is_settled_only_after_its_peer_answers(self):
         manager = self.manager
         self.sc.add_delegated_instance(

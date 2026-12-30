@@ -167,6 +167,12 @@ def _is_alive(token: str) -> bool:
     return bool(sc.internal_instance_exists(id=token) or sc.get_delegated_token_by_id(id=token))
 
 
+def _reason_of_the_stop(token: str) -> Optional[str]:
+    """The reason on the row of a stop that is under way, or None."""
+    mark = sc.get_local_stopping(token)
+    return mark["reason"] if mark and mark["kind"] != HIBERNATE else None
+
+
 def stop_with_notice(
     token: str,
     reason: str = dead_instances.OPERATOR_KILL,
@@ -177,10 +183,14 @@ def stop_with_notice(
     here, so it gets no notice here: the ``StopService`` call to its peer answers when the
     instance is stopped there, and ``stop_instance`` settles the row after that.
 
+    A stop that is under way already (the activity window, another caller) keeps its
+    reason: this call only waits for it and ends it.
+
     None if nothing was stopped: the instance is unknown, or it is not stopped.
     """
     was_alive = _is_alive(token)
     deadline = begin_notice(token, STOP, reason)
+    reason = _reason_of_the_stop(token) or reason
     if deadline is not None:
         wait_until(token, deadline)
     refund = stop_instance(token=token, reason=reason)

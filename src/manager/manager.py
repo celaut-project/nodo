@@ -1565,9 +1565,14 @@ def stop_instance(token: str, reason: str, credit: bool = True) -> Optional[int]
 
     A local instance is stopped under its lock (`instance_lock`): a revive that is
     booting it finishes first, and the stop then takes down the VM that came up.
+
+    A delegated instance is stopped under the lock of its deposit (`delegation_lock`).
+    The call to the peer waits for the end of the stop there (#980), and meanwhile the
+    tick does not charge the instance and does not stop it a second time.
     """
     if not sc.internal_instance_exists(id=token):
-        return _stop_instance(token, credit, reason)
+        with delegation_lock(token):
+            return _stop_instance(token, credit, reason)
     with instance_lock(token):
         refund = _stop_instance(token, credit, reason)
         if refund is not None:
