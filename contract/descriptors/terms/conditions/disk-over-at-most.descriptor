@@ -1,24 +1,28 @@
 tags: disk-over-at-most
 
-A condition of the node: what the node does with an instance whose disk, with its shares,
-is more than the disk of at_most.
+A condition of the node: what the node does with a running instance whose disk, with its
+shares, is more than the disk of at_most.
 
 The value is empty. Any other value is not valid.
 
-The node charges the disk at the value of at_most, not more. Then it stops who writes the
-disk. For an exporter, these are the guests of its shares. For an instance with no guests,
-and for a member of a share with role=network, it is the instance itself.
+The node does this at a maintenance charge. It charges the disk at the value of at_most,
+not more. Then it stops instances for ever. If the instance has guests in the shares that
+it exports, the node stops all of them, also the guests that are hibernated or suspended
+and write nothing at that time. It does not stop the exporter at that charge. The files of
+the share stay. Thus, at a subsequent charge, an exporter whose disk is still more than
+at_most has no guests, and the node stops the exporter also. If the instance has no
+guests, the node stops the instance itself.
 
 With no condition, the node does not stop an instance for this reason. The caller is bound.
 
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0cd83f6e1d378c0aa752d8bec3393bbc3dc50c43d11ac7b01c675d1d1645880b
 disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3363635952f98aa65a63eba51ddd0ac9e24ed160148a18a9516cc1c75901b792
-example=an instance with role=network has a disk of 900000000 bytes and is 1 of 2 members of a share of 300000000 bytes, so share-cost gives it 150000000 bytes; 1050000000 is more than the value 1000000000 of disk in Resources.at_most, so the node charges the disk at 1000000000 bytes and then stops the instance for ever
+example=an exporter and its 2 guests, 1 of them hibernated, have a share; the disk of the exporter with the share is more than at_most, so the node charges the exporter at at_most and stops the 2 guests; the files stay, so at the next charge the disk is still more than at_most and the node stops the exporter; an instance with role=network has a disk of 900000000 bytes and is 1 of 2 members of a share of 300000000 bytes, so share-cost gives it 150000000 bytes; 1050000000 is more than the value 1000000000 of disk in Resources.at_most, so the node charges the disk at 1000000000 bytes and then stops the instance for ever
 name=disk-over-at-most
-order=the node charges the instance before it stops anything
+order=the node charges the instance before it stops anything; it does not stop an exporter at the same charge as its guests
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-rule=when the bytes of the disk of an instance, with the bytes that the promise share-cost gives to it, are more than the value of the resource disk in Resources.at_most of its service, the node charges the disk at that value and stops for ever the instances that write the disk, as the line stops says
+rule=when at a maintenance charge of a running instance the bytes of its disk, with the bytes that the promise share-cost gives to it, are more than the value of the resource disk in Resources.at_most of its service, the node charges the disk at that value and stops for ever the instances that the line stops gives
 share-cost=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:65e9b26eff35890243ae51c2f3912bac100012701ef11354b8009905f56dd039
-stops=for an instance with role=shared that has guests, the node stops its guests; for any other instance, the node stops the instance itself
+stops=for an instance with role=shared that has guests, the node stops all its guests, whether they are running, hibernated or suspended, and not the instance itself; the files of the share stay; for an instance with no guests, such as the same exporter at a later charge after its guests stopped, the node stops the instance itself
 value=empty
