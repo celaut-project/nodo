@@ -1781,9 +1781,11 @@ def delegation_lock(alias: str) -> threading.RLock:
     charge a withdrawal as consumption, or give back a top-up that the next tick charges
     again.
 
-    Each call to a peer under the lock has a time limit (``peer_call_timeout``), so the
-    lock is never held for longer than that. The tick does not wait for the lock: when
-    ``modify_deposit`` holds it, the tick charges that child at the next tick."""
+    A stop of a delegated instance holds it too. The call of ``modify_deposit`` to the
+    peer has a time limit (``peer_call_timeout``). The call that stops the instance has
+    none, because the peer answers after the notice of the service. A peer that never
+    answers keeps the lock until the node restarts. The tick does not wait for the lock:
+    when another thread holds it, the tick charges that child at a later tick."""
     with _delegation_locks_guard:
         return _delegation_locks.setdefault(alias, threading.RLock())
 
