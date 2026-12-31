@@ -1,9 +1,13 @@
-"""The children that a peer started for a start that timed out here (#578).
+"""The children that a peer started for a start that timed out or failed here (#578, #992).
 
 ``delegate_execution`` waits ``START_SERVICE_ON_PEER_TIMEOUT`` for the peer. A peer can
 finish the start after that, and charge our account for a child that nobody holds: the
 father already got an error. The child would run on the MU that this
 node sent until they ran out.
+
+The same occurs when this node has the token of the child, cannot keep the child, and the
+stop on the peer fails. ``delegate_execution`` then takes the token off the attempt
+(``unbind_start_attempt``), so that this check finds the start.
 
 Each start goes with a reference of this node (``start_ref``), and ``StartService`` with
 the same reference returns the instance that the first request created, with no new
@@ -54,13 +58,13 @@ def stop_orphan(peer_id: str, client_id: str, reference: str, timeout: float,
         (books or SQLConnection()).settle_orphan_start(peer_id, reference, instance.token)
     except Exception as e:
         log.LOGGER(f"Could not close the start {reference[:16]} on {short_key(peer_id)}: {e}")
-    log.LOGGER(f"Stopped the child of the start {reference[:16]} on {short_key(peer_id)}: it timed out here.")
+    log.LOGGER(f"Stopped the child of the start {reference[:16]} on {short_key(peer_id)}: it timed out or failed here.")
     return True
 
 
 def stop_orphans(peer_id: str, client_id: str, timeout: float, books=None) -> int:
     """``stop_orphan`` for each start on ``peer_id`` that the peer charged and whose child
-    this node never got. A start that ``delegate_execution`` still waits for is not an
+    this node never got, or could not stop after the start failed. A start that ``delegate_execution`` still waits for is not an
     orphan. Returns how many children were stopped."""
     books = books or SQLConnection()
     return sum(stop_orphan(peer_id, client_id, reference, timeout, books)
