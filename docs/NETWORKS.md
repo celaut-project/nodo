@@ -28,8 +28,8 @@ enforces the split. It is a way of deciding, per key, *who gets to write the val
 | | **Identity keys** | **Selection keys** |
 |---|---|---|
 | Answer | *What is this protocol?* | *Which concrete instance of it?* |
-| Written by | The service author, once, in `service.json` | Whoever instantiates the service |
-| Example | `pow.chain=ergo`, `pow.consensus=autolykos-v2`, `ledger.model=extended-utxo` | `pow.block_id`, `pow.min_cumulative_difficulty`, `pow.min_height` |
+| Written by | The packer, from the tag `pow:<chain>` that the service author writes once in `service.json` | Whoever instantiates the service |
+| Example | `pow.rules` (the id of the concept with the rules of the chain), `pow.first_block` (the id of its first block) | `pow.block_id`, `pow.min_cumulative_difficulty`, `pow.min_height` |
 | Changes between instantiations | Never | Routinely — mainnet vs. testnet vs. a local chain |
 
 The motivating mistake (issue
@@ -54,8 +54,6 @@ A selection key may carry the placeholder `${VAR_NAME}` in place of a value:
 
 ```json
 "formal": {
-    "pow.chain": "ergo",
-    "pow.consensus": "autolykos-v2",
     "pow.block_id": "${ERGO_BLOCK_ID}",
     "pow.min_cumulative_difficulty": "${ERGO_MIN_CUMULATIVE_DIFFICULTY}"
 }
@@ -80,7 +78,7 @@ process all see it.
 | Whole values only | **A value is either entirely a placeholder or contains none.** `"${MIN_DIFF}"` is a template; `"abc${X}"` is **refused at pack time**. |
 | Surrounding whitespace | Ignored: `" ${X} "` is a placeholder. |
 | Repetition | One variable may answer several keys. |
-| `pow.chain` | **Never templatable.** It is the identity key the operator's `service_networks` policy vetted through the tag it must agree with, and a chain chosen after that policy ran is a chain nobody vetted. |
+| `pow.rules`, `pow.first_block` | **Never templatable.** They are the identity keys: they say which chain it is. The operator's `service_networks` policy vetted that chain, and a chain chosen after that policy ran is a chain nobody vetted. |
 
 **Why partial substitution is refused.** Not aesthetics. A `formal` value is compared
 byte for byte by `match_networks`, and the `ResolveNetwork` subset check has to
@@ -175,7 +173,7 @@ A node indexes an instance as a member of a network only if **both** of the foll
 | Condition                                            | Meaning                                                                                                                              |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | **1. Declares the network in `Service.Network`**     | The service *wants* to connect to peers in that network.                                                                             |
-| **2. Exposes the `protocol_stack` in `Service.Api`** | The service *can* be consumed by others. If it does not expose the required protocols, it is treated as a consumer-only participant. |
+| **2. Exposes the `protocol` of the network in `Service.Api`** | The service *can* be consumed by others: the tree of layers of the network is a subset of the tree of one of its slots. If not, it is treated as a consumer-only participant. |
 
 * **Implementation:** `local_network_instances()` in `src/manager/networks.py`
 * **Consumer:** `resolve_network()`, for every non-`pow:` domain, at launch and over
@@ -189,7 +187,7 @@ judged by `network_domain.same_domain`: the formals of the two kinds are equal b
 structure, and the two values have the same bytes. Condition 2 is judged by
 `transport_stack.layer_subset`: the layers of the network are a subset of the layers of
 the slot, each one compared by its formal. A tag never decides. A network that states no
-`protocol_stack` is satisfied by any slot. For a peer that no service declares (an operator
+`protocol` is satisfied by any slot. For a peer that no service declares (an operator
 seed, a host name, an address that another node gave), such a network gives a `tcp` slot:
 the firewall opens TCP on the addresses and ports of the peer, and no UDP.
 
@@ -230,7 +228,7 @@ network is exposed to every member of it**. The guarantee nodo gives is about
   does not follow data past the first hop.
 
 Membership is self-declared. An instance is a member of a network when its service
-declares it and exposes a slot speaking the network's `protocol_stack`
+declares it and exposes a slot speaking the network's `protocol`
 (`networks.local_network_instances`). Nothing checks what else that member declares,
 so a member may also hold `*` (open egress) or other networks, and may pass on
 whatever it receives. A service that declares only one network is not thereby
@@ -241,7 +239,7 @@ How to narrow who is "the network", from weakest to strongest:
 | Mechanism | What it gives |
 |---|---|
 | A `${VAR}` selection key in `formal` (e.g. `db.cluster`) | Partitions the domain: only instances declaring the same filled `formal` are members. It limits the audience to whoever shares the value; it does not prove who they are. |
-| A narrow `protocol_stack` | The members are the ones speaking that protocol. If the protocol only carries a fixed structure, the service can only *send* that structure, so nothing else leaves **by that path**. Nodo does not inspect traffic to enforce it: it is the guest speaking the protocol that keeps to it, and a member may still re-expose what it was legitimately sent. |
+| A narrow `protocol` | The members are the ones speaking that protocol. If the protocol only carries a fixed structure, the service can only *send* that structure, so nothing else leaves **by that path**. Nodo does not inspect traffic to enforce it: it is the guest speaking the protocol that keeps to it, and a member may still re-expose what it was legitimately sent. |
 | Operator `service_networks` whitelist | Refuses services whose tags are not all vetted, which also keeps a `*` service off the node. Both lists empty (the default) restricts nothing. |
 | TLS or other authentication in the guest | Identity of the other end. Left to the guest by design. |
 
@@ -453,7 +451,7 @@ name is expected to be on, written `port=<n>` in the entry's `formal` (#389), th
 `key=value` body every other parameter of an entry goes in — `${VAR}` selection keys
 (#385) included, since the formal is substituted before the resolution runs.
 
-Nothing is read out of a `protocol_stack`, and nothing out of a tag. A stack says
+Nothing is read out of the `protocol` of a network, and nothing out of a tag. The tree says
 which protocols the peers speak; it is not where a port lives, and a tag is a
 protocol's plain name and never a number — `https` does not mean 443 here, for the
 reason `identity/transport_stack.py` gives: *"celaut has no conventions to fall back
@@ -504,7 +502,7 @@ Scenario: a service needs to access third-party resources (e.g. OpenAI) but does
 **How it works:**
 
 * An operator (Alice) with an OpenAI subscription runs a proxy service.
-* Alice's service exposes the network with `protocol_stack = "tlsnotary over https"`.
+* Alice's service exposes the network with the layers `tlsnotary` over `https` in `protocol`.
 * Other services (Bob) can discover and consume Alice's instance, paying per use.
 * TLS Notary provides cryptographic proofs (zk-proofs) that the response is authentic.
 
@@ -512,8 +510,8 @@ Scenario: a service needs to access third-party resources (e.g. OpenAI) but does
 
 > **Alice** has an unlimited OpenAI subscription. She runs a service with:
 >
-> * `Network.formal` ≈ `"openai.com/api/v1/completions model=gpt-5.6 tls-notary"`
-> * `Network.protocol_stack` = `"tlsnotary over https"`
+> * the value of `Network.domain` ≈ `"openai.com/api/v1/completions model=gpt-5.6 tls-notary"`
+> * `Network.protocol` = the layers `tlsnotary` over `https`
 > * `Api` = `"openai.com/api/v1 http port 8080, cost: 0.001 BTC / 1M tokens"`
 > * `Container.Env` = *OAuth tokens for her subscription* (never leave the VM)
 >
@@ -532,10 +530,11 @@ asking for different blocks or different work are not in the same domain.
 
 | | |
 |---|---|
-| Tag | `pow:<chain>` — `pow:ergo`, `pow:bitcoin` |
-| `formal` | The `key=value` body every celaut descriptor uses (`node_identity.component_formal`): sorted lines, UTF-8. This domain's keys are namespaced `pow.` — `pow.chain`, `pow.block_id`, `pow.min_cumulative_difficulty`, optional `pow.min_height` and `pow.max_tip_age_s`. A key outside that vocabulary is **preserved and round-tripped, not refused** and not enforced; a missing required key or a malformed value still is refused. No version key: a version belongs to the vocabulary, which `protocol_stack` names. |
-| Identity vs. selection | `pow.chain` is the only **identity** key this vocabulary defines; everything else it reads (`pow.block_id`, `pow.min_cumulative_difficulty`, `pow.min_height`, `pow.max_tip_age_s`) is **selection** and may be written `${VAR}`. A service describing the protocol itself carries its identity keys as extensions — `pow.consensus`, `ledger.model` and such — which this module preserves and does not interpret. `pow.chain` is never templatable: the tag it must agree with is what the operator's policy vetted. |
-| Not in `formal` | Which protocols the peers speak. `protocol` and `peerDiscovery` are descriptors in their own right, which is what `Service.Network.protocol` (`repeated Layer`) already models — flattening them into a key here would be a second place for the same thing to be stated, and to disagree. |
+| Tag | `pow:<chain>` — `pow:ergo`, `pow:bitcoin`. Input of the packer: `Service.Network` has no tags |
+| Domain | `Network.domain` is a `Policy`: a descriptor and a value. The formal of the descriptor (`contract/descriptors/networks/proof-of-work.descriptor`) selects the kind of domain. The value is the `key=value` body every celaut descriptor uses (`node_identity.component_formal`): sorted lines, UTF-8. |
+| Keys of the value | Required: `pow.rules`, `pow.first_block`, `pow.block_id`, `pow.min_cumulative_difficulty`. Optional: `pow.min_height`, `pow.max_tip_age_s`. The node **refuses** any other key, a missing required key and a malformed value (`parse_pow_formal`). It also refuses rules that it does not know. |
+| Identity vs. selection | `pow.rules` (the id of the concept that gives the rules of the chain) and `pow.first_block` (the id of its first block) are the **identity** keys, and they are never templatable. The other keys are **selection** and may be written `${VAR}`. The packer writes the two identity keys from the tag `pow:<chain>`. |
+| Not in the value | Which protocols the peers speak. `protocol` and `peerDiscovery` are descriptors in their own right, which is what `Service.Network.protocol` (`repeated Layer`) already models — flattening them into a key here would be a second place for the same thing to be stated, and to disagree. |
 | Difficulty | **cumulative work since genesis** (Ergo `fullBlocksScore`, Bitcoin `chainwork`), not the tip block's difficulty: it is what the chain's own fork choice maximises, it is monotone, and it gives a total order peers can be compared on. Carried as a decimal string — the value outgrew a double long ago. |
 | Containment | the block must be on the peer's **main** chain (`/blocks/{id}/header` then `/blocks/at/{height}`), not merely stored: an orphan a peer kept is not a block its chain contains. |
 | Ancestors | `match_networks` compares the formals of the two kinds by structure, and each line of the value of the parent must be in the value of the child (`network_domain.grants`). A tag never decides. So a parent that gives a block grants **that** block; a parent that means "any `pow:ergo`" gives only the chain. |
@@ -571,10 +570,11 @@ receive-only Esplora backend, which exposes neither `chainwork` nor a peer list.
 
 #### Declaring it in `service.json`
 
-The packer writes `formal` and `protocol_stack` from the network entry. `formal` is a
-flat object of **string** key/value pairs, encoded to the sorted `key=value` body by
-`node_identity.component_formal` — so authoring order never changes the packed bytes,
-which matters because this field is compared byte for byte.
+The packer writes `Network.domain` from the `tags` and the `formal` of the network entry,
+and `Network.protocol` from its `protocol_stack`. `formal` is a flat object of **string**
+key/value pairs, encoded to the sorted `key=value` body by `node_identity.component_formal` —
+so authoring order never changes the packed bytes, which matters because the value of the
+domain is compared byte for byte.
 
 ```json
 {
@@ -582,7 +582,6 @@ which matters because this field is compared byte for byte.
         {
             "tags": ["pow:ergo"],
             "formal": {
-                "pow.chain": "ergo",
                 "pow.block_id": "b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b",
                 "pow.min_cumulative_difficulty": "1152921504606846976",
                 "pow.max_tip_age_s": "3600"
@@ -600,17 +599,21 @@ passed 2\*\*64 long ago, and an unquoted JSON number would be an IEEE double tha
 rounds the requirement away before it is ever packed. The packer refuses one rather
 than converting it.
 
+The author does not write `pow.rules`: the packer takes it from the tag. It also writes
+`pow.first_block`, the first block that this node knows for the chain, if the entry does
+not give one. An entry can repeat the chain as `"pow.chain": "ergo"`. The packer compares
+it with the tag and does not put it in the service.
+
 The ask is run through `parse_pow_formal` **at pack time**, so a missing
-`pow.block_id`, a non-integer difficulty, or a `pow:ergo` tag whose body says
-`pow.chain=bitcoin` fails the pack instead of the launch of an already-published
+`pow.block_id`, a non-integer difficulty, or a `pow:ergo` tag with
+`"pow.chain": "bitcoin"` fails the pack instead of the launch of an already-published
 service. Nothing contacts a peer while packing. A `${VAR}` passes
 (`parse_pow_formal(..., allow_templates=True)`) wherever a concrete hash or integer
 would be required — the packer is validating what the author wrote, not asking anyone
 anything. The resolver gets the **strict** default, so it can never be handed an
 unfilled `${ERGO_BLOCK_ID}` and go looking for a peer that holds a block named after
-a variable. Keys outside the `pow.` vocabulary
-are preserved and packed, not refused — the packer is no more the ceiling on what a
-domain may say than a resolver is. A `pow:` tag with **no** `formal` is left alone:
+a variable. A key that is not a key of the kind `proof-of-work` fails the pack too, for
+example `pow.consensus`. A `pow:` tag with **no** `formal` is left alone:
 that is the "any peer on this chain" an ancestor declares when it grants the whole
 chain rather than one instance of it.
 

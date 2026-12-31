@@ -190,8 +190,8 @@ away), and the asking side.
 
 ## Read of a descendant (#631)
 
-`GetBalanceStatement` with `instance_ref` and `ServiceTunnel` with a `DescendantTunnel`
-use the hop budget but no token. Their field `remaining_hops` works as in
+`GetBalanceStatement` with `instance_ref` and `ServiceTunnel` with `instance_ref`
+use the hop budget but no token. The setting `remaining-hops` of their `policies` works as in
 `RecursionGuard`, with one difference: a node that asks more than one peer shares the
 budget between them (`balance_statement.split_hops`), so one request never reaches more
 nodes than its budget. The instance that is called pays the reads to the peers, and a ref

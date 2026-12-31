@@ -1060,7 +1060,7 @@ A service that reads the configuration file (the gateway, the peers of its netwo
 - **Type:** `boolean`
 - **Required:** No
 - **Default:** `false`
-- **Description:** Declares that the service uses the gateway of the node (issue #648). With `true`, the packer writes the stack of the gateway in `container.node_protocol_stack`: `http2`, `grpc`, `bee-rpc`, `celaut-gateway`. The last layer lists all the RPCs, so the service can use all of them. With no key or `false`, the stack is empty. The service does not modify its resources and does not request a dependency execution. The node gives it no access to the gateway: no firewall rule to its ports, and no `gateway` in its `__config__`. The key `node_protocol_stack` is not valid in `service.json`.
+- **Description:** Declares that the service uses the gateway of the node (issue #648). With `true`, the packer writes the stack of the gateway in `container.node_protocol`: `http2`, `grpc`, `bee-rpc`, `celaut-gateway`. The last layer lists all the RPCs, so the service can use all of them. With no key or `false`, the field is empty. The service does not modify its resources and does not request a dependency execution. The node gives it no access to the gateway: no firewall rule to its ports, and no `gateway` in its `__config__`. The key `node_protocol_stack` is not valid in `service.json`.
 
 ```json
 {
@@ -1342,18 +1342,20 @@ converted: a cumulative-difficulty value outgrew an IEEE double long ago, so
 accepting `1152921504606846976` unquoted would mean packing a rounded requirement no
 peer can satisfy, with nothing in the spec showing where the digits went.
 
-**Unrecognized keys are preserved, not refused.** The vocabulary of a domain belongs
-to the domain, not to the packer. A key outside the one the node reads rides along in
-the packed bytes, is round-tripped by every reader, and is enforced by none of them —
-that is the contract set in [#366](https://github.com/celaut-project/nodo/pull/366).
-What *is* refused is a missing required key or a malformed value of one that is
-understood: validating what is known is a different thing from rejecting what is not.
+**The kind of the domain defines its keys.** For a name of celaut instances (for example
+`postgres`), the author selects the keys. The packer puts them in the value, and the node
+compares the bytes. For a `pow:` tag, the keys are those of
+`contract/descriptors/networks/proof-of-work.descriptor`, and the packer and the node
+refuse any other key.
 
 **A `pow:` ask is parsed at pack time.** When an entry carries both a `pow:*` tag and
 a `formal`, the packer runs it through `src/manager/pow_networks.parse_pow_formal` —
 the very function that will read it at launch. A missing `pow.block_id`, a difficulty
-that is not a base-10 integer, or a `pow:ergo` tag whose body says
-`pow.chain=bitcoin` fails the **pack**, not a node launching the published service.
+that is not a base-10 integer, a key that is not a key of the kind `proof-of-work`, or a
+`pow:ergo` tag with `"pow.chain": "bitcoin"` fails the **pack**, not a node launching the
+published service. The packer writes the keys that say which chain it is, `pow.rules` and
+`pow.first_block`, from the tag. The key `pow.chain` is optional: the packer compares it
+with the tag and does not put it in the service.
 Nothing contacts a peer: this is validation of the text, not resolution. A `pow:` tag
 with no `formal` is left alone — that is the legitimate "any peer on this chain" an
 ancestor declares when granting a whole chain (see [`NETWORKS.md`](NETWORKS.md)).
@@ -1367,8 +1369,6 @@ place of the value says so:
 
 ```json
 "formal": {
-    "pow.chain": "ergo",
-    "pow.consensus": "autolykos-v2",
     "pow.block_id": "${ERGO_BLOCK_ID}",
     "pow.min_cumulative_difficulty": "${ERGO_MIN_CUMULATIVE_DIFFICULTY}"
 }
@@ -1390,8 +1390,8 @@ The grammar, enforced here at pack time:
 |---|---|
 | `${NAME}` | NAME is `[A-Za-z_][A-Za-z0-9_]*` |
 | Whole values only | A value is **entirely** a placeholder or contains none. `"abc${X}"` fails the pack — a `formal` value is compared byte for byte, and half a value can be said neither to be fixed by the author nor left to the instantiator. It applies to every network's `formal`, not only a `pow:` one: the grammar belongs to the field. |
-| `pow.chain` | Never templatable. It is an identity key that must agree with the `pow:<chain>` tag the operator's policy vetted. |
-| Everything else is still checked | `parse_pow_formal` runs with templates allowed, not with validation off: a templated ask missing `pow.chain`, or with a non-integer literal in another key, still fails the pack. |
+| `pow.first_block`, `pow.chain` | Never templatable. The first is an identity key: it says which chain it is. The second must be the chain of the tag. |
+| Everything else is still checked | `parse_pow_formal` runs with templates allowed, not with validation off: a templated ask missing `pow.block_id`, or with a non-integer literal in another key, still fails the pack. |
 | Bytes stay canonical | `component_formal` sorts the keys whether they hold values or placeholders, so authoring order never changes the packed bytes. Pinned by `tests/test_pow_formal_templates.py`. |
 
 **A `formal` with no template packs byte-identically to before this existed** — the
@@ -1404,7 +1404,6 @@ hashed into the service id.
         {
             "tags": ["pow:ergo"],
             "formal": {
-                "pow.chain": "ergo",
                 "pow.block_id": "b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b",
                 "pow.min_cumulative_difficulty": "1152921504606846976",
                 "pow.max_tip_age_s": "3600"

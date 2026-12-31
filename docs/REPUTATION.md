@@ -551,9 +551,8 @@ that agrees with the quote. Only a user of the API of the instance can see that 
 alive. So any ancestor can open a tunnel to a descendant and use its API: to fake an
 answer, the node must run the service.
 
-`ServiceTunnel` takes a `DescendantTunnel` at index 2 in place of the `TokenMessage`:
-the token of the ancestor, the `instance_ref` of the descendant, the slot, `receipts` and
-`remaining_hops`. The node finds the descendant as the read does
+`ServiceTunnel` takes a `TunnelRequest` with the token of the ancestor, the `instance_ref`
+of the descendant, the port, and the settings `receipts` and `remaining-hops`. The node finds the descendant as the read does
 ([`TUNNELING.md`](TUNNELING.md#descendants)).
 
 | Case | Path of the tunnel |
@@ -561,7 +560,7 @@ the token of the ancestor, the `instance_ref` of the descendant, the slot, `rece
 | G, P and C on the same node A | G to A with (token of P, ref of C). A checks the link and opens the tunnel to C. |
 | G on X; X delegated P to A; C local on A | G to X with the alias of P. X to A with its own token of P and the ref of C. X relays. |
 | P local on A; A delegated C to B | G to A. A to B with its own token of C. A relays. |
-| A chain of delegations | Relay hop by hop. `remaining_hops` limits it. |
+| A chain of delegations | Relay hop by hop. `remaining-hops` limits it. |
 
 G always got the token of P from its own gateway. So G never holds a token that its node
 does not know.
@@ -1140,7 +1139,7 @@ These are decisions for the alpha. Each one is a known limit, not a defect that 
 - **A relayed statement keeps only the last signature.** The signature of the node that
   wrote the rows is not kept, so an ancestor can show a lie only against the first node
   that it asked. Each node answers for the peers that it asks.
-- **The orphan pays each probe.** A `DescendantTunnel` costs the descendant
+- **The orphan pays each probe.** A tunnel costs the descendant
   `TUNNEL_OPEN_MU` on each leg that holds its account. Frequent probes make the life of
   the orphan shorter. Reads are paid by the called instance in the same way.
 - **A relay leg with no account is free.** A descendant below a peer has no account on a

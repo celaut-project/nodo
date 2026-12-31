@@ -240,7 +240,7 @@ every ancestor can read and reach its descendants:
 - **Read it.** `nodo statement` lists the accounts of this node and their movements, checks
   each chain, and shows the faults and the receipts kept of peers; the TUI has the same in
   its LEDGER and RECEIPTS pages.
-- **Liveness.** A statement shows money, not life. An ancestor opens a `DescendantTunnel`
+- **Liveness.** A statement shows money, not life. An ancestor opens a tunnel
   to the API of the descendant: to fake an answer, the node must run the service.
 - **Stop.** The chain of an instance ends with a `stop` row (`reason`, `leftover`). An
   orphan ends only when its MU end. Any `stop` of an orphan with MU left is the fault of
