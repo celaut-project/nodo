@@ -115,6 +115,14 @@ TABLES = {
             unlimited INTEGER NOT NULL DEFAULT 0
         )
     ''',
+    # One row: how many clients this node made, the deleted ones too (#796). It sets the
+    # proof of work of a new client, so it never goes down.
+    "client_counter": '''
+        CREATE TABLE IF NOT EXISTS client_counter (
+            id INTEGER PRIMARY KEY CHECK( id = 1 ),
+            created INTEGER NOT NULL
+        )
+    ''',
     "uri": '''
         CREATE TABLE IF NOT EXISTS uri (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

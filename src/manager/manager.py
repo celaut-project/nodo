@@ -1005,7 +1005,7 @@ def generate_client_or_pow_required(client_seed: str = "", challenge: str = "",
         return _created_client(authenticated_seed, read_binding)
 
     difficulty = current_difficulty(
-        existing_clients=sc.count_clients(),
+        existing_clients=sc.count_clients_created(),
         free_clients=work_free_clients(),
         per_step=clients_per_difficulty_step(),
     )

@@ -1041,14 +1041,14 @@ free_tier:
   # 1.0). 0.0 disables it (always charge); 0.5 means "free while the node is under half
   # load". This is how you run a node that is free until it is actually busy.
   FREE_WHILE_SCARCITY_BELOW: 0.0
-  # A client needs no proof of work while the node holds fewer clients than this
-  # (issue #361). The dev clients of the node count, and a deleted client does not.
+  # A client needs no proof of work until the node made this many clients (issue #361).
+  # The dev clients of the node count, and a deleted client too: the number never goes down.
   # GenerateClient takes no authentication -- it is how a caller gets its first
   # identity here -- so this is what stops one from being farmed. 0 means that each
   # client needs a proof of work. A larger number makes the node more welcoming and
   # more farmable.
   WORK_FREE_CLIENTS: 500
-  # How many clients there are between two increases of the difficulty, at least 1.
+  # How many new clients there are between two increases of the difficulty, at least 1.
   # After the free clients, a client costs one Blake2b zero. Each step of this many
   # clients adds one zero, and each zero is 16x the work. Above 64 zeros the node
   # gives no new client.
