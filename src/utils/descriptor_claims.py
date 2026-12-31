@@ -12,7 +12,10 @@ Rules:
 * the ``trust`` of a claim is the highest grade of its sources;
 * a claim with no source does not exist, so the last removal of a source removes it;
 * a remote id never links two different local formals that are equal to it. That would
-  make the two local formals equal. The node refuses the claim, for any source;
+  make the two local formals equal. The node refuses the claim, for any source. The
+  operator wins over reputation: if the new source is ``operator``, a claim in conflict
+  that has only the sources ``opinion`` and ``service`` loses them. A claim in conflict
+  with another source stays, and the node refuses the new claim;
 * a synonym with a derivation needs no trust. The verifier (``verify_derivation``) makes
   the second descriptor from the first one, and each pair of the derivation must be a
   pair that the node accepts. A pair that the node does not accept yet makes the claim
@@ -98,6 +101,19 @@ def _check_ids(remote_id: str, local_id: str, kind: str, source: Optional[str] =
             raise ClaimRefused(f"{name} must be a local hash: 64 characters of base 16")
 
 
+def require_local_side(remote_id: str, local_id: str) -> None:
+    """Raise ``ClaimRefused`` unless ``local_id`` is a descriptor of the local catalogue and
+    ``remote_id`` is not. For a claim that a person writes: an opinion and a derivation
+    have this check in their own path."""
+    from src.reputation_system.offchain_proof import local_formal_ids
+
+    local = local_formal_ids()
+    if local_id not in local:
+        raise ClaimRefused(f"{local_id} is not a local descriptor: it cannot be the local_id")
+    if remote_id in local:
+        raise ClaimRefused(f"{remote_id} is a local descriptor: it cannot be the remote_id")
+
+
 def equal_locals(remote_id: str, extra: Optional[tuple] = None,
                  sql: Optional[SQLConnection] = None,
                  rows: Optional[Sequence[dict]] = None) -> set:
@@ -116,12 +132,39 @@ def equal_locals(remote_id: str, extra: Optional[tuple] = None,
             if EQUAL in found or {REMOTE_SUBSET, LOCAL_SUBSET} <= found}
 
 
+def _claims_the_operator_replaces(remote_id: str, local_id: str, kind: str,
+                                  sql: SQLConnection) -> List[Tuple[str, str, List[str]]]:
+    """Give ``(local_id, kind, sources)`` of each claim that must go before the operator can
+    add this one. Empty if they are not sufficient: another claim in conflict stays."""
+    rows = sql.get_descriptor_claims_by_remote(remote_id)
+    kinds: Dict[str, set] = {}
+    for row in rows:
+        kinds.setdefault(row["local_id"], set()).add(row["kind"])
+    replaced = []
+    for other in equal_locals(remote_id, rows=rows) - {local_id}:
+        in_conflict = kinds[other] & {EQUAL}
+        if {REMOTE_SUBSET, LOCAL_SUBSET} <= kinds[other]:
+            in_conflict |= {REMOTE_SUBSET, LOCAL_SUBSET}
+        for other_kind in sorted(in_conflict):
+            names = [row["source"] for row in sql.get_descriptor_claim_sources(
+                remote_id, other, other_kind)]
+            if set(names) <= {OPINION, SERVICE}:
+                replaced.append((other, other_kind, names))
+    gone = {(other, other_kind) for other, other_kind, _ in replaced}
+    stay = [row for row in rows if (row["local_id"], row["kind"]) not in gone]
+    if equal_locals(remote_id, (local_id, kind), rows=stay) - {local_id}:
+        return []
+    return replaced
+
+
 def add_claim(remote_id: str, local_id: str, kind: str, source: str,
               note: Optional[str] = None, reputation: Optional[float] = None,
               sql: Optional[SQLConnection] = None, retry: bool = True) -> dict:
     """Add a claim with one source, or add the source to a claim that exists. Give the
     claim with its new ``trust``. Raise ``ClaimRefused`` if the claim is not valid, or
-    if it would make two local formals equal. A refused claim changes nothing.
+    if it would make two local formals equal. A refused claim changes nothing. A claim of
+    the operator first removes the claims in conflict that have only the sources
+    ``opinion`` and ``service``, with the cascade.
     A new claim can end the wait of a derivation, so this function calls
     ``retry_waiting`` at the end, unless ``retry`` is false."""
     _check_ids(remote_id, local_id, kind, source)
@@ -129,10 +172,16 @@ def add_claim(remote_id: str, local_id: str, kind: str, source: str,
     with _LOCK:
         after = equal_locals(remote_id, (local_id, kind), sql)
         others = after - {local_id}
-        if local_id in after and others:
+        replaced = []
+        if local_id in after and others and source == OPERATOR:
+            replaced = _claims_the_operator_replaces(remote_id, local_id, kind, sql)
+        if local_id in after and others and not replaced:
             raise ClaimRefused(
                 f"{remote_id} is equal to {sorted(others)[0]}: it cannot be equal to "
                 f"{local_id} too")
+        for other, other_kind, names in replaced:
+            for name in names:
+                _remove_source(remote_id, other, other_kind, name, sql)
         grade = GRADE_OF_SOURCE[source]
         if not sql.insert_descriptor_claim(remote_id, local_id, kind, grade, reputation):
             raise ClaimRefused("the claim could not be stored")
@@ -140,6 +189,9 @@ def add_claim(remote_id: str, local_id: str, kind: str, source: str,
             _drop_if_empty(remote_id, local_id, kind, sql)
             raise ClaimRefused("the source could not be stored")
         claim = _refresh(remote_id, local_id, kind, reputation, sql)
+        if replaced:
+            # After the new claim is stored: the cascade verifies derivations again.
+            cascade([(remote_id, other, other_kind) for other, other_kind, _ in replaced], sql)
         if retry:
             retry_waiting(sql)
         return claim

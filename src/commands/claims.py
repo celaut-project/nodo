@@ -10,7 +10,9 @@ Four subcommands:
 
 - ``nodo claims list [--json]`` shows the three tables. It reads only.
 - ``nodo claims accept <remote_id> <local_id> --kind <kind> [--note TEXT]`` marks a
-  claim as ``root``. The source is ``operator``.
+  claim as ``root``. The source is ``operator``. ``local_id`` must be a descriptor of the
+  local catalogue, and ``remote_id`` must not. If the remote id is equal to another local
+  one only by reputation, that claim is removed and this one takes its place.
 - ``nodo claims remove <remote_id> <local_id> --kind <kind>`` removes the ``operator``
   source. If the claim has no other source, the node removes it and starts the cascade.
 - ``nodo claims publish <first> <second> --type synonym|subset --amount TOKENS [--against]``
@@ -169,6 +171,7 @@ def _accept(argv: List[str], as_json: bool) -> bool:
     try:
         remote_id, local_id, kind = _ids_and_kind(argv)
         note = _take_value(argv, "--note")
+        descriptor_claims.require_local_side(remote_id, local_id)
         claim = descriptor_claims.add_claim(
             remote_id, local_id, kind, descriptor_claims.OPERATOR, note=note)
     except (ValueError, descriptor_claims.ClaimRefused) as e:
