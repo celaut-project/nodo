@@ -314,11 +314,16 @@ Three more facts:
   for each resource. It pays nothing while the node stays free; once the node crosses
   the threshold its multiplier may rise to the ceiling over 1x, and no further. Its
   balance is funded for that ceiling (see "Free node" below).
-- **Only the multiplier is bounded.** A change of the base prices (`RAM_MU_PER_GIB_HOUR`
-  and the others) reaches a running instance in full.
+- **The bound is on the price, not only on the multiplier.** The row also keeps the base
+  prices of the launch (`RAM_MU_PER_GIB_HOUR` of its architecture, `CPU_MU_PER_VCPU_HOUR`,
+  `DISK_MU_PER_GIB_HOUR` and `KEPT_STATE_MU_PER_GIB_HOUR`), and the ceiling uses them
+  (#985). When you raise a base price, a running instance pays the new price only up to its
+  ceiling. When you lower one, it pays the new price. An instance with no bound pays the
+  base prices of now.
 - **A row with no recorded launch price or bound is not bounded** (a dev instance). It is
   charged at the current load. An instance that a peer runs for you (delegated) is charged
-  by this node at the multipliers of its launch for its whole life (#577): a fixed price,
+  by this node at the multipliers of its launch for its whole life (#577), and at most at
+  the base prices of its launch: a price that never rises,
   which the quote of this node states as bounded with `v = 0`.
 
 The clamp is in `execution_cost.maintenance_charge_mu`, not in the maintenance loop. The

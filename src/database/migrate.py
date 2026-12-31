@@ -181,6 +181,10 @@ TABLES = {
     #
     # launch_cpu_bp, launch_mem_bp and launch_disk_bp are the scarcity multiplier of
     # each resource at the moment the instance launched, in basis points (10000 is 1x).
+    # launch_*_rate_mu are the rates of `pricing` at that moment, in MU per unit-hour: the
+    # memory rate of the architecture of the instance, the CPU, the disk, and the disk of a
+    # hibernated instance (kept-state). The bound is on the price, which is rate times
+    # multiplier, so a change of `pricing` does not move the ceiling (#985).
     # launch_volatility and launch_period_seconds are the price bound of the launch
     # (#636): v and T. The tick holds its charge to launch_*_bp * (1 + v)^k, where k is
     # the period since `launched_at`, and it should not have to re-derive a load or a
@@ -212,6 +216,10 @@ TABLES = {
             launch_cpu_bp INTEGER DEFAULT NULL,
             launch_mem_bp INTEGER DEFAULT NULL,
             launch_disk_bp INTEGER DEFAULT NULL,
+            launch_cpu_rate_mu INTEGER DEFAULT NULL,
+            launch_mem_rate_mu INTEGER DEFAULT NULL,
+            launch_disk_rate_mu INTEGER DEFAULT NULL,
+            launch_kept_state_rate_mu INTEGER DEFAULT NULL,
             launch_volatility REAL DEFAULT NULL,
             launch_period_seconds INTEGER DEFAULT NULL,
             max_disk_space INTEGER DEFAULT NULL,
@@ -335,6 +343,10 @@ TABLES = {
             launch_cpu_bp INTEGER DEFAULT NULL,
             launch_mem_bp INTEGER DEFAULT NULL,
             launch_disk_bp INTEGER DEFAULT NULL,
+            launch_cpu_rate_mu INTEGER DEFAULT NULL,
+            launch_mem_rate_mu INTEGER DEFAULT NULL,
+            launch_disk_rate_mu INTEGER DEFAULT NULL,
+            launch_kept_state_rate_mu INTEGER DEFAULT NULL,
             charged_until REAL DEFAULT NULL,
             launched_at DATETIME DEFAULT NULL,
             killed_at DATETIME DEFAULT NULL,

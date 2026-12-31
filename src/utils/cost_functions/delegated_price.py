@@ -32,7 +32,7 @@ from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
 from src.utils.config import ConfigManager
 from src.utils.cost_functions.execution_cost import (
-    build_charge_mu, charge_at_launch_price, launch_price_bp, system_scarcity,
+    build_charge_mu, charge_at_launch_price, launch_price_bp, launch_rates, system_scarcity,
 )
 from src.utils.cost_functions.generate_estimated_cost import _service_hash_or_none
 from src.utils.cost_functions.start_funding import initial_children_mu
@@ -131,12 +131,13 @@ def priced_shape(
     ``cpu_quota``), the same at the start (``base_*``, which the resources that the peer
     shows are measured from, ``maintain.measured_shape``), the most that it is charged for
     (``max_*``), the architecture that selects the memory price and the multipliers of
-    the launch (``launch_bp``). Empty without the service.
+    the launch (``launch_bp``) and its rates (``launch_rates``). Empty without the service.
     """
     if service is None:
         return {}
     start, most = billable_shapes(quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)), service_id, service)
-    shape = {"arch": arch, "launch_bp": launch_price_bp(system_scarcity())}
+    shape = {"arch": arch, "launch_bp": launch_price_bp(system_scarcity()),
+             "launch_rates": launch_rates(arch)}
     for key in ("mem_limit", "disk_space", "cpu_period", "cpu_quota"):
         shape[key] = shape[f"base_{key}"] = int(getattr(start, key))
         shape[f"max_{key}"] = int(getattr(most, key))
