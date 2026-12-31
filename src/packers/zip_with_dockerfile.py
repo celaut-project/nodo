@@ -52,7 +52,7 @@ from src.utils.shared_filesystems import (
     declarations_for_filesystem,
     require_room_for_the_image,
 )
-from src.utils import service_canonical
+from src.utils import service_canonical, service_lists
 from src.utils.verify import calculate_hashes_by_stream
 from src.utils.config import ConfigManager
 from src.manager.resources import IOBigData
@@ -764,7 +764,9 @@ class ZipContainerPacker:
             def recursive_parsing(directory: str) -> celaut.Service.Container.Filesystem:
                 host_dir = CACHE + self.aux_id + "/filesystem"
                 filesystem = celaut.Service.Container.Filesystem()
-                for b_name in os.listdir(host_dir + directory):
+                # Sorted by the bytes of the name (contract/celaut.proto): the order of the
+                # file system must not change the id.
+                for b_name in sorted(os.listdir(host_dir + directory), key=os.fsencode):
                     if b_name == '.wh..wh..opq':
                         # https://github.com/opencontainers/image-spec/blob/master/layer.md#opaque-whiteout
                         continue
@@ -1023,6 +1025,8 @@ class ZipContainerPacker:
             })
             self._parse_slot_policies(item, slot)
             self.service.api.slot.append(slot)
+        service_lists.check_ports(self.service.api.slot, "service.json api")
+        self.service.api.slot.sort(key=lambda slot: slot.port)
 
     def _parse_slot_policies(self, item, slot):
         """The ``policies`` object of an api slot -> the policies of the slot (#669).

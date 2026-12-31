@@ -12,7 +12,8 @@ from src.gateway.client_gate import (
     END, Caller, next_message_skipping, read_caller, refuse_late_client,
     require_valid_bibliography)
 from src.gateway.utils import save_service
-from src.utils import block_receive, logger as log, receive_limits, service_canonical, start_ref
+from src.utils import block_receive, logger as log, receive_limits, service_canonical, \
+    service_lists, start_ref
 from src.utils.bee_client import BeeClient, Buffer, Dir, StreamControl
 from src.utils.hashing import get_configured_hash_id
 from src.utils.partial_service import is_partial
@@ -151,6 +152,8 @@ class AbstractInputServiceIterable:
             service_canonical.enforce_spec_path(
                 r.dir, f"The service {self.service_hash} that came with the request")
             service_canonical.enforce_bibliography_path(
+                r.dir, f"The service {self.service_hash} that came with the request")
+            service_lists.check_service_path(
                 r.dir, f"The service {self.service_hash} that came with the request")
 
         self.service_saved = save_service(

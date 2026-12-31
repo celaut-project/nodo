@@ -22,7 +22,7 @@ from protos import celaut_pb2
 from protos import registry_pb2
 from src.utils.config import ConfigManager
 from src.utils.container_filesystem import load_container_filesystem, filesystem_hash_types
-from src.utils import keyvalue
+from src.utils import keyvalue, service_lists
 from src.utils.filesystem_xattrs import (
     FilesystemNodeMetadata,
     READ_MODE_RO,
@@ -1649,6 +1649,8 @@ def build(
     os.chmod(rootfs_dir, 0o700)
 
     fs = load_container_filesystem(service)
+    service_lists.check_ports(service.api.slot)
+    service_lists.check_names(fs)
     # What the tree's pointers inherit: nothing when the filesystem is inline in
     # the spec, the filesystem pointer's own types when it is a block of its own.
     fs_hash_types = filesystem_hash_types(service)

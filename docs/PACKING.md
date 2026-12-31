@@ -1168,7 +1168,7 @@ A service with no declaration (`false`, or one that was packed before the notice
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `port` | int | Yes | Port number the service listens on |
+| `port` | int | Yes | Port number the service listens on. Two entries cannot have the same port: the packer refuses them. The packer sorts the slots by port |
 | `transport` | string or array | No | The transport of the port: `tcp` (the default) or `udp`. A name that the node does not know fails the pack |
 | `protocol` | array or object | No | The protocol above the transport, in one of the two forms below. If it is absent, the slot says only its transport |
 | `protocol_stack` | array of protocol descriptors | No | The protocol layers of the slot, bottom layer first. Each entry has one of the two forms below, as in a network's `protocol_stack`. Use it when some of the layers are not in the catalogue. A slot declares `protocol` or `protocol_stack`, not both |

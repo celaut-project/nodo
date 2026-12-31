@@ -251,7 +251,10 @@ def test_an_import_of_inline_texts_stores_them_as_blocks(tmp_path, block_dir, mo
             (partial_service, "REGISTRY", registry), (partial_service, "BLOCKDIR", block_dir)):
         monkeypatch.setattr(module, name, value)
     service = _service(_text("a"), _text("b"))
-    built = _multiblock(service, b"\x0a\x00" * 200_000)
+    tree = pb.Service.Container.Filesystem()  # Each name is there one time (#1000).
+    for number in range(30_000):
+        tree.branch.add(name=f"file-{number:05}")
+    built = _multiblock(service, tree.SerializeToString())
     spec = get_configured_hash_spec()
     service_id = import_bee._compute_service_hash(built, spec)
     record = registry_pb2.Metadata(hashtag=registry_pb2.Metadata.HashTag(

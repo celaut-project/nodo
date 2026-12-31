@@ -211,9 +211,7 @@ def _populate_dependency(target, value: Any, blocks: descriptor_blocks.NestedBlo
         for h in calculate_hashes_by_stream(nested.expanded(target.service)):
             if h.type not in known:
                 target.hash.append(h)
-        ordered = sorted(target.hash, key=lambda h: bytes(h.type))
-        del target.hash[:]
-        target.hash.extend(ordered)
+    target.hash.sort(key=lambda h: bytes(h.type))
     # Where to get the service is a list of sources (Policy) in the contract, with a
     # location. A flag with no location cannot be written.
     if flags.get("on_filesystem"):
