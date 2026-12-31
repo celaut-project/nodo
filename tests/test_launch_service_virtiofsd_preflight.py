@@ -39,6 +39,8 @@ class VirtiofsdPreflightTests(unittest.TestCase):
 
             patched(mod, "declarations_for_service", return_value=declarations)
             require = patched(mod.virtiofsd, "require_usable", side_effect=require_side_effect)
+            # The mount of a share needs root or the installed helper (#970).
+            patched(mod.share_images, "require_mountable")
             patched(mod, "service_requires_parent_colocation",
                     return_value=any(d.guest for d in declarations))
             patched(mod, "authorize_shares", return_value=[])

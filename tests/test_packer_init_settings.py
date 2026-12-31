@@ -67,7 +67,8 @@ class PackedInitSettingsTests(unittest.TestCase):
     def test_config_file_notice_and_a_share(self):
         _, declarations = self._check(
             policies.CONFIG_FILE, policies.NOTICE, config_file=True, notice=True,
-            shared_filesystems=[{"path": "/data", "role": "shared"}])
+            shared_filesystems=[{"path": "/data", "role": "shared", "size": 1048576}],
+            resources={"at_init": {"disk_space": 2097152}})
         self.assertEqual([d.path for d in declarations], ["/data"])
 
 

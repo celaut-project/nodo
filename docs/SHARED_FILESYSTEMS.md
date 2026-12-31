@@ -197,7 +197,7 @@ none of its descendants have shares:
 
 ```
 # coordinator (the parent)
-/data       role=shared, tag=hdfs-data, env=HDFS_CLUSTER
+/data       role=shared, tag=hdfs-data, env=HDFS_CLUSTER, size=1073741824
 
 # namenode + N datanodes (its children)
 /mnt/hdfs   role=guest,  tag=hdfs-data, env=HDFS_CLUSTER, access=rw
