@@ -13,6 +13,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from src.reputation_system.contracts.ergo import locator, opinion_types, peers as ergo_peers
+from src.reputation_system.contracts.ergo import utils as ergo_utils
 from src.reputation_system.contracts.ergo.proof_box import object_key
 from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
 from src.utils.peer_gossip import signer_of
@@ -84,7 +85,7 @@ class Chain:
                 patch.object(ergo_peers, "explorer_api_url", return_value="http://explorer"), \
                 patch.object(ergo_peers, "proof_standing",
                              side_effect=lambda url, proof, deadline=None:
-                             MagicMock(burned_nanoerg=standing(proof))), \
+                             MagicMock(contract_nanoerg=standing(proof))), \
                 patch.object(ergo_peers, "fetch_peer", side_effect=self.fetch):
             return ergo_peers.well_reputed_peers(limit, deadline, exclude, accept=accept)
 
@@ -320,3 +321,59 @@ def test_a_claim_that_the_caller_refuses_is_not_returned_and_the_next_one_is_tri
 def test_the_read_stops_at_the_deadline():
     chain = Chain([box(1)])
     assert chain.read(deadline=time.monotonic() - 1) == [] and chain.fetched == []
+
+
+# ----- the ERG of a proof with no opinion about a peer (issue #787) ----------------------
+
+def _new_node_proof(locked, tree=REPUTATION_PROOF_ERGO_TREE):
+    """The boxes of the proof of a node with no peers: one token in each of its two locators,
+    and the rest of the supply, with the ERG of ``nodo reputation lock``, in the reserve box
+    (R5 is the proof token id). ``tree`` is where the reserve box is."""
+    proof = "a1" * 32
+    found = [box(1, ip=ip, proof=proof) for ip in ("8.8.8.8", "1.1.1.1")]
+    for one in found:
+        one["value"] = ERG // 1000
+    reserve = boxes.proof_box(
+        r4=opinion_types.CELAUT_NODE_R4, r5=bytes.fromhex(proof), r6=boxes.R6_FALSE_FALSE,
+        r8=boxes.BOOLEAN_TRUE, r9=b"", token=proof, amount=10 ** 9 - 2, ergo_tree=tree,
+        box_id="reserve")
+    reserve["value"] = locked
+    return proof, found, [reserve] + found
+
+
+def _read_with_real_standing(found, proof_boxes):
+    chain = Chain(found)
+    with patch.object(ergo_peers, "_opinion_boxes", return_value=iter(found)), \
+            patch.object(ergo_peers, "explorer_api_url", return_value="http://explorer"), \
+            patch.object(ergo_utils, "iter_unspent_boxes_by_token",
+                         side_effect=lambda *a, **k: iter(proof_boxes)), \
+            patch.object(ergo_peers, "fetch_peer", side_effect=chain.fetch):
+        return ergo_peers.well_reputed_peers(10, FAR)
+
+
+def test_the_erg_of_a_node_with_no_peers_is_behind_no_opinion():
+    # 0.102 ERG at the contract, and 2 / 10^9 of it (0 nanoERG) behind the opinions.
+    proof, _, proof_boxes = _new_node_proof(ERG // 10)
+    with patch.object(ergo_utils, "iter_unspent_boxes_by_token",
+                      side_effect=lambda *a, **k: iter(proof_boxes)):
+        standing = ergo_utils.proof_standing("http://explorer", proof)
+    assert (standing.assigned_amount, standing.reserved_amount) == (2, 10 ** 9 - 2)
+    assert standing.contract_nanoerg == 102 * ERG // 1000
+    assert standing.burned_nanoerg == 0
+
+
+def test_a_node_with_no_opinion_about_a_peer_is_found():
+    _, found, proof_boxes = _new_node_proof(ERG // 10)
+    assert signers(_read_with_real_standing(found, proof_boxes)) == [
+        signer_of(signed_peer(identity_index=1))]
+
+
+def test_a_node_with_no_opinion_and_too_little_erg_is_not_found():
+    # 0.09 ERG in the reserve and 0.002 ERG in the locators: less than 0.1 ERG.
+    _, found, proof_boxes = _new_node_proof(9 * ERG // 100)
+    assert _read_with_real_standing(found, proof_boxes) == []
+
+
+def test_erg_that_is_not_at_the_contract_does_not_pass_the_filter():
+    _, found, proof_boxes = _new_node_proof(10 * ERG, tree="0008cd" + "33" * 33)
+    assert _read_with_real_standing(found, proof_boxes) == []

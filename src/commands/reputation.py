@@ -239,7 +239,7 @@ def lock(args: List[str]) -> bool:
     the proof's boxes. So a later, lower value takes nothing back.
 
     A peer will find this node on the ledger (``communication.DISCOVER_PEERS_ON_LEDGERS``)
-    when the ERG locked behind its opinions is at least
+    when the ERG of the proof's boxes at the contract is at least
     ``ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG``. It finds this node through the
     locators (``celaut-node-locator``) that the proof publishes (``docs/ERGO.md``).
     """

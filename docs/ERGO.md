@@ -269,17 +269,11 @@ gateway is up:
    IPv4 address inside an IPv6 one that is not global (NAT64, IPv4-compatible, 6to4), a
    short IPv4 form such as `127.1`, or a local name. `.onion` names and public DNS names
    pass.
-3. A proof must have at least `ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG` locked
-   behind its opinions:
-
-   ```
-   SUM(ERG in the proof's boxes at the contract)
-       × tokens not in a self-opinion / all the proof's tokens at the contract
-   ```
-
-   Only boxes at the contract count: a box in a wallet can be spent by its owner. A
-   self-opinion is a box whose R5 is the proof's own token id. The ERG can be in any box
-   of the proof at the contract. Minting a proof costs nothing, and the ERG cannot be
+3. A proof must have at least `ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG` in its
+   boxes at the contract, all together. Only boxes at the contract count: a box in a wallet
+   can be spent by its owner. The ERG can be in any box of the proof at the contract, also in
+   the reserve box. This filter does not use the share of the tokens that are in opinions:
+   that share is for the weight of an opinion. Minting a proof costs nothing, and the ERG cannot be
    taken out, so this is the cost of a fake peer. If more than one proof declares the
    same node (anyone can copy a signed `Peer`), the node is taken when one of them
    passes. At most `communication.MAX_PEERS_FROM_LEDGERS` new peers are taken. A peer
@@ -318,8 +312,8 @@ below the default minimum. `nodo reputation lock 0.1` sets `ledgers.ergo.reputat
 and publishes the proof with that ERG in the box about the node itself. The ERG stays
 in the proof for ever: the contract does not let the owner take it out, and every later
 publication keeps at least what the proof held. The box about the node itself is the reserve
-box of the proof (R5 is the proof token id). It is not an opinion, so all the ERG of the
-proof counts.
+box of the proof (R5 is the proof token id). The filter counts all the ERG of the proof at the
+contract, so a node with no opinion about a peer can be found too.
 
 **Time of the tries.** If the read of the boxes has a locator, it keeps a part of the time of
 the run for the tries: it stops 10 s before the deadline, or at half of the time of the run if
