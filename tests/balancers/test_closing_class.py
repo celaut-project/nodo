@@ -145,9 +145,19 @@ class TheSortTests(unittest.TestCase):
             "unbounded-stays": _cost(bounded=False),
             "bounded-stops": _cost(on_close="stop", closes_at=INSIDE),
         }
-        with mock.patch.object(sorter, "prices") as prices:
-            prices.return_value.price_bounded = True
-            self.assertEqual(self._order(candidates), ["bounded-stops", "unbounded-stays"])
+        self.assertEqual(self._order(candidates), ["bounded-stops", "unbounded-stays"])
+
+    def test_the_price_bound_class_of_the_local_node_is_the_one_of_its_quote(self):
+        bounded_local = {
+            "peer-stays": _cost(bounded=False),
+            "local": _cost(on_close="stop", closes_at=INSIDE),
+        }
+        self.assertEqual(self._order(bounded_local), ["local", "peer-stays"])
+        unbounded_local = {
+            "local": _cost(bounded=False),
+            "peer-stops": _cost(on_close="stop", closes_at=INSIDE),
+        }
+        self.assertEqual(self._order(unbounded_local), ["peer-stops", "local"])
 
     def test_the_whole_order_across_classes(self):
         candidates = {

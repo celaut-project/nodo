@@ -16,7 +16,7 @@ from src.utils.cost_functions.volatility_cost_normalization import volatility_co
 from src.utils.config import ConfigManager
 from src.utils.utils import from_amount
 from src.utils.logger import LOGGER as logger
-from src.utils.monetary import HOUR_SECONDS, format_mu, prices
+from src.utils.monetary import HOUR_SECONDS, format_mu
 from src.database.sql_connection import LOCAL_PEER_ID
 from src.utils.short_key import short_key
 
@@ -182,12 +182,10 @@ def estimated_cost_sorter(
         )
         return candidate_score
 
-    def _is_bounded(peer_id: str, estimated_cost: celaut_pb2.EstimatedCost) -> bool:
-        """Whether the candidate promises a price bound (#636). The local node is bounded
-        iff ``pricing.PRICE_BOUNDED`` is true; a peer, iff its quote says so."""
-        if peer_id == 'local':
-            return bool(prices().price_bounded)
-        from src.utils.cost_functions import price_bound
+    def _is_bounded(estimated_cost: celaut_pb2.EstimatedCost) -> bool:
+        """Whether the quote of the candidate promises a price bound (#636). The quote of
+        the local node also: with an accepted offer it has the bound of the offer, which
+        can be different from the configuration of now (#987)."""
         return price_bound.of_quote(estimated_cost) is not None
 
     def _interruption(peer_id: str, estimated_cost: celaut_pb2.EstimatedCost) -> int:
@@ -207,7 +205,7 @@ def estimated_cost_sorter(
         sorted(
             estimated_costs.items(),
             key=lambda item: (
-                _is_bounded(item[0], item[1]),
+                _is_bounded(item[1]),
                 -_interruption(item[0], item[1]),
                 __compute_score(item[0], item[1]),
             ),

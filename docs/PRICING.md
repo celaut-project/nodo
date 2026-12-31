@@ -283,8 +283,9 @@ config or the price history of a later moment, so the ceiling of an instance doe
 move during its life.
 
 - `pricing.PRICE_BOUNDED: false` promises nothing: the row stores NULL, and the price of a
-  running instance follows the load up to `SCARCITY_MAX_MULTIPLIER`. Peers rank such a
-  node after the bounded ones.
+  running instance follows the load up to `SCARCITY_MAX_MULTIPLIER`. Nodes rank
+  such a quote after the bounded ones. A node ranks itself by its own quote too, so the
+  start of an accepted offer has the bound of the offer, not the one of the present config.
 - `PRICE_VOLATILITY: 0` fixes the multiplier for the life of the instance.
 - `PRICE_VOLATILITY_PERIOD_HOURS: 0` is one period for the whole life. With
   `PRICE_VOLATILITY: 1.0` it is the old `MAX_PRICE_VOLATILITY: 2.0`.
