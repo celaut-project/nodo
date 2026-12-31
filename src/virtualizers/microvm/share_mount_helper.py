@@ -124,7 +124,9 @@ def _recorded_base() -> str:
 def main(argv: "list[str]") -> None:
     base = None
     # The installed copy takes no base from its caller: its caller is not root.
-    if argv[:1] == ["--base"] and os.path.realpath(__file__) != INSTALLED_PATH:
+    # Both paths are resolved: /usr/local can be a symbolic link.
+    installed = os.path.realpath(__file__) == os.path.realpath(INSTALLED_PATH)
+    if argv[:1] == ["--base"] and not installed:
         base, argv = argv[1], argv[2:]
     base = base or _recorded_base()
     if argv == ["check"]:

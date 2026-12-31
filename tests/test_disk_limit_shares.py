@@ -2,6 +2,7 @@
 
 import os
 import sqlite3
+import tempfile
 import unittest
 from unittest import mock
 
@@ -133,6 +134,25 @@ class ShareMountHelperTests(unittest.TestCase):
     def test_a_base_with_a_link_in_it_is_refused(self):
         with self.assertRaises(SystemExit):
             share_mount_helper.main(["--base", "relative/path", "check"])
+
+    def test_the_installed_copy_takes_no_base_when_its_path_has_a_link(self):
+        # /usr/local is a symbolic link on some hosts (#1013).
+        with tempfile.TemporaryDirectory() as tmp:
+            os.mkdir(os.path.join(tmp, "real"))
+            os.symlink("real", os.path.join(tmp, "local"))
+            installed = os.path.join(tmp, "local", "share-mount")
+            with open(installed, "w", encoding="utf-8"):
+                pass
+            for run_as in (installed, os.path.join(tmp, "real", "share-mount")):
+                with self.subTest(run_as=run_as), \
+                        mock.patch.object(share_mount_helper, "INSTALLED_PATH", installed), \
+                        mock.patch.object(share_mount_helper, "__file__", run_as), \
+                        mock.patch.object(share_mount_helper, "_recorded_base",
+                                          return_value="/recorded"), \
+                        mock.patch.object(share_mount_helper, "_open_path") as opened, \
+                        self.assertRaisesRegex(SystemExit, "usage"):
+                    share_mount_helper.main(["--base", tmp, "check"])
+                opened.assert_not_called()
 
 
 if __name__ == "__main__":
