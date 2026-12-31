@@ -43,7 +43,9 @@ from typing import Dict, Optional
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER
-from src.utils.peer_address import acceptable_address  # noqa: F401 (also read from here)
+from src.utils.peer_address import (  # noqa: F401 (also read from here)
+    acceptable_address, address_to_connect,
+)
 from src.utils.peer_gossip import content_of, signer_of, gossip_limit, relayable_peer
 from src.utils.short_key import short_key
 
@@ -65,18 +67,20 @@ class DiscoveryResult:
     errors: Dict[str, str] = field(default_factory=dict)
 
 
-def acceptable_claim(peer, own_key: str) -> bool:
+def acceptable_claim(peer, own_key: str, deadline: Optional[float] = None) -> bool:
     """Whether a ``Signed`` Peer from a ledger may be given to ``add_peer_instance``.
 
     Intact and with an address that has not expired (``relayable_peer``), not this node,
-    and every address global (see :func:`acceptable_address`).
+    and every address global (see :func:`acceptable_address`). A DNS name is resolved, and
+    each answer must be global too (:func:`address_to_connect`). ``deadline`` is a
+    ``time.monotonic()`` value for all the lookups together.
     """
     if not relayable_peer(peer, signer_of(peer)):
         return False
     if signer_of(peer).lower() == own_key:
         return False
     content = content_of(peer)
-    return all(acceptable_address(uri.ip) for uri in content.uri)
+    return all(address_to_connect(uri.ip, deadline) is not None for uri in content.uri)
 
 
 class Introduction(Enum):
@@ -174,9 +178,8 @@ def discover_peers_from_ledgers(
         introduce = bool(config.get("communication.SELF_ANNOUNCE_TO_CONNECTING_PEERS", True))
 
         def accept(peer) -> bool:
-            # Local and cheap, so the reader runs it before it reads the ERG of a proof:
-            # a claim that cannot be used takes no request and no slot.
-            return acceptable_claim(peer, own_key)
+            # A claim that cannot be used takes no slot.
+            return acceptable_claim(peer, own_key, deadline)
 
         for ledger, reader in _peer_readers().items():
             remaining = limit - result.added
@@ -193,7 +196,7 @@ def discover_peers_from_ledgers(
                     break
                 result.found += 1
                 try:
-                    if not acceptable_claim(peer, own_key):
+                    if not acceptable_claim(peer, own_key, deadline):
                         result.refused += 1
                         LOGGER(f"[ledger-discovery] refused {short_key(signer_of(peer))} from {ledger}: "
                                "not intact, expired, this node, or an address that is not global.")

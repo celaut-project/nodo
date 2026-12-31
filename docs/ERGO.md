@@ -284,7 +284,13 @@ gateway is up:
    same node (anyone can copy a signed `Peer`), the node is taken when one of them
    passes. At most `communication.MAX_PEERS_FROM_LEDGERS` new peers are taken. A peer
    that the node already has costs no request.
-4. The node connects to the address, checks the certificate of the channel, and asks
+4. If the address is a DNS name, the node resolves it (5 s at most). It refuses the name if
+   it does not resolve, or if one of the answers is not global. It connects to the first
+   answer and not to the name, so a DNS that changes its answer has no effect here. The DNS
+   names in the `Peer` get the same check before the node registers it. Later connections
+   to a registered peer use the name again, with no check of the answer. In hidden mode the
+   node resolves no name: the Tor exit does it.
+   The node connects to the address, checks the certificate of the channel, and asks
    `GetPeerInfo`. It takes the `Peer` only if its signer is the object of the locator (the
    same key as the certificate) and its signature verifies. A `Peer` with no key is
    refused. A false or an old locator costs one try, and stops no other: the next locator

@@ -267,8 +267,8 @@ def test_fetch_connects_with_the_target_of_the_locator_and_closes_the_channel_on
     with patch("src.identity.grpc_transport.channel_and_peer_id", return_value=(channel, "k")) as dial, \
             patch("src.manager.manager.mint_client_id_on_channel", side_effect=RuntimeError("down")):
         with pytest.raises(RuntimeError):
-            ergo_peers.fetch_peer(locator.Locator("2001:db8::1", PATH, 40001), b"")
-    dial.assert_called_once_with("[2001:db8::1]:40001", timeout=None)
+            ergo_peers.fetch_peer(locator.Locator("2001:4860:4860::8888", PATH, 40001), b"")
+    dial.assert_called_once_with("[2001:4860:4860::8888]:40001", timeout=None)
     assert channel.close.called
 
 

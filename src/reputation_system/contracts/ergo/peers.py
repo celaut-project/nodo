@@ -52,7 +52,7 @@ from src.reputation_system.contracts.ergo.utils import explorer_api_url, proof_s
 from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER as logger
-from src.utils.peer_address import acceptable_address
+from src.utils.peer_address import acceptable_address, address_to_connect
 
 NANOERG_PER_ERG = 10 ** 9
 DEFAULT_MIN_LOCKED_ERG = "0.1"
@@ -104,16 +104,22 @@ def fetch_peer(
     object of the locator (``expected_key`` is the key of the object), and the certificate of
     the channel holds that key too, and its signature verifies. Raises when the address
     does not answer: the caller counts it as one try. ``deadline`` is a
-    ``time.monotonic()`` value for the read of the certificate and the calls together.
+    ``time.monotonic()`` value for the lookup of a DNS name, the read of the certificate and
+    the calls together. A DNS name is resolved first, and the connection goes to the address
+    that was checked (``peer_address.address_to_connect``).
     """
     from src.identity.grpc_transport import channel_and_peer_id
     from src.manager.manager import mint_client_id_on_channel, verified_peer_public_key
     from src.utils.bee_client import BeeClient
 
+    address = address_to_connect(found.ip, deadline)
+    if address is None:
+        raise ConnectionError("the name does not resolve, or not only to public addresses")
     # The read of the certificate keeps the backend's own timeout, not the 10 s of a call: a
     # first circuit of Tor is slow. The time that stays bounds it.
     time_left = None if deadline is None else deadline - time.monotonic()
-    channel, certificate_peer_id = channel_and_peer_id(locators.target(found), timeout=time_left)
+    channel, certificate_peer_id = channel_and_peer_id(
+        locators.target(found._replace(ip=address)), timeout=time_left)
     try:
         client_id = mint_client_id_on_channel(
             channel, timeout=RPC_TIMEOUT_SECONDS, deadline=deadline)
