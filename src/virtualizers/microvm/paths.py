@@ -12,6 +12,7 @@ no single place to read the layout off.
       runtime/                 one <vmachine_id>.json per VM, plus <vmachine_id>/ per VM
       failures/                runtime dirs kept for debugging on a failed launch
       shared_fs/               virtiofs share trees
+      build_locks/             one empty lock file per service and architecture
 """
 from pathlib import Path
 from typing import Optional
@@ -24,7 +25,7 @@ env_manager = ConfigManager()
 FAMILY_DIR_NAME = "microvm"
 
 # Names directly under the family root that are not service bundles.
-NON_BUNDLE_ENTRIES = frozenset({"runtime", "failures", "shared_fs"})
+NON_BUNDLE_ENTRIES = frozenset({"runtime", "failures", "shared_fs", "build_locks"})
 
 
 def cache_root() -> str:
@@ -79,6 +80,10 @@ def runtime_state_file(vmachine_id: str) -> Path:
 
 def failures_root() -> Path:
     return family_root() / "failures"
+
+
+def build_locks_root() -> Path:
+    return family_root() / "build_locks"
 
 
 def shared_fs_root() -> Path:
