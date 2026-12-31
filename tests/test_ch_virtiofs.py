@@ -579,6 +579,45 @@ class VirtiofsTeardownTest(unittest.TestCase):
                 )
             self.assertFalse(vf.share_state_dir(base, sid).exists())
 
+    def _attach_external(self, base, sock, host_dir, keep=False):
+        # A guest of a rundev sandbox (#995): its share has no exporter that joins.
+        guest = vf.mount_for(
+            _ref(share_id="e" * 64), base, exported=False, host_dir=str(host_dir))
+        return vf.attach_virtiofs_backends(
+            [guest], "vm-child", base_dir=base, socket_dir=sock, virtiofsd_binary="x",
+            spawn_fn=lambda cmd, log_path: 4242, pid_alive_fn=lambda pid: False,
+            kill_fn=lambda pid: None, keep=keep)
+
+    def test_a_guest_with_a_developer_directory_wakes(self):
+        for state_is_lost in (False, True):
+            with self.subTest(state_is_lost=state_is_lost), \
+                    tempfile.TemporaryDirectory() as base, \
+                    tempfile.TemporaryDirectory() as sock, \
+                    tempfile.TemporaryDirectory() as developer:
+                (Path(developer) / "data").write_text("kept")
+                _args, mounts = self._attach_external(base, sock, developer)
+                vf.hibernate_virtiofs_for_vm(
+                    "vm-child", mounts, base_dir=base, kill_fn=lambda pid: None)
+                if state_is_lost:
+                    vf.share_state_path(base, "e" * 64).unlink()
+                _args, state = self._attach_external(base, sock, developer, keep=True)
+                self.assertEqual(state[0]["host_dir"], developer)
+                self.assertEqual(vf.share_users(base, "e" * 64), 1)
+                self.assertEqual((Path(developer) / "data").read_text(), "kept")
+
+    def test_a_removed_developer_directory_is_not_made_again(self):
+        with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as sock, \
+                tempfile.TemporaryDirectory() as home:
+            developer = Path(home) / "data"
+            developer.mkdir()
+            self._attach_external(base, sock, developer)
+            developer.rmdir()
+            with self.assertRaises(MicroVMError) as raised:
+                self._attach_external(base, sock, developer, keep=True)
+            self.assertNotIsInstance(raised.exception, vf.ShareGone)
+            self.assertIn(str(developer), str(raised.exception))
+            self.assertFalse(developer.exists())
+
     def test_a_state_that_cannot_be_read_is_not_an_ended_share(self):
         with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as sock:
             sid = "f" * 64

@@ -137,7 +137,7 @@ def parent_exported_shares(father_id: str) -> List[ShareRef]:
         ) from e
 
 
-def _rundev_declared(father_id: str) -> List[Tuple[ShareRef, Optional[str]]]:
+def _rundev_declared(father_id: str) -> List[Tuple[ShareRef, str]]:
     """Parse a rundev sandbox's ``__shares__`` file into (share, host directory).
 
     A rundev parent has no image and no spec, so a service with a ``guest``
@@ -171,7 +171,7 @@ def _rundev_declared(father_id: str) -> List[Tuple[ShareRef, Optional[str]]]:
     except (OSError, ValueError) as e:
         raise ShareAuthorizationError(f"cannot read '{shares_file}': {e}") from e
 
-    declared: List[Tuple[ShareRef, Optional[str]]] = []
+    declared: List[Tuple[ShareRef, str]] = []
     for entry in entries:
         tag = str(entry.get("tag") or "")
         env = str(entry.get("env") or "")
@@ -188,10 +188,12 @@ def _rundev_declared(father_id: str) -> List[Tuple[ShareRef, Optional[str]]]:
             {env: str(value).encode("utf-8")} if env and value is not None else {}
         )
         host_dir = entry.get("dir")
-        declared.append(
-            (share_ref(father_id, declaration, env_values),
-             str(host_dir) if host_dir else None)
-        )
+        if not host_dir:
+            raise ShareAuthorizationError(
+                f"the entry '{tag or declaration.path}' of '{shares_file}' has no 'dir'. "
+                f"Each entry must name the host directory that it shares."
+            )
+        declared.append((share_ref(father_id, declaration, env_values), str(host_dir)))
     return declared
 
 
@@ -209,7 +211,7 @@ def rundev_host_dirs(father_id: str) -> Dict[str, str]:
         declared = _rundev_declared(father_id)
     except ShareAuthorizationError:
         return {}
-    return {ref.share_id: host_dir for ref, host_dir in declared if host_dir}
+    return {ref.share_id: host_dir for ref, host_dir in declared}
 
 
 def _explain(wanted: ShareRef, exports: List[ShareRef]) -> str:

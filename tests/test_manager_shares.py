@@ -225,6 +225,16 @@ class RundevSharesTest(unittest.TestCase):
                 ms.rundev_host_dirs(father)[granted[0].share_id], str(tmp / "data")
             )
 
+    def test_an_entry_with_no_directory_is_refused(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            father = self._sandbox(Path(d), [{
+                "tag": "hdfs-data", "env": "HDFS_CLUSTER", "value": "prod"}])
+            with self.assertRaisesRegex(ms.ShareAuthorizationError, "hdfs-data.*'dir'"):
+                ms.authorize_shares(
+                    service=DATANODE, father_id=father, config=_config(HDFS_CLUSTER="prod"))
+
     def test_a_sandbox_that_declares_nothing_says_how_to_declare_it(self):
         import tempfile
         from pathlib import Path

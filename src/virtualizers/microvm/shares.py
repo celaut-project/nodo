@@ -255,7 +255,8 @@ def ended_shares(vmachine_id: str) -> List[str]:
     Read from the launch spec, so it is for an instance with no runtime state. A share
     of a guest ends when its exporter is stopped for ever; the node then refuses each
     wake of the guest and does not make the share again (promise ``share-lifetime``).
-    A network share has no exporter and is never in this list. A share whose state cannot
+    A network share has no exporter and is never in this list, and neither is a developer
+    directory (rundev): the node does not end it. A share whose state cannot
     be read is not in it either (#966): the node does not know that it ended, and the wake
     fails at ``restore_shares``.
     """
@@ -270,7 +271,8 @@ def ended_shares(vmachine_id: str) -> List[str]:
 
     return [
         str(m["share_id_hex"]) for m in held
-        if not m.get("exported") and not m.get("network") and ended(str(m["share_id_hex"]))
+        if not m.get("exported") and not m.get("network") and not m.get("external")
+        and ended(str(m["share_id_hex"]))
     ]
 
 
