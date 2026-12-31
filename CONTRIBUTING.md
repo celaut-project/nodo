@@ -6,7 +6,7 @@ These rules apply to all contributors, with or without AI tools.
 
 1. Search the open issues for duplicates.
 2. Open an issue before you write code. This also applies to small bug fixes.
-3. Make sure that the issue has its [readiness value and time label](#readiness-and-time).
+3. Make sure that the issue has its [`Readiness` and `Effort` values](#readiness-and-effort).
 4. Take the issue. Its `Readiness` must be `well-defined`.
 5. Make a branch for the issue. Do not push to the default branch.
 6. Commit the code, the tests and the docs on the branch.
@@ -41,11 +41,11 @@ For a **change**, include the sections that apply:
 
 Leave out a section that has nothing to say. Track progress with a checklist in the issue, not in a file.
 
-## Readiness and time
+## Readiness and effort
 
-Before implementation, each issue must have a `Readiness` value and one time label. If you cannot set them, ask a member of the organization.
+Before implementation, each issue must have a `Readiness` value and an `Effort` value. If you cannot set them, ask a member of the organization.
 
-`Readiness` is an issue field, not a label. It is in the sidebar of the issue. See [ORGANIZATION_SETTINGS.md](https://github.com/git-tribes/repo-template/blob/main/ORGANIZATION_SETTINGS.md).
+`Readiness` and `Effort` are issue fields, not labels. They are in the sidebar of the issue. See [ORGANIZATION_SETTINGS.md](https://github.com/git-tribes/repo-template/blob/main/ORGANIZATION_SETTINGS.md).
 
 | Readiness | Meaning | Who can act |
 | --- | --- | --- |
@@ -54,11 +54,13 @@ Before implementation, each issue must have a `Readiness` value and one time lab
 
 A member of the organization changes `open-questions` to `well-defined` when no question is left without an answer. An issue without a `Readiness` value is not ready.
 
-Time labels give the estimated time to implement the issue:
+`Effort` gives the estimated time to implement the issue:
 
-- `time: 1-minute`
-- `time: 1-hour`
-- `time: 5-hours`
+| Effort | Estimated time |
+| --- | --- |
+| `Low` | 1 minute |
+| `Medium` | 1 hour |
+| `High` | 5 hours or more |
 
 To take a `well-defined` issue, assign it to yourself. If GitHub does not let you, write a comment on the issue to say that you take it.
 
