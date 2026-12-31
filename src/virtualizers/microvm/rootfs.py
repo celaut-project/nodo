@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import posixpath
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -35,11 +36,6 @@ from src.utils import keyvalue
 from src.utils import logger as log
 from src.utils import quantities
 from src.utils.network_policy import enforce_hidden_mode, enforce_network_policy
-from src.virtualizers.microvm.bundle_formats import (
-    ROOTFS_FORMAT_EROFS,
-    ROOTFS_FORMAT_SQUASHFS,
-    ROOTFS_IMAGE_NAMES,
-)
 from src.utils import config_file
 from src.virtualizers.microvm.errors import MicroVMError
 from src.virtualizers.microvm.host import run
@@ -264,103 +260,6 @@ def _assert_debugfs_had_room(result, guest_target: str, image_path: Path) -> Non
         )
 
 
-def debugfs_rdump(image_path: Path, guest_dir: str, host_dest: Path) -> bool:
-    """Copy the offline image's ``guest_dir`` subtree out onto ``host_dest``.
-
-    The read half of ``debugfs_write``, and rootless for the same reason: no loop
-    mount, no ``CAP_SYS_ADMIN``. Used to seed a shared filesystem's host
-    directory with what the exporting service packaged at that path, so mounting
-    the share over it does not hide the packaged content.
-
-    ``debugfs rdump`` writes the source *directory* into its destination, so it
-    dumps into a staging directory next to the target and the entries are then
-    moved across. What landed in the staging directory is discovered by reading
-    it, never by deriving a name from ``guest_dir``: that string comes from the
-    service specification, and a path arithmetic on it is a path arithmetic on
-    someone else's input. Returns False (having logged) when the image has
-    nothing at that path, which is an empty share, not an error.
-    """
-    host_dest.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=host_dest.parent) as staging:
-        result = run(
-            ["debugfs", "-R", f"rdump {guest_dir} {staging}", str(image_path)],
-            check=False,
-        )
-        dumped = next((p for p in Path(staging).iterdir() if p.is_dir()), None)
-        if dumped is None:
-            log.LOGGER(
-                f"nothing to seed from {image_path}:{guest_dir} "
-                f"({(result.stderr or result.stdout or '').strip()})"
-            )
-            return False
-        for entry in dumped.iterdir():
-            shutil.move(str(entry), str(host_dest / entry.name))
-    return True
-
-
-def _stage_subtree(staging: Path, guest_dir: str, host_dest: Path) -> bool:
-    """Move what an extractor left under ``staging`` onto ``host_dest``.
-
-    Extractors keep the hierarchy of the path they were asked for, so the subtree
-    is ``staging/<guest_dir>``. Some versions put its content straight into
-    ``staging`` instead; that is taken when the hierarchy is not there. Returns
-    False when nothing was extracted.
-    """
-    parts = [p for p in posixpath.normpath(guest_dir).split("/") if p]
-    if ".." in parts or not staging.is_dir():
-        return False
-    source = staging.joinpath(*parts)
-    if not source.is_dir():
-        source = staging
-    entries = list(source.iterdir())
-    if not entries:
-        return False
-    for entry in entries:
-        shutil.move(str(entry), str(host_dest / entry.name))
-    return True
-
-
-def _extract_read_only(image_path: Path, guest_dir: str, host_dest: Path, command) -> bool:
-    host_dest.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=host_dest.parent) as staging:
-        result = run(command(staging), check=False)
-        if not _stage_subtree(Path(staging) / "out", guest_dir, host_dest):
-            log.LOGGER(
-                f"nothing to seed from {image_path}:{guest_dir} "
-                f"({(result.stderr or result.stdout or '').strip()})"
-            )
-            return False
-    return True
-
-
-def rdump(image_path: Path, guest_dir: str, host_dest: Path) -> bool:
-    """Copy the image's ``guest_dir`` subtree onto ``host_dest``, whatever its format.
-
-    An ext4 image is read with ``debugfs``; a squashfs one with ``unsquashfs`` and
-    an erofs one with ``fsck.erofs``. None of them needs a mount or privileges.
-    The format is the one the image's name says (``bundle_formats``). Returns
-    False when the image has nothing at that path, which is an empty share.
-    """
-    name = Path(image_path).name
-    if name == ROOTFS_IMAGE_NAMES[ROOTFS_FORMAT_SQUASHFS]:
-        return _extract_read_only(
-            image_path, guest_dir, host_dest,
-            lambda staging: [
-                "unsquashfs", "-no-progress", "-d", str(Path(staging) / "out"),
-                str(image_path), guest_dir,
-            ],
-        )
-    if name == ROOTFS_IMAGE_NAMES[ROOTFS_FORMAT_EROFS]:
-        return _extract_read_only(
-            image_path, guest_dir, host_dest,
-            lambda staging: [
-                "fsck.erofs", f"--extract={Path(staging) / 'out'}",
-                f"--path={guest_dir}", str(image_path),
-            ],
-        )
-    return debugfs_rdump(image_path, guest_dir, host_dest)
-
-
 def build_network_resolution(
     service: celaut.Service,
     father_id: str,
@@ -505,6 +404,7 @@ def build_configuration_file(
     resources: registry_pb2.Sysresources,
     network_resolution: List[celaut.ConfigurationFile.NetworkResolution],
     uses_gateway: bool = True,
+    disk_shares: bool = False,
 ) -> celaut.ConfigurationFile:
     """The file for the guest, in digest form (the setting ``config-file``).
 
@@ -526,7 +426,8 @@ def build_configuration_file(
 
     if resources:
         cfg.initial_resources.extend(map(
-            descriptor_file.digest_form, quantities.resource_quantities(resources)))
+            descriptor_file.digest_form,
+            quantities.resource_quantities(resources, disk_shares)))
 
     return cfg
 
@@ -587,6 +488,31 @@ def inject_guest_envs(
 # Beside the runtime image of an instance: the disk that the instance has, when its
 # image is larger than that (#831).
 SERVICE_DISK_FILE = "service_disk_bytes"
+
+
+def give_up_disk(image_path: Path, amount_bytes: int) -> None:
+    """Make the runtime image of an instance smaller by ``amount_bytes``: the size of
+    the shares that it joins with no size of its own, which its disk includes (#970).
+
+    An image that cannot be made smaller, because it is read-only, is checked: it must
+    fit in what is left. Raises ``RuntimeError`` when the files do not fit.
+    """
+    recorded = image_path.parent / SERVICE_DISK_FILE
+    refusal = (f"the files of the service do not fit in the disk that is left after the "
+               f"{amount_bytes} bytes of the shares that it joins")
+    if image_path.suffix != ".ext4":
+        total = int(recorded.read_text(encoding="utf-8")) if recorded.is_file() else 0
+        if total and image_path.stat().st_size + amount_bytes > total:
+            raise RuntimeError(refusal)
+        return
+    size = image_path.stat().st_size - amount_bytes
+    if size <= 0:
+        raise RuntimeError(refusal)
+    subprocess.run(["e2fsck", "-fy", str(image_path)], capture_output=True)
+    result = subprocess.run(
+        ["resize2fs", str(image_path), f"{size // 1024}K"], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"{refusal}: {result.stderr.strip()}")
 
 
 def record_service_disk(rootfs_path: Path, bundle: dict) -> None:

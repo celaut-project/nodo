@@ -600,6 +600,30 @@ prepare_unprivileged_service() {
     fi
   fi
 
+  # Shared directories are images, and a mount needs root: a root-owned helper,
+  # the directory that it mounts in, and its sudoers rule.
+  local helper="$TARGET_DIR/src/virtualizers/microvm/share_mount_helper.py"
+  local shares_dir
+  shares_dir="$(share_mounts_dir "$TARGET_DIR" "$yq_bin" "$config_file")" || exit 1
+  require_unit_paths "the directory of the shared filesystems=$shares_dir"
+  if ! cmp -s "$helper" "$NODO_SHARE_MOUNT_PATH"; then
+    priv_record "A root-owned helper that only mounts and unmounts the images of shared directories" \
+      "sudo install -D -o root -g root -m 0755 $(printf '%q' "$helper") $(printf '%q' "$NODO_SHARE_MOUNT_PATH")"
+  fi
+  printf '%s\n' "$shares_dir" > "$staging/shares-dir"
+  if ! cmp -s "$staging/shares-dir" "$NODO_SHARES_DIR_RECORD"; then
+    priv_record "The one directory that the helper mounts in" \
+      "sudo install -D -o root -g root -m 0644 $(printf '%q' "$staging/shares-dir") $(printf '%q' "$NODO_SHARES_DIR_RECORD")"
+  fi
+  require_user_name "your user name" "$SCRIPT_USER"
+  render_share_mount_sudoers "$SCRIPT_USER" > "$staging/nodo-share-mount.sudoers"
+  # A user cannot read /etc/sudoers.d: the step is asked for when the helper or
+  # its record is not in place yet, or the rule is not there.
+  if ! sudo -n "$NODO_SHARE_MOUNT_PATH" check >/dev/null 2>&1; then
+    priv_record "The sudoers rule that lets $SCRIPT_USER run that helper" \
+      "sudo visudo -cf $(printf '%q' "$staging/nodo-share-mount.sudoers") && sudo install -o root -g root -m 0440 $(printf '%q' "$staging/nodo-share-mount.sudoers") $(printf '%q' "$NODO_SHARE_MOUNT_SUDOERS")"
+  fi
+
   require_unit_paths "the install directory=$TARGET_DIR" \
     "dependencies.java.JAVA_HOME=$JAVA_HOME_PATH" \
     "dependencies.python.RUNTIME_BIN=$PYTHON_RUNTIME_BIN_DIR_PATH" \
@@ -637,6 +661,7 @@ if [ "$UNPRIVILEGED" = true ]; then
   prepare_unprivileged_service
 elif [ -z "$SERVICE_USER" ]; then
   write_service_user_record ""
+  remove_share_mount_helper
   create_service_file
 fi
 

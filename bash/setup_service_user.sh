@@ -208,6 +208,22 @@ if [ -n "$OPERATOR" ] && [ "$OPERATOR" != "root" ] && [ "$OPERATOR" != "$SERVICE
   printf 'Added %s to group %s (log in again for it to apply).\n' "$OPERATOR" "$SERVICE_GROUP"
 fi
 
+# --- shared directories -------------------------------------------------------
+# A mount needs root: see src/virtualizers/microvm/share_mount_helper.py.
+SHARES_DIR="$(share_mounts_dir "$TARGET_DIR" "$YQ" "$CONFIG_FILE")" || exit 1
+require_unit_paths "the directory of the shared filesystems=$SHARES_DIR"
+command -v visudo >/dev/null || fail "visudo not found: install sudo."
+sudoers="$(mktemp)"
+render_share_mount_sudoers "$SERVICE_USER" > "$sudoers"
+visudo -cf "$sudoers" >/dev/null || fail "the sudoers rule of the share helper is not valid."
+install -D -o root -g root -m 0755 \
+  "$TARGET_DIR/src/virtualizers/microvm/share_mount_helper.py" "$NODO_SHARE_MOUNT_PATH"
+install -d -o root -g root -m 0755 "$(dirname "$NODO_SHARES_DIR_RECORD")"
+printf '%s\n' "$SHARES_DIR" > "$NODO_SHARES_DIR_RECORD"
+chmod 0644 "$NODO_SHARES_DIR_RECORD"
+install -o root -g root -m 0440 "$sudoers" "$NODO_SHARE_MOUNT_SUDOERS"
+rm -f "$sudoers"
+
 # --- 5. the unit ----------------------------------------------------------------
 [ -n "$JAVA_HOME_PATH" ] || JAVA_HOME_PATH="$(config_value '.dependencies.java.JAVA_HOME' "$TARGET_DIR/runtime/java/current")"
 if [ -z "$PYTHON_RUNTIME_BIN_DIR_PATH" ]; then

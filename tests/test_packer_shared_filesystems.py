@@ -95,12 +95,12 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
         tree = _tree(_dir("shared"))
 
         _packer(_declare(
-            {"path": "/shared", "role": "shared", "tag": "demo-share", "env": "SHARE_ID", "access": "rw"}
+            {"path": "/shared", "role": "shared", "size": 10, "tag": "demo-share", "env": "SHARE_ID", "access": "rw"}
         ))._apply_shared_filesystems(tree)
 
         self.assertEqual(
             _share(tree.branch[0]),
-            {"role": "shared", "tag": "demo-share", "env": "SHARE_ID", "access": "rw"},
+            {"role": "shared", "size": "10", "tag": "demo-share", "env": "SHARE_ID", "access": "rw"},
         )
         self.assertEqual(len(tree.branch[0].policies), 1)
         self.assertEqual(descriptor_file.formal_text(tree.branch[0].policies[0].descriptor), policies.SHARE_FORMAL)
@@ -171,28 +171,28 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
     def test_network_field_is_refused_on_a_parent_share(self):
         with self.assertRaisesRegex(ValueError, "only valid with role 'network'"):
             _packer(_declare(
-                {"path": "/data", "role": "shared", "network": 0}
+                {"path": "/data", "role": "shared", "size": 10, "network": 0}
             ))._apply_shared_filesystems(_tree(_dir("data")))
 
     def test_optional_fields_are_omitted_when_not_declared(self):
         tree = _tree(_dir("shared"))
 
-        _packer(_declare({"path": "/shared", "role": "shared"}))._apply_shared_filesystems(tree)
+        _packer(_declare({"path": "/shared", "role": "shared", "size": 10}))._apply_shared_filesystems(tree)
 
-        self.assertEqual(_share(tree.branch[0]), {"role": "shared"})
+        self.assertEqual(_share(tree.branch[0]), {"role": "shared", "size": "10"})
 
     def test_path_is_normalized(self):
         tree = _tree(_dir("shared"))
 
-        _packer(_declare({"path": "/shared/", "role": "shared"}))._apply_shared_filesystems(tree)
+        _packer(_declare({"path": "/shared/", "role": "shared", "size": 10}))._apply_shared_filesystems(tree)
 
-        self.assertEqual(_share(tree.branch[0]), {"role": "shared"})
+        self.assertEqual(_share(tree.branch[0]), {"role": "shared", "size": "10"})
 
     # -- missing directory ---------------------------------------------------- #
 
     def test_a_missing_directory_is_refused_and_says_to_create_it(self):
         with self.assertRaises(ValueError) as caught:
-            _packer(_declare({"path": "/shared", "role": "shared"}))._apply_shared_filesystems(_tree())
+            _packer(_declare({"path": "/shared", "role": "shared", "size": 10}))._apply_shared_filesystems(_tree())
 
         message = str(caught.exception)
         self.assertIn("/shared", message)
@@ -200,22 +200,22 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
 
     def test_a_file_is_not_a_directory(self):
         with self.assertRaises(ValueError):
-            _packer(_declare({"path": "/shared", "role": "shared"}))._apply_shared_filesystems(
+            _packer(_declare({"path": "/shared", "role": "shared", "size": 10}))._apply_shared_filesystems(
                 _tree(_file("shared"))
             )
 
     # -- types and roles ------------------------------------------------------ #
 
     def test_invalid_declarations_are_refused(self):
-        good = {"path": "/shared", "role": "shared"}
+        good = {"path": "/shared", "role": "shared", "size": 10}
         bad = {
-            "not a list": {SHARED_FILESYSTEMS_KEY: {"path": "/shared", "role": "shared"}},
+            "not a list": {SHARED_FILESYSTEMS_KEY: {"path": "/shared", "role": "shared", "size": 10}},
             "none": {SHARED_FILESYSTEMS_KEY: None},
             "entry not an object": _declare("/shared"),
             "unknown role": _declare({**good, "role": "exporter"}),
             "role not a string": _declare({**good, "role": True}),
             "missing role": _declare({"path": "/shared"}),
-            "missing path": _declare({"role": "shared"}),
+            "missing path": _declare({"role": "shared", "size": "10"}),
             "path not a string": _declare({**good, "path": 1}),
             "relative path": _declare({**good, "path": "shared"}),
             "root path": _declare({**good, "path": "/"}),
@@ -232,7 +232,7 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
                 self.assertIn(SHARED_FILESYSTEMS_KEY, str(caught.exception))
 
     def test_a_valid_declaration_passes_the_shape_check(self):
-        _packer(_declare({"path": "/shared", "role": "shared"}))._validate_service_json_shape()
+        _packer(_declare({"path": "/shared", "role": "shared", "size": 10}))._validate_service_json_shape()
 
     # -- rules of shared_filesystems.py apply unchanged ------------------------- #
 
@@ -241,7 +241,7 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
 
         with self.assertRaises(ValueError) as caught:
             _packer(_declare(
-                {"path": "/shared", "role": "shared"},
+                {"path": "/shared", "role": "shared", "size": 10},
                 {"path": "/shared/inner", "role": "guest"},
             ))._apply_shared_filesystems(tree)
 
@@ -252,8 +252,8 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             _packer(_declare(
-                {"path": "/a", "role": "shared", "tag": "same"},
-                {"path": "/b", "role": "shared", "tag": "same"},
+                {"path": "/a", "role": "shared", "size": 10, "tag": "same"},
+                {"path": "/b", "role": "shared", "size": 10, "tag": "same"},
             ))._apply_shared_filesystems(tree)
 
     def test_bad_tag_env_and_access_are_refused(self):
@@ -261,14 +261,14 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
             with self.subTest(field=field):
                 with self.assertRaises(ValueError):
                     _packer(_declare(
-                        {"path": "/shared", "role": "shared", field: value}
+                        {"path": "/shared", "role": "shared", "size": 10, field: value}
                     ))._apply_shared_filesystems(_tree(_dir("shared")))
 
     # -- read_only_filesystem ------------------------------------------------- #
 
     def test_read_only_plus_shared_is_allowed(self):
         tree = _tree(_dir("shared"))
-        packer = _packer({READ_ONLY_FILESYSTEM_KEY: True, **_declare({"path": "/shared", "role": "shared"})})
+        packer = _packer({READ_ONLY_FILESYSTEM_KEY: True, **_declare({"path": "/shared", "role": "shared", "size": 10})})
 
         packer._apply_shared_filesystems(tree)
         # Metadata is not set on these hand-built branches, which is out of scope here.
@@ -293,7 +293,7 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
     def test_round_trip_through_declarations_for_service(self):
         tree = _tree(_dir("shared"), _dir("mnt", _dir("from-parent")))
         _packer(_declare(
-            {"path": "/shared", "role": "shared", "tag": "demo-share", "env": "SHARE_ID"},
+            {"path": "/shared", "role": "shared", "size": 10, "tag": "demo-share", "env": "SHARE_ID"},
             {"path": "/mnt/from-parent", "role": "guest", "tag": "demo-share", "access": "ro"},
         ))._apply_shared_filesystems(tree)
 

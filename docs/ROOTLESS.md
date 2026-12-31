@@ -25,7 +25,9 @@ much work it would take to run without `sudo`. For the diagnostic command see
 > and asked for only when it is missing: host packages, a `/etc/subuid` range,
 > the systemd unit, and on Ubuntu 23.10+ a root-owned copy of virtiofsd at
 > `/usr/local/libexec/nodo/virtiofsd` with the AppArmor profile that lets that copy
-> (and nothing else) create a user namespace. The profile never follows
+> (and nothing else) create a user namespace, and the
+> [helper that mounts the images of shared directories](SHARED_FILESYSTEMS.md#host-requirement-the-mount-of-the-images)
+> with its sudoers rule. The profile never follows
 > `virtualizers.ch.VIRTIOFSD_BINARY`: config.yaml is writable by the daemon's user.
 >
 > **`sudo nodo` needs the path.** The install without sudo puts the `nodo` wrapper

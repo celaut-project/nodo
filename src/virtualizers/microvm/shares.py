@@ -20,11 +20,13 @@ on their own; the pieces that read the parent's records and the guest's image ar
 here.
 """
 import os
+from dataclasses import replace
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from protos import celaut_pb2 as celaut
 from src.manager.shares import (
+    ShareAuthorizationError,
     authorize_network_shares,
     authorize_shares,
     rundev_host_dirs,
@@ -33,8 +35,8 @@ from src.utils import descriptor_blocks, logger as log
 from src.utils import keyvalue
 from src.utils.config import ConfigManager
 from src.virtualizers.microvm.errors import MicroVMError, ShareStateUnreadable
-from src.utils.shared_filesystems import NetworkShare, exported_refs, same_share
-from src.virtualizers.microvm import launch_spec, paths, rootfs, serial
+from src.utils.shared_filesystems import NetworkShare, ShareRef, exported_refs, same_share
+from src.virtualizers.microvm import launch_spec, paths, rootfs, serial, share_images
 from src.virtualizers.microvm.process import proc_state
 from src.virtualizers.microvm.runtime_state import load_runtime_state
 from src.virtualizers.microvm.virtiofs import (
@@ -48,8 +50,6 @@ from src.virtualizers.microvm.virtiofs import (
     load_share_domain,
     mount_for,
     mount_from_record,
-    share_bytes,
-    share_users,
     shared_fs_base_dir,
     teardown_virtiofs_for_vm,
     unreadable_share_dirs,
@@ -109,6 +109,7 @@ def materialize_shares(
     runtime_dir: Path,
     log_prefix: str,
     metadata: Optional[rootfs.GuestMetadata] = None,
+    share_seeds: Optional[Dict[str, str]] = None,
 ) -> ShareSetup:
     """Bring up every shared filesystem this instance takes part in.
 
@@ -123,6 +124,10 @@ def materialize_shares(
     Ordinary services declare neither and get :data:`NO_SHARES` -- a complete
     no-op, with nothing spawned and nothing injected into the image.
 
+    ``share_seeds`` are the seed images of the bundle, by guest path. A member of a
+    network share that declares no size joins the oldest share that the node holds, and
+    ``rootfs_path`` gives up its size (#970).
+
     ``metadata`` is where the guest's mount plan is delivered; it is the image
     itself for a writable rootfs and the metadata disk for a read-only one. See
     :class:`rootfs.GuestMetadata`.
@@ -135,6 +140,13 @@ def materialize_shares(
     in_network = authorize_network_shares(
         service=service, father_id=father_id, config=config
     )
+    joined = 0
+    for position, ref in enumerate(in_network):
+        if not ref.size and ref.network_share is not None:
+            in_network[position] = ref = join_network_share(ref)
+            joined += ref.size
+    if joined:
+        rootfs.give_up_disk(rootfs_path, joined)
     if not exports and not inherited and not in_network:
         return NO_SHARES
 
@@ -170,11 +182,9 @@ def materialize_shares(
         virtiofsd_binary=VIRTIOFSD_BINARY,
         sandbox=virtiofsd_sandbox(),
         # A new export, or a network share's first member, starts out holding
-        # what that instance packaged at that path, read straight out of its own
-        # image, so the mount does not hide the content the service shipped.
-        seed_fn=lambda mount, dest: rootfs.rdump(
-            rootfs_path, mount.guest_path, dest
-        ),
+        # what that instance packaged at that path, so the mount does not hide the
+        # content the service shipped.
+        seed_fn=lambda mount, dest: _copy_seed(share_seeds or {}, mount, dest),
         logger_fn=log.LOGGER,
         # Called only if the share has no description yet.
         records={
@@ -313,42 +323,6 @@ def report_unreadable_shares() -> None:
         unreadable_share_dirs(str(shared_fs_base_dir(paths.cache_root()))))
 
 
-def exported_disk_bytes(vmachine_id: str) -> int:
-    """Bytes the shares this VM **exports** hold on the host, or 0 if it exports none.
-
-    A share is part of the instance that created it. Its directory is seeded from
-    that instance's own image, at the path that instance declared, and only that
-    instance can be there for as long as the share is -- so the storage is its
-    storage, and none of it is a guest's. A guest is exactly that: it uses the
-    directory while it lasts, declares no ceiling for it, and loses it when the
-    exporter goes.
-
-    That makes the whole figure the exporter's, undivided. See
-    :func:`resolved_disk_bytes` for where it lands.
-    """
-    state = load_runtime_state(vmachine_id) or {}
-    exported = state.get("exported_shares") or []
-    if not exported:
-        return 0
-    return share_bytes(str(shared_fs_base_dir(paths.cache_root())), exported)
-
-
-def guests_of(vmachine_id: str) -> List[str]:
-    """The other VMs that use a share that this VM exports: the ones that write to its
-    shares and that it does not run itself (``[]`` if it exports none).
-
-    Raises ``ShareStateUnreadable``: "no guests" is not the answer for a share whose
-    state cannot be read."""
-    state = load_runtime_state(vmachine_id) or {}
-    base_dir = str(shared_fs_base_dir(paths.cache_root()))
-    guests: List[str] = []
-    for share_id in state.get("exported_shares") or []:
-        for user in (read_share_state(base_dir, share_id) or {}).get("users") or []:
-            if user != vmachine_id and user not in guests:
-                guests.append(user)
-    return guests
-
-
 def _held_mounts(vmachine_id: str) -> List[dict]:
     """The mounts of a VM: from its runtime state, or from its launch spec when it has
     none (it is suspended or hibernated)."""
@@ -358,15 +332,13 @@ def _held_mounts(vmachine_id: str) -> List[dict]:
     return launch_spec.spec_shares(paths.runtime_vm_dir(vmachine_id))
 
 
-def exports_of(vmachine_id: str) -> List[str]:
-    """The shares that this running VM exports."""
-    state = load_runtime_state(vmachine_id) or {}
-    return [str(s) for s in state.get("exported_shares") or []]
-
-
-def mounts_any(vmachine_id: str, share_ids: List[str]) -> bool:
-    """Whether this VM mounts one of ``share_ids``."""
-    return any(str(m.get("share_id_hex")) in share_ids for m in _held_mounts(vmachine_id))
+def disk_shares(vmachine_id: str) -> List[Tuple[str, int]]:
+    """``(guest path, bytes)`` of each share that is a part of the disk of this instance:
+    the ones that it exports, and the network shares that it is a member of (#970)."""
+    return [
+        (str(m.get("guest_path")), int(m["size"])) for m in _held_mounts(vmachine_id)
+        if (m.get("exported") or m.get("network")) and m.get("size")
+    ]
 
 
 def holds_network_share_locally(share_id_hex: str) -> bool:
@@ -382,6 +354,8 @@ def holds_same_network_share(share: NetworkShare) -> bool:
     """
     base_dir = str(shared_fs_base_dir(paths.cache_root()))
     key = share.local_key()
+    if not share.size and find_network_share(share) is not None:
+        return True
     if not holds_network_share(base_dir, key):
         return False
     try:
@@ -395,87 +369,49 @@ def holds_same_network_share(share: NetworkShare) -> bool:
     return same_share(held, share)
 
 
-def network_share_ids(mounts_state: List[Dict[str, object]]) -> List[str]:
-    """The network shares in a VM's mount state."""
-    return [
-        str(m["share_id_hex"]) for m in mounts_state or []
-        if m.get("network") and m.get("share_id_hex")
-    ]
-
-
-def network_share_bytes(share_ids: List[str]) -> int:
-    """This VM's part of the bytes its network shares hold.
-
-    A network share has no owner, so no single member's storage is the whole of
-    it. Each member is counted an equal part of it, from the users the share has
-    now: the parts of the current members add up to the directory, so the host's
-    disk ceiling sees it once, not once per member. The part changes when members
-    join or leave, and the maintenance sweep re-derives it.
-
-    Raises ``ShareStateUnreadable``: without the users there is no part to count.
-    """
+def find_network_share(share: NetworkShare) -> Optional[Tuple[str, int]]:
+    """``(share id, bytes)`` of the oldest network share that this node holds and that
+    is ``share`` in all but the size, or None. For a member that declares no size."""
     base_dir = str(shared_fs_base_dir(paths.cache_root()))
-    total = 0
-    for sid in share_ids or []:
-        users = max(share_users(base_dir, sid), 1)
-        total += share_bytes(base_dir, [sid]) // users
-    return total
-
-
-def resolved_disk_bytes(vmachine_id: str) -> Optional[int]:
-    """The disk of this instance with its shares: ``runtime_disk_bytes`` plus them.
-
-    ``None`` for an instance that exports nothing and is a member of no network
-    share, which is the ordinary case and
-    the one that must cost nothing to ask about -- its recorded disk is already
-    exactly its image.
-
-    A share's directory grows after the launch resolved the instance's disk, and
-    an image cannot: it is a fixed-size file. So this is the one figure that has
-    to be re-derived rather than trusted, and it is re-derived from the two things
-    that are true right now -- the disk of its image and the size of the
-    directories. Keeping the instance's row on it is what makes the share count
-    everywhere a row counts: in what the maintenance tick charges, in what the
-    host's disk ceiling adds up (``host_limits.committed``), and in what the next
-    launch is admitted against.
-
-    ``None`` also when the state of a network share of the instance cannot be read
-    (#966): the row keeps the last figure, so the instance is not counted the whole
-    share, and it does not get the part that it paid for free.
-    """
-    state = load_runtime_state(vmachine_id) or {}
-    exported = state.get("exported_shares") or []
-    in_network = network_share_ids(state.get("virtiofs") or [])
-    rootfs_path = state.get("rootfs_path")
-    if not state:
-        # A hibernated instance has no runtime state (issue #690): its launch spec says
-        # which shares it holds, and its image is in the directory it kept.
-        try:
-            runtime_dir = paths.runtime_vm_dir(vmachine_id)
-            held = launch_spec.spec_shares(runtime_dir)
-            images = sorted(runtime_dir.glob("rootfs.*"))
-        except Exception:
-            return None
-        exported = [m["share_id_hex"] for m in held if m.get("exported") and not m.get("external")]
-        in_network = network_share_ids(held)
-        rootfs_path = images[0] if images else None
-    if not exported and not in_network:
-        return None
-    if not rootfs_path:
-        return None
-    rootfs_bytes = rootfs.runtime_disk_bytes("[shares]", Path(str(rootfs_path)))
-    if not rootfs_bytes:
-        return None
+    found = []
     try:
-        network_bytes = network_share_bytes(in_network)
-    except ShareStateUnreadable as e:
-        log.LOGGER(f"[SHARES] the disk of {vmachine_id} stays as recorded: {e}")
+        entries = [entry.name for entry in Path(base_dir).iterdir()]
+    except FileNotFoundError:
         return None
-    return (
-        rootfs_bytes
-        + share_bytes(str(shared_fs_base_dir(paths.cache_root())), exported)
-        + network_bytes
-    )
+    for key in entries:
+        if not holds_network_share(base_dir, key):
+            continue
+        try:
+            state = read_share_state(base_dir, key) or {}
+            record = load_share_domain(base_dir, key)
+            held = NetworkShare.from_request(celaut.ShareLocationRequest.FromString(record))
+            if same_share(held, share):
+                found.append((float(state.get("created") or 0), key, int(state.get("size") or 0)))
+        except Exception as e:  # noqa: BLE001 - a share with no description is not found
+            log.LOGGER(f"[SHARES] the share {key[:12]} was not read: {e}")
+    if not found:
+        return None
+    _, key, size = min(found)
+    return key, size
+
+
+def join_network_share(ref: ShareRef) -> ShareRef:
+    """``ref``, of a member that declares no size, as the share that it joins."""
+    found = find_network_share(ref.network_share)
+    if found is None:
+        raise ShareAuthorizationError(
+            f"cannot share '{ref.path}': it declares no size, and this node holds no share "
+            f"{ref.describe()} that it can join")
+    return replace(ref, share_id=found[0], size=found[1])
+
+
+def _copy_seed(seeds: Dict[str, str], mount: SharedMount, dest: Path) -> None:
+    seed = seeds.get(mount.guest_path)
+    if not seed:
+        raise MicroVMError(
+            f"there is no share to join at {mount.guest_path}, and the service has no size "
+            f"to make one")
+    share_images.create(Path(seed), dest)
 
 
 def stopped_daemons_report(vmachine_id: str, mounts_state: List[dict]) -> str:

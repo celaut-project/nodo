@@ -214,8 +214,9 @@ class ShareSettingTests(unittest.TestCase):
         return d
 
     def test_exported_directory(self):
-        d = self._declaration(b"role=shared")
+        d = self._declaration(b"role=shared\nsize=10")
         self.assertTrue(d.shared)
+        self.assertEqual(d.size, 10)
         self.assertEqual((d.access, d.share_name), ("rw", "/data"))
 
     def test_guest_with_a_tag_and_a_variable(self):

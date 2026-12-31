@@ -181,7 +181,7 @@ class ThePackerStoresTheTreeAfterTheBibliography(unittest.TestCase):
         packer.filesystem_tag = None
         packer.metadata = registry_pb2.Metadata()
         packer.json = {"entrypoint": "/data", "read_only_filesystem": True,
-                       "shared_filesystems": [{"path": "/data", "role": "shared", "tag": "photos"}]}
+                       "shared_filesystems": [{"path": "/data", "role": "shared", "size": 10, "tag": "photos"}]}
         packer.aux_id = "aux"
         packer.tag = None
         packer.target_arch = "linux/arm64"

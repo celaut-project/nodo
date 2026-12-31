@@ -48,7 +48,8 @@ class SharedFilesystemsTest(unittest.TestCase):
         svc = _service(_dir("mnt", children=[_dir("photos", {"shared": b"true"})]))
         self.assertEqual(
             sf.exported_dirs(svc),
-            [sf.SharedDir(path="/mnt/photos", shared=True, guest=False, access="rw")],
+            [sf.SharedDir(path="/mnt/photos", shared=True, guest=False, access="rw",
+                          size=1048576)],
         )
         self.assertEqual(sf.guest_dirs(svc), [])
 

@@ -6,6 +6,7 @@ from typing import Optional, Callable, List, Dict, Sequence
 
 from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
+from src.utils import quantities
 from src.database import ledger
 from src.database.sql_connection import SQLConnection
 from src.virtualizers.architecture import get_arch_tag
@@ -486,9 +487,10 @@ def local_execution(
         start_receipts[vmachine_id] = _start_receipt(
             token=vmachine_id, service_id=service_id, config=config, initial_mu=initial_mu,
             resources=resolved_resources,
+            disk_shares=quantities.has_disk_with_shares(service),
         )
-        # Disk follows the resolved figure: `at_init.disk_space`, the image of a
-        # read-only rootfs, and the shares that the instance holds. The manifest is
+        # Disk follows the resolved figure: `at_init.disk_space`, shares included, or
+        # the image of a read-only rootfs with no shares. The manifest is
         # only the fallback for a virtualizer that does not report disk back.
         disk_space = int(resolved_resources.disk_space) or declared_disk_space
         if disk_space != declared_disk_space:
@@ -712,7 +714,8 @@ def _start_receipt(token: str, service_id: Optional[str],
                    config: celaut_pb2.Configuration,
                    initial_mu: int,
                    resources: Optional[registry_pb2.Sysresources] = None,
-                   facts: Sequence[celaut_pb2.Policy] = ()):
+                   facts: Sequence[celaut_pb2.Policy] = (),
+                   disk_shares: bool = False):
     """The signed start receipt (#419) and its salt (``execution_receipt.Start``), or None.
 
     ``config`` is the Configuration the service got, after ``extract_instance_name``
@@ -747,7 +750,9 @@ def _start_receipt(token: str, service_id: Optional[str],
             ),
             envs=keyvalue.to_dict(config.environment_variables),
             initial_mu=initial_mu,
-            resources=resources, facts=facts,
+            resources=resources, 
+            facts=facts, 
+            disk_shares=disk_shares,
         )
     except Exception as e:
         log.LOGGER(f"WARNING: no start receipt for {token}: {e}")

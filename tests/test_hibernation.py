@@ -110,7 +110,6 @@ class RowTests(HibernationTestCase):
     def test_a_plain_suspension_is_not_a_hibernation(self):
         self.sc.suspend_local_instance("a")
         self.assertFalse(self.sc.is_local_instance_hibernated("a"))
-        self.assertEqual(self.sc.get_hibernated_local_instances(), [])
 
     def test_a_hibernated_instance_holds_only_its_disk_on_the_host(self):
         self.sc.hibernate_local_instance("a")
@@ -306,7 +305,7 @@ class TickTests(HibernationTestCase):
         stop.assert_not_called()
 
     def test_it_is_charged_for_its_disk_and_nothing_else(self):
-        rows = self.sc.get_hibernated_local_instances()
+        rows = self.sc.get_kept_state_local_instances()
         seen = {}
 
         def price(system_resources, **kwargs):
@@ -322,7 +321,7 @@ class TickTests(HibernationTestCase):
         self.assertEqual(spend.call_args.kwargs["amount_mu"], 7)
 
     def test_its_disk_is_priced_at_the_rate_kept_state(self):
-        rows = self.sc.get_hibernated_local_instances()
+        rows = self.sc.get_kept_state_local_instances()
         with mock.patch.object(maintain, "compute_maintenance_cost", return_value=7) as price, \
                 mock.patch.object(maintain, "spend_mu", return_value=True):
             maintain._charge_hibernated(rows, scarcity={})
@@ -336,7 +335,7 @@ class TickTests(HibernationTestCase):
         self.assertIs(price.call_args.kwargs["kept_state"], True)
 
     def _charge(self, pays: bool, grace: int = 7 * 24 * 3600):
-        rows = self.sc.get_hibernated_local_instances()
+        rows = self.sc.get_kept_state_local_instances()
         with mock.patch.object(maintain, "compute_maintenance_cost", return_value=7), \
                 mock.patch.object(maintain, "spend_mu", return_value=pays), \
                 mock.patch.object(maintain.dead_instances, "suspended_grace_seconds", return_value=grace), \
@@ -348,7 +347,7 @@ class TickTests(HibernationTestCase):
         stop = self._charge(pays=False)
         stop.assert_not_called()
         self.assertTrue(self.sc.is_local_instance_hibernated("a"))
-        (row,) = self.sc.get_hibernated_local_instances()
+        (row,) = self.sc.get_kept_state_local_instances()
         self.assertEqual(row["suspended_reason"], dead_instances.HIBERNATED_OUT_OF_BALANCE)
 
     def test_with_no_grace_it_is_stopped_with_its_disk(self):
@@ -358,7 +357,7 @@ class TickTests(HibernationTestCase):
     def test_a_top_up_that_lets_it_pay_ends_the_grace(self):
         self._charge(pays=False)
         self._charge(pays=True)
-        (row,) = self.sc.get_hibernated_local_instances()
+        (row,) = self.sc.get_kept_state_local_instances()
         self.assertEqual(row["suspended_reason"], dead_instances.HIBERNATED)
 
     def test_the_grace_clock_starts_when_it_cannot_pay_not_when_it_hibernated(self):

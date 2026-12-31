@@ -5,8 +5,6 @@ the `--fs` arguments in, QEMU builds vhost-user-fs devices off the mount state -
 the resolving, granting, seeding and mount-plan injection happen here, once.
 """
 import json
-import shutil
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,7 +12,6 @@ from unittest.mock import MagicMock, patch
 
 try:
     from protos import celaut_pb2 as celaut
-    from src.utils import keyvalue
     from tests.bibliography_helper import with_filesystem
     from tests.share_policies import add_share
     from src.manager.shares import ShareAuthorizationError
@@ -103,10 +100,10 @@ class MaterializeSharesTest(unittest.TestCase):
         self.assertEqual(
             seen["injection"].kwargs["guest_target"], shares.GUEST_MOUNT_PLAN_PATH
         )
-        # The seed reads the exporter's own packaged subtree at that path.
-        with patch.object(shares.rootfs, "rdump") as rdump:
-            seen["seed_fn"](seen["mounts"][0], Path("/dest"))
-        self.assertEqual(rdump.call_args.args[1:], ("/data", Path("/dest")))
+        # The seed is the image that the build made of what the exporter packaged there.
+        with patch.object(shares.share_images, "create") as create:
+            shares._copy_seed({"/data": "/bundle/share-0.ext4"}, seen["mounts"][0], Path("/dest"))
+        create.assert_called_once_with(Path("/bundle/share-0.ext4"), Path("/dest"))
 
     def test_a_read_only_image_exports_and_mounts_read_only(self):
         metadata = MagicMock(read_only=True)
@@ -167,105 +164,8 @@ class MaterializeSharesTest(unittest.TestCase):
                     )
 
 
-@unittest.skipIf(shutil.which("mksquashfs") is None or shutil.which("unsquashfs") is None,
-                 "squashfs-tools not installed")
-class SquashfsSeedTests(unittest.TestCase):
-    def _image(self, tmp):
-        root = Path(tmp) / "root"
-        (root / "mnt/data/sub").mkdir(parents=True)
-        (root / "mnt/data/a.txt").write_text("hi")
-        (root / "mnt/data/sub/b").write_text("x")
-        image = Path(tmp) / "rootfs.squashfs"
-        subprocess.run(["mksquashfs", str(root), str(image), "-quiet", "-noappend"],
-                       check=True, capture_output=True)
-        return image
-
-    def test_the_share_is_seeded_from_a_squashfs_image(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            image = self._image(tmp)
-            dest = Path(tmp) / "share"
-            self.assertTrue(shares.rootfs.rdump(image, "/mnt/data", dest))
-            self.assertEqual((dest / "a.txt").read_text(), "hi")
-            self.assertEqual((dest / "sub" / "b").read_text(), "x")
-
-    def test_a_path_the_image_lacks_seeds_an_empty_share(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            image = self._image(tmp)
-            dest = Path(tmp) / "share"
-            self.assertFalse(shares.rootfs.rdump(image, "/nope", dest))
-            self.assertEqual(list(dest.iterdir()), [])
-
-
 if __name__ == "__main__":
     unittest.main()
-
-
-@unittest.skipIf(IMPORT_ERROR, f"imports unavailable: {IMPORT_ERROR}")
-class ShareAccountingTest(unittest.TestCase):
-    """A share is storage of the instance that exports it, undivided.
-
-    Its guests declared no ceiling covering it and are charged nothing for it:
-    they use the directory while it lasts and lose it when the exporter goes. So
-    the whole figure lands on the exporter's row, which is what the maintenance
-    tick charges, what the host's disk ceiling adds up, and what the next launch
-    is admitted against.
-    """
-
-    def _materialize(self, root, share_id, occupied_bytes, exporter="vm-parent"):
-        from src.utils.shared_filesystems import ShareRef
-        from src.virtualizers.microvm import virtiofs as vf
-        base = str(vf.shared_fs_base_dir(root))
-        data = vf.shared_dir(base, share_id)
-        data.mkdir(parents=True, exist_ok=True)
-        (data / "blob.bin").write_bytes(b"x" * occupied_bytes)
-        ref = ShareRef(share_id=share_id, name="data", env="", discriminator="",
-                       path="/data", readonly=False)
-        vf.reserve_share(base, vf.mount_for(ref, base, exported=True), exporter)
-        vf.reserve_share(base, vf.mount_for(ref, base, exported=False), "vm-child")
-        return base
-
-    def _state(self, root, rootfs_bytes, exported):
-        image = Path(root) / "rootfs.ext4"
-        image.write_bytes(b"i" * rootfs_bytes)
-        return {"exported_shares": exported, "rootfs_path": str(image)}
-
-    def test_the_exporter_holds_the_whole_share(self):
-        with tempfile.TemporaryDirectory() as root:
-            self._materialize(root, "a" * 64, 1000)
-            with patch.object(shares, "load_runtime_state",
-                              return_value=self._state(root, 500, ["a" * 64])),                  patch.object(shares.paths, "cache_root", return_value=root):
-                self.assertEqual(shares.exported_disk_bytes("vm-parent"), 1000)
-                # rootfs + share: what its row must say for the ceiling to see it.
-                self.assertEqual(shares.resolved_disk_bytes("vm-parent"), 1500)
-
-    def test_a_guest_is_charged_nothing_for_it(self):
-        with tempfile.TemporaryDirectory() as root:
-            self._materialize(root, "b" * 64, 1000)
-            # A guest exports nothing, so it holds no share disk of its own.
-            with patch.object(shares, "load_runtime_state",
-                              return_value=self._state(root, 500, [])),                  patch.object(shares.paths, "cache_root", return_value=root):
-                self.assertEqual(shares.exported_disk_bytes("vm-child"), 0)
-                self.assertIsNone(shares.resolved_disk_bytes("vm-child"))
-
-    def test_growth_is_re_derived_rather_than_trusted(self):
-        # An image cannot grow; a share directory can. That is the whole reason
-        # the figure is recomputed instead of read off the row.
-        with tempfile.TemporaryDirectory() as root:
-            base = self._materialize(root, "c" * 64, 100)
-            state = self._state(root, 500, ["c" * 64])
-            with patch.object(shares, "load_runtime_state", return_value=state), \
-                 patch.object(shares.paths, "cache_root", return_value=root):
-                self.assertEqual(shares.resolved_disk_bytes("vm-parent"), 600)
-                from src.virtualizers.microvm import virtiofs as vf
-                (vf.shared_dir(base, "c" * 64) / "more.bin").write_bytes(b"y" * 400)
-                self.assertEqual(shares.resolved_disk_bytes("vm-parent"), 1000)
-
-    def test_an_instance_with_no_shares_is_never_measured(self):
-        with tempfile.TemporaryDirectory() as root:
-            with patch.object(shares, "load_runtime_state", return_value={}), \
-                 patch.object(shares.paths, "cache_root", return_value=root):
-                self.assertIsNone(shares.resolved_disk_bytes("vm-plain"))
-                self.assertEqual(shares.exported_disk_bytes("vm-plain"), 0)
 
 
 @unittest.skipIf(IMPORT_ERROR, f"imports unavailable: {IMPORT_ERROR}")

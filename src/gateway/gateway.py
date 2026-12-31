@@ -397,6 +397,10 @@ class Gateway(celaut_pb2_grpc.Gateway):
         sysreq = quantities.read_resources(
             request.resources, "ModifyServiceSystemResourcesInput.resources",
             bibliography=request.bibliography)
+        # This node does not resize a disk (#970): a request for another disk, or for
+        # other share sizes, is answered with the values that the instance has.
+        disk_only = bool(sysreq.HasField("disk_space") or request.shares)
+        sysreq.ClearField("disk_space")
         wanted_state = request.hibernated if request.HasField("hibernated") else None
         closed = hibernation.closed_reason(token)
         if closed and not descends_from_dev_client(token):
@@ -460,6 +464,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 refuse('The instance could not be woken: it stays hibernated.')
         elif action == hibernation.STAY:
             log.LOGGER(f'{token} is hibernated and the request does not wake it.')
+        elif disk_only and not sysreq.ListFields() and not request.HasField("devices"):
+            log.LOGGER(f'{token} asks only for another disk, which this node does not resize.')
         elif not hotplug(vmachine_id=token, system_requeriments_range=sysreq):
             refuse('Exception on service modify method.')
 

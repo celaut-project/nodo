@@ -114,7 +114,8 @@ class SuspensionRowTests(unittest.TestCase):
             {"suspended_at": "DATETIME DEFAULT NULL", "suspended_reason": "TEXT DEFAULT NULL",
              "revive_count": "INTEGER NOT NULL DEFAULT 0", "last_revive_reason": "TEXT DEFAULT NULL",
              "last_revived_at": "DATETIME DEFAULT NULL",
-             "revive_failing_since": "DATETIME DEFAULT NULL"})
+             "revive_failing_since": "DATETIME DEFAULT NULL",
+             "suspended_node_fault": "INTEGER NOT NULL DEFAULT 0"})
 
     def test_an_old_database_gets_the_column(self):
         connection = sqlite3.connect(":memory:")
@@ -228,7 +229,7 @@ class SuspendInstanceTests(unittest.TestCase):
         with mock.patch.object(manager.sc, "internal_instance_exists", return_value=True), \
                 mock.patch.object(manager, "kill", side_effect=lambda **kw: order.append(("kill", kw)) or True), \
                 mock.patch.object(manager.sc, "suspend_local_instance",
-                                  side_effect=lambda token, reason: order.append(("mark", token, reason)) or True):
+                                  side_effect=lambda token, reason, node_fault: order.append(("mark", token, reason)) or True):
             self.assertTrue(manager.suspend_instance("a"))
         self.assertEqual([step[0] for step in order], ["kill", "mark"])
         self.assertEqual(order[1], ("mark", "a", dead_instances.OUT_OF_BALANCE))

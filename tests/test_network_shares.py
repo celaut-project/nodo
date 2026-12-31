@@ -233,7 +233,8 @@ class IdentityTests(unittest.TestCase):
         domain_hash = descriptor_file.local_hash(
             network.domain.descriptor, descriptor_file.bibliography_of(service)).encode()
         value = bytes(network.domain.value).replace(b"${HDFS_CLUSTER}", b"prod")
-        fields = [b"network", domain_hash, value, b"hdfs-data", b"DATASET", b"photos"]
+        fields = [b"network", domain_hash, value, b"hdfs-data", b"DATASET", b"photos",
+                  b""]  # A member that declares no size.
         material = b"".join(len(field).to_bytes(4, "big") + field for field in fields)
         expected = hashlib.sha256(material).hexdigest()
         self.assertEqual(self._id(service, HDFS_CLUSTER="prod", DATASET="photos"), expected)
@@ -271,7 +272,7 @@ class IdentityTests(unittest.TestCase):
         [ref] = sf.network_refs(service, {"DATASET": b"\xff\xfe"})
         fields = [b"network", descriptor_file.local_hash(
             service.network[0].domain.descriptor, descriptor_file.bibliography_of(service)).encode(),
-            bytes(service.network[0].domain.value), b"x", b"DATASET", b"\xff\xfe"]
+            bytes(service.network[0].domain.value), b"x", b"DATASET", b"\xff\xfe", b""]
         material = b"".join(len(f).to_bytes(4, "big") + f for f in fields)
         self.assertEqual(ref.share_id, hashlib.sha256(material).hexdigest())
 

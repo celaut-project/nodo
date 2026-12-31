@@ -15,6 +15,7 @@ import grpc
 
 from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
+from src.utils.node_failure import node_failure_in
 from src.database import ledger
 from src.manager import balance_statement, closing_check, hibernation, orphan_starts, statement_check, stopping
 from src.manager.energy import energy_tick
@@ -51,10 +52,8 @@ from src.utils.java_dependency import JavaDependencyMissing, log_java_dependency
 from src.virtualizers.microvm.network import firewalld_refusal
 from src.virtualizers.microvm.shares import (
     report_unreadable_shares,
-    resolved_disk_bytes,
     unreadable_shares,
 )
-from src.virtualizers.microvm.errors import ShareStateUnreadable
 from src.virtualizers.microvm.virtiofs import ShareGone
 from src.virtualizers.interface import (
     janitor_cleanup_orphans as vm_janitor_cleanup_orphans,
@@ -581,7 +580,8 @@ def _can_pay_a_tick(token: str, balance_mu: int, scarcity=None) -> bool:
 
 
 def _is_hibernated(row) -> bool:
-    """Whether ``row`` is a hibernated instance: the ones that ``_charge_hibernated`` charges."""
+    """Whether ``row`` is a hibernated instance. A suspended one is priced as running
+    here, because that is the tick that it must pay to be revived."""
     try:
         return row["suspended_reason"] in dead_instances.HIBERNATED_REASONS
     except (KeyError, IndexError, TypeError):
@@ -704,7 +704,10 @@ def revive_suspended_instances(now: Optional[float] = None) -> int:
                     # node cannot read (#966), does not count in the grace.
                     if firewalld_refusal() or _holds_unreadable_share(token):
                         sc.clear_failed_revive(token)
+                        sc.mark_suspension_node_fault(token)
                     else:
+                        if node_failure_in(e):
+                            sc.mark_suspension_node_fault(token)
                         sc.note_failed_revive(token)
                 except Exception as db_error:
                     log.LOGGER(f"Could not record the failed revive of {token}: {db_error}")
@@ -758,8 +761,8 @@ def _stop_guest_of_ended_share(token: str) -> None:
 
 def maintain_vmachines(debug_mode: bool=False):
     # The instances this sweep found without their VM. Each is suspended or stopped by
-    # `handle_internal_failure` before the charge below, and neither is charged a tick:
-    # a suspended instance is charged nothing, and a dead one has settled already.
+    # `handle_internal_failure` before the charge below, and neither is charged a tick
+    # in this sweep: a suspended one pays for its disk from the next one.
     lost_this_sweep = set()
 
     def remove_and_penalize_vmachine(vmachine_id: str, reason: str = dead_instances.PROCESS_LOST):
@@ -810,10 +813,10 @@ def maintain_vmachines(debug_mode: bool=False):
             _instances_penalised.difference_update(
                 {key for key in _instances_penalised if key[0] not in alive}
             )
-    # A suspended or dead instance is not charged; when it runs again, its first charge
-    # is one interval.
+    # A dead instance is not charged, and neither is one that a fault of the node
+    # suspended; when it runs again, its first charge is one interval.
     try:
-        hibernated = sc.get_hibernated_local_instances()
+        hibernated = sc.get_kept_state_local_instances()
     except Exception as e:
         log.LOGGER(f"Error reading the hibernated instances: {e}")
         hibernated = []
@@ -856,30 +859,6 @@ def maintain_vmachines(debug_mode: bool=False):
         # launch, so the tick never has to read a service off disk to price the
         # instance running it. A row from before the column existed reports None and
         # is charged the node's scalar memory price, exactly as it was.
-        # A shared filesystem is part of the instance that exports it, and unlike
-        # that instance's image -- a fixed-size file -- it grows after the launch
-        # resolved how much disk the instance holds. So an exporter's disk is
-        # re-derived here and written back to its row, which is the one figure
-        # everything else reads: what this tick charges, what the host's disk
-        # ceiling adds up, and what the next launch is admitted against. An
-        # instance that exports nothing is not measured and its row is not
-        # touched.
-        resolved_disk = resolved_disk_bytes(vmachine_id)
-        if resolved_disk is not None and resolved_disk != int(sys_req['disk_space'] or 0):
-            if debug_mode:
-                log.LOGGER(
-                    f"{vmachine_id} disk with its shares: {resolved_disk} B "
-                    f"(row had {sys_req['disk_space'] or 0} B)"
-                )
-            sc.update_sys_req(id=vmachine_id, mem_limit=None, disk_space=resolved_disk)
-            sys_req = dict(sys_req)
-            sys_req['disk_space'] = resolved_disk
-
-        # The disk with its shares may not pass the ``at_most`` of the instance (#661). The
-        # tick charges at most that, which is the figure that the quote of its start bounds,
-        # and the writers are stopped after the charge.
-        sys_req, over_ceiling = hold_disk_to_ceiling(vmachine_id, sys_req, resolved_disk)
-
         charged_at = time.monotonic()
         seconds = _seconds_to_charge(vmachine_id, charged_at)
         charge_mu = compute_maintenance_cost(
@@ -949,9 +928,6 @@ def maintain_vmachines(debug_mode: bool=False):
             charged_this_tick += int(charge_mu or 0)
             if debug_mode: log.LOGGER(f"Charged {vmachine_id} for the interval it just held.")
 
-        if over_ceiling:
-            _stop_disk_writers(vmachine_id)
-
     charged_this_tick += _charge_hibernated(hibernated, scarcity, debug_mode)
 
     # What this hour looked like (issue #337). Both figures were computed above and
@@ -968,71 +944,15 @@ def maintain_vmachines(debug_mode: bool=False):
     vm_janitor_cleanup_orphans(debug_mode=debug_mode)
 
 
-def hold_disk_to_ceiling(vmachine_id: str, sys_req, resolved_disk: Optional[int]):
-    """``(sys_req, over)``: ``sys_req`` with the disk held to ``max_disk_space``, and
-    whether the disk with its shares (``resolved_disk``, None when the instance has none)
-    was over it (#661). The row is written with the ceiling, so what the tick charges, and
-    what the host ceiling adds up, never pass the ``at_most`` that the quote of the start
-    bounds."""
-    ceiling = int(dict(sys_req).get('max_disk_space') or 0)
-    if resolved_disk is None or not ceiling or resolved_disk <= ceiling:
-        return sys_req, False
-    log.LOGGER(f"{vmachine_id} holds {resolved_disk} B of disk with its shares, "
-               f"over its at_most of {ceiling} B.")
-    sc.update_sys_req(id=vmachine_id, mem_limit=None, disk_space=ceiling)
-    sys_req = dict(sys_req)
-    sys_req['disk_space'] = ceiling
-    return sys_req, True
-
-
-def _stop_disk_writers(vmachine_id: str) -> None:
-    """Stop who writes the share of an instance that is over its ``at_most`` (#661).
-
-    An exporter pays for all its share, and its guests write to it without paying: they
-    are stopped. An instance with no guests, or one that is a member of a network share,
-    is stopped itself: it cannot pay for more disk than its ``at_most``. When the state of
-    a share cannot be read, its guests come from the records of this node
-    (`_recorded_guests`), and the rule is the same (#966)."""
-    from src.virtualizers.microvm.shares import guests_of
-
-    try:
-        targets = guests_of(vmachine_id) or [vmachine_id]
-    except ShareStateUnreadable as e:
-        log.LOGGER(f"The guests of {vmachine_id} come from the records of this node: {e}")
-        try:
-            targets = _recorded_guests(vmachine_id) or [vmachine_id]
-        except Exception as records_error:
-            # "Cannot tell" is not "no guests": the next tick tries again.
-            log.LOGGER(f"Cannot read the guests of {vmachine_id}: {records_error}")
-            return
-    except Exception as e:
-        log.LOGGER(f"Cannot read the guests of {vmachine_id}: {e}")
-        targets = [vmachine_id]
-    for token in targets:
-        try:
-            stop_instance(token=token, reason=dead_instances.DISK_OVER_AT_MOST)
-        except Exception as e:
-            log.LOGGER(f"Cannot stop {token} for the disk of {vmachine_id}: {e}")
-
-
-def _recorded_guests(vmachine_id: str) -> List[str]:
-    """The guests of an exporter, running, suspended or hibernated, from the records of
-    this node: the instances that it started and that mount a share that it exports."""
-    from src.virtualizers.microvm.shares import exports_of, mounts_any
-
-    shares = exports_of(vmachine_id)
-    return [
-        token for token in sc.get_all_internal_containers_ids()
-        if token != vmachine_id and sc.get_internal_father_id(id=token) == vmachine_id
-        and mounts_any(token, shares)
-    ]
-
-
 def _charge_hibernated(hibernated: List[dict], scarcity, debug_mode: bool = False) -> int:
-    """Charge the disk of each hibernated instance (issue #498) and return what was charged.
+    """Charge the disk of each instance with no process that pays for it, and return
+    what was charged: the hibernated ones (issue #498) and the suspended ones whose
+    suspension is not a fault of the node (#970).
 
-    Its row holds 0 CPU and RAM, so it is priced by `compute_maintenance_cost` like any
-    other and the figure is the same one its father checks. One that cannot pay is
+    Only the disk is priced, at the rate kept-state: a suspended row keeps its CPU and
+    RAM for its revive. The disk is `at_init.disk_space`, so nothing is measured, and
+    the figure is the one its father checks. A suspended one that cannot pay becomes
+    ``out_of_balance``, and its grace period runs. A hibernated one that cannot pay is
     marked: its grace period (`instances.SUSPENDED_GRACE_SECONDS`) runs from that tick, it
     keeps its disk meanwhile, and a top-up that lets it pay clears the mark
     (`reap_expired_suspensions` deletes it when the grace ends). With no grace it is stopped.
@@ -1040,13 +960,9 @@ def _charge_hibernated(hibernated: List[dict], scarcity, debug_mode: bool = Fals
     charged = 0
     for row in hibernated:
         token = row["id"]
-        # It keeps the shares that it exports and its part of the network shares that
-        # it is a member of (#690): its disk is the image and those, measured now.
         disk_space = row['disk_space'] or 0
-        held = resolved_disk_bytes(token)
-        if held is not None and held != int(disk_space):
-            sc.update_sys_req(id=token, mem_limit=None, disk_space=held)
-            disk_space = held
+        hibernated_one = row.get("suspended_reason") in dead_instances.HIBERNATED_REASONS
+        priced = dict(row, mem_limit=0, cpu_period=0, cpu_quota=0)
         charged_at = time.monotonic()
         seconds = _seconds_to_charge(token, charged_at)
         charge_mu = compute_maintenance_cost(
@@ -1066,7 +982,7 @@ def _charge_hibernated(hibernated: List[dict], scarcity, debug_mode: bool = Fals
             log.LOGGER(f"Charging hibernated {token}: {format_mu(charge_mu)} for {seconds}s")
         if spend_mu(id=token, amount_mu=charge_mu, debug_mode=debug_mode,
                     kind=ledger.MAINTENANCE,
-                    detail=statement_check.tick_detail(row, seconds)):
+                    detail=statement_check.tick_detail(priced, seconds)):
             _local_charged_at[token] = charged_at
             sc.record_instance_consumption(id=token, charge_mu=charge_mu, seconds=seconds)
             charged += int(charge_mu or 0)
@@ -1076,11 +992,15 @@ def _charge_hibernated(hibernated: List[dict], scarcity, debug_mode: bool = Fals
         _local_charged_at.pop(token, None)
         try:
             if dead_instances.suspended_grace_seconds() > 0:
-                if sc.mark_hibernated_unpaid(token):
+                if not hibernated_one:
+                    if sc.mark_suspended_unpaid(token, dead_instances.OUT_OF_BALANCE):
+                        log.LOGGER(f"Suspended instance {token} cannot pay its disk; "
+                                   f"its grace period starts.")
+                elif sc.mark_hibernated_unpaid(token):
                     log.LOGGER(f"Hibernated instance {token} cannot pay its disk; "
                                f"its grace period starts.")
             else:
-                log.LOGGER(f"Hibernated instance {token} cannot pay its disk; stopping it.")
+                log.LOGGER(f"Instance {token} cannot pay its disk; stopping it.")
                 stop_instance(token=token, reason=dead_instances.OUT_OF_BALANCE)
         except Exception as e:
             log.LOGGER(f"Error handling hibernated {token} out of balance: {e}")

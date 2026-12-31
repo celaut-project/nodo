@@ -33,6 +33,39 @@ NODO_VIRTIOFSD_APPARMOR_PROFILE="/etc/apparmor.d/nodo-virtiofsd"
 # or `sudo nodo doctor` install a root unit for it.
 NODO_SERVICE_USER_RECORD="/etc/nodo/service-user"
 
+# The helper that mounts the images of the shared directories for a node that does
+# not run as root (src/virtualizers/microvm/share_mount_helper.py): a root-owned
+# copy, the one directory that it mounts in, and the sudoers rule that lets the
+# daemon's user run it. The paths are fixed for the reason given above.
+NODO_SHARE_MOUNT_PATH="/usr/local/libexec/nodo/share-mount"
+NODO_SHARES_DIR_RECORD="/etc/nodo/shares-dir"
+NODO_SHARE_MOUNT_SUDOERS="/etc/sudoers.d/nodo-share-mount"
+
+render_share_mount_sudoers() {
+    # render_share_mount_sudoers <user>
+    printf '# Installed by nodo: the node mounts the images of its shared directories.\n'
+    printf '%s ALL=(root) NOPASSWD: %s\n' "$1" "$NODO_SHARE_MOUNT_PATH"
+}
+
+share_mounts_dir() {
+    # share_mounts_dir <target dir> <yq> <config file>: the directory of the shares,
+    # with its links resolved (virtualizers/microvm/paths.py shared_fs_root).
+    local target="$1" yq="$2" config="$3" storage cache
+    storage="$("$yq" -r '.main.STORAGE // ""' "$config")"
+    [ -n "$storage" ] || storage="$target/storage"
+    storage="${storage//\$\{main.MAIN_DIR\}/$target}"
+    cache="$("$yq" -r '.main.CACHE // ""' "$config")"
+    [ -n "$cache" ] || cache="$storage/__cache__"
+    cache="${cache//\$\{main.STORAGE\}/$storage}"
+    cache="${cache//\$\{main.MAIN_DIR\}/$target}"
+    realpath -m -- "$cache/microvm/shared_fs"
+}
+
+remove_share_mount_helper() {
+    # What a node that runs as root does not need (root).
+    rm -f -- "$NODO_SHARE_MOUNT_SUDOERS" "$NODO_SHARES_DIR_RECORD" "$NODO_SHARE_MOUNT_PATH"
+}
+
 valid_user_name() {
     local pattern='^[A-Za-z_][A-Za-z0-9._-]{0,31}$'
     [[ "$1" =~ $pattern ]]

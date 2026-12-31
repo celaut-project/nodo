@@ -6,6 +6,7 @@ from typing import Any, Mapping, Sequence
 from google.protobuf import json_format
 
 from protos import registry_pb2
+from src.utils.shared_filesystems import counts_in_disk, declarations_for_filesystem
 from src.utils import descriptor_blocks, quantities
 from src.utils.verify import calculate_hashes_by_stream
 from protos import celaut_pb2 as celaut
@@ -92,6 +93,15 @@ def benchmark_at_most_message(resources_path: str) -> str:
             f"Put the score in {resources_path}.at_init.benchmark.")
 
 
+def _has_disk_shares(service: celaut.Service) -> bool:
+    """Whether the spec holds a tree with a share that is a part of its disk. A spec with
+    no tree names none."""
+    if not service.container.filesystem:
+        return False
+    filesystem = celaut.Service.Container.Filesystem.FromString(service.container.filesystem)
+    return any(map(counts_in_disk, declarations_for_filesystem(filesystem, service.bibliography)))
+
+
 def parse_service_spec(value: Any, blocks: descriptor_blocks.NestedBlocks,
                        path: str = "service") -> celaut.Service:
     """Parse a protobuf-JSON Service, with recursive workload dependencies.
@@ -142,6 +152,7 @@ def parse_service_spec(value: Any, blocks: descriptor_blocks.NestedBlocks,
                 service.container.resources,
                 local_resources.at_init if local_resources.HasField("at_init") else None,
                 local_resources.at_most if local_resources.HasField("at_most") else None,
+                shares=_has_disk_shares(service),
             )
     except (json_format.ParseError, TypeError, ValueError) as exc:
         raise ValueError(f"service.json {path} is not a valid Service: {exc}") from exc

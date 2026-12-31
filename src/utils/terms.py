@@ -12,8 +12,7 @@ reads the terms that nodo uses:
   00:00 UTC.
 * ``conditions/on-close``: what the node does with the instance when it closes
   (``on_close``).
-* ``conditions/disk-over-at-most``, ``conditions/hibernated-reclaim`` and
-  ``conditions/closed-growth``: the node can stop an instance for its disk, stop a
+* ``conditions/hibernated-reclaim`` and ``conditions/closed-growth``: the node can stop a
   hibernated instance for the room that it holds, and refuse growth while it is closed.
   Their value is empty.
 
@@ -36,7 +35,6 @@ PRICE_BOUND = "terms/promises/price-bound.descriptor"
 LAUNCH_LOAD = "terms/promises/launch-load.descriptor"
 SCHEDULE = "terms/conditions/schedule.descriptor"
 ON_CLOSE = "terms/conditions/on-close.descriptor"
-DISK_OVER_AT_MOST = "terms/conditions/disk-over-at-most.descriptor"
 HIBERNATED_RECLAIM = "terms/conditions/hibernated-reclaim.descriptor"
 CLOSED_GROWTH = "terms/conditions/closed-growth.descriptor"
 
@@ -65,7 +63,7 @@ def descriptor(rel: str) -> celaut.Descriptor:
 def _known_terms() -> Dict[str, celaut.Descriptor]:
     out = {}
     for rel in (PRICE_BOUND, LAUNCH_LOAD, SCHEDULE, ON_CLOSE,
-                DISK_OVER_AT_MOST, HIBERNATED_RECLAIM, CLOSED_GROWTH):
+                HIBERNATED_RECLAIM, CLOSED_GROWTH):
         d = descriptor(rel)
         out[descriptor_file.local_hash(d)] = d
     return out
@@ -247,9 +245,7 @@ def parse_spans(value) -> List[Tuple[int, int]]:
 
 def kept_terms(conditions: Iterable[celaut.Policy], bibliography=None) -> Dict[str, object]:
     """What the row of a local instance keeps of the ``conditions`` of its offer, for
-    all the life of the instance: the arguments of ``add_local_instance``.
-
-    ``disk-over-at-most`` is not here: each offer of this node has it."""
+    all the life of the instance: the arguments of ``add_local_instance``."""
     from src.utils import on_close as on_close_values
     conditions = list(conditions)
     spans = read_schedule(conditions, bibliography)
@@ -335,8 +331,7 @@ def node_terms(bound, load_ppm: Optional[Dict[str, int]] = None,
     ``bound`` (``price_bound.PriceBound`` or None), the load ``load_ppm`` of the price,
     and the conditions of the node.
 
-    A condition is in the list when the node can do its action: ``disk-over-at-most``
-    always, ``hibernated-reclaim`` when an instance that cannot pay has a grace period
+    A condition is in the list when the node can do its action: ``hibernated-reclaim`` when an instance that cannot pay has a grace period
     (with none, the node stops it at once and keeps nothing to reclaim), and
     ``schedule``, ``on-close`` and ``closed-growth`` when the node has an activity window.
     """
@@ -346,7 +341,7 @@ def node_terms(bound, load_ppm: Optional[Dict[str, int]] = None,
         promises.append(price_bound(bound.volatility, bound.period_seconds))
     if load_ppm:
         promises.append(launch_load(load_ppm))
-    conditions = [make(DISK_OVER_AT_MOST, b"")]
+    conditions = []
     if dead_instances.suspended_grace_seconds() > 0:
         conditions.append(make(HIBERNATED_RECLAIM, b""))
     window = schedule(activity_window.utc_spans()) if activity_window.is_enabled() else None

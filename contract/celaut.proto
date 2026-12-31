@@ -1192,9 +1192,19 @@ message ModifyDepositInput {
     string service_token = 2;
 }
 
+// The size of one shared directory of an instance.
+message ShareSize {
+    // The path of the directory, which names the share: a path does not repeat in a
+    // service.
+    string path = 1;
+    // The size of the share, in bytes.
+    uint64 size = 2;
+}
+
 // The request of ModifyServiceSystemResources. A node that cannot change a resource of a
 // running instance refuses the request, and its reason names the descriptor of that
-// resource.
+// resource. The disk is the exception: a node that does not resize a disk answers with
+// the values that the instance has, with no error.
 message ModifyServiceSystemResourcesInput {
     // The resources that the instance asks for, as a list of Quantity with only
     // descriptors of resources. A resource that is not in the list keeps the value of
@@ -1222,9 +1232,17 @@ message ModifyServiceSystemResourcesInput {
     // A node that cannot hibernate the instance refuses, and gives the reason. See
     // InstanceState.
     optional bool hibernated = 4;
+    // New sizes of shared directories of the instance. A share that is not in the list
+    // keeps its size. The disk in resources is the total, shares included: it is not
+    // more than at_most, and the image is that total less the shares. No part can
+    // become smaller than the data that it holds. The exporter, or its parent with the
+    // token, can ask; a guest cannot. A network share does not change its size while it
+    // exists. A node that does not resize a disk answers with the previous sizes, with
+    // no error.
+    repeated ShareSize shares = 5;
     // The bibliography of the request: the descriptors that the reference parts of its
     // descriptors point to, at any depth. It has the rules of Descriptor.
-    repeated Descriptor bibliography = 5;
+    repeated Descriptor bibliography = 6;
 }
 
 // A change of the devices of an instance. The node never changes a device that the
@@ -1325,7 +1343,9 @@ message AttachedDevice {
 //
 // The node charges a hibernated instance for the state that it keeps, at a Rate of
 // Peer.rates. The descriptor of that rate defines the base of the charge, for example
-// the size of the kept state. How long the node keeps a hibernated instance that cannot
+// the size of the kept state. It charges it for each instance with no process, also one
+// that it stopped on its own decision, except when the cause is a fault of the node:
+// then it charges nothing. How long the node keeps a hibernated instance that cannot
 // pay is a promise of the offer (EstimatedCost.promises). With no such promise, the
 // caller assumes none: the node can stop the instance.
 message InstanceState {
@@ -1342,9 +1362,12 @@ message InstanceState {
     // The addresses of the instance now. They can change when the node places the
     // instance again.
     Instance instance = 5;
+    // The shared directories of the instance that are a part of its disk (the ones that
+    // it exports, and the network shares that it is a member of), with their sizes now.
+    repeated ShareSize shares = 6;
     // The bibliography of the state: the descriptors that the reference parts of its
     // descriptors point to, at any depth. It has the rules of Descriptor.
-    repeated Descriptor bibliography = 6;
+    repeated Descriptor bibliography = 7;
 }
 
 // The answer of GetResourceAvailability.
@@ -1385,7 +1408,8 @@ message NetworkResolutionRequest {
 
 // The request of LocateShare: a network share. Two network shares are the same only if
 // the descriptors of their domains are equal (see Descriptor), and the values of their
-// domains, their names, their env and their env_value have the same bytes.
+// domains, their names, their env and their env_value have the same bytes, and their
+// sizes are equal. A request with no size matches a share of any size.
 message ShareLocationRequest {
     // The domain of the share: the descriptor and the value of Service.Network.domain,
     // after the node applies the settings of the network. Required, and it has at least
@@ -1399,11 +1423,14 @@ message ShareLocationRequest {
     // The value of that variable. Empty if the share has no variable, or if the
     // variable has no value.
     bytes env_value = 4;
+    // The size of the share, in bytes: it is a part of its identity. Absent: the caller
+    // declares no size and asks for a share of any size.
+    optional uint64 size = 5;
     // The descriptors that the reference parts of the descriptors of domain point to,
     // at any depth. It has the rules of Service.bibliography: the caller chooses the
     // order, and the order has no meaning. The node validates it and refuses a request
     // whose bibliography is not valid. See Descriptor.
-    repeated Descriptor bibliography = 5;
+    repeated Descriptor bibliography = 6;
 }
 
 // The answer of LocateShare.

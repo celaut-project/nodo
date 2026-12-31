@@ -683,6 +683,13 @@ A shrink is applied as asked, with no floor of the node's own. Booting needs
 `MIN_MEM_MIB`, but a running service asking for less memory than that is making a
 decision about its own guest, and the row records what it holds either way.
 
+### A suspended instance
+
+The node keeps the disk of a suspended instance, so it charges it as a hibernated one: the
+disk only, at the rate kept-state. It charges nothing when the suspension is a fault of the
+node: a restart of the host, or a revive that fails because of the node. A suspended one
+that cannot pay becomes `out_of_balance`, and its grace period starts.
+
 ### Hibernating an instance
 
 A resize that leaves an instance with no CPU (`cpu_quota=0`) or no RAM (`mem_limit=0`)
@@ -722,8 +729,8 @@ from its disk is lost.
 
 The node refuses to hibernate an instance that cannot be started again from its own disk, and
 refunds the call. An instance that exports or mounts a shared filesystem can hibernate: the share
-stays while it sleeps. A hibernated exporter pays for the disk of the shares that it exports, and a
-hibernated member of a network share keeps its reservation and pays its part (`bytes // users`) as
+stays while it sleeps. A hibernated exporter and a hibernated member of a network share pay for
+their whole disk, which includes the shares, as
 a running member does. Wake on incoming
 connection and saving the RAM are not part of it.
 

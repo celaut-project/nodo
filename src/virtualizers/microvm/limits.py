@@ -442,7 +442,8 @@ def initial_rootfs_size_bytes(
     return min(size, at_most) if at_most else size
 
 
-def assert_within_disk_space_ceiling(service: celaut_pb2.Service, total_bytes: int) -> None:
+def assert_within_disk_space_ceiling(service: celaut_pb2.Service, total_bytes: int,
+                                     share_bytes: int = 0) -> None:
     """Refuse a build whose content is above the disk that the service declares (#831).
 
     A manifest that names no disk at all declares no ceiling, and passes. Also refuses
@@ -455,11 +456,16 @@ def assert_within_disk_space_ceiling(service: celaut_pb2.Service, total_bytes: i
             "of at_most.disk_space."
         )
     ceiling = at_init or at_most
-    if ceiling and int(total_bytes) > ceiling:
+    if share_bytes and ceiling <= share_bytes:
+        raise ValueError(
+            f"the shares of the service take {share_bytes} bytes of the {ceiling} bytes of "
+            "disk_space, and nothing is left for the image.")
+    if ceiling and int(total_bytes) > ceiling - share_bytes:
         raise ValueError(
             f"the files of the service occupy {int(total_bytes)} bytes, above the "
-            f"{ceiling} bytes that it declares as "
-            f"{'at_init' if at_init else 'at_most'}.disk_space."
+            f"{ceiling - share_bytes} bytes that are left of what it declares as "
+            f"{'at_init' if at_init else 'at_most'}.disk_space "
+            f"({ceiling} bytes, {share_bytes} of them for its shares)."
         )
 
 
