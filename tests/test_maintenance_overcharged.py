@@ -299,6 +299,7 @@ class TheInstanceKeepsRunningTests(unittest.TestCase):
                 patch.object(maintain, "ALLOW_DEBT", False), \
                 patch.object(statement_check, "penalise_once") as penalise:
             maintain.maintain_delegated_instances()
+            maintain.join_peer_stops(30)
         return sc.settle_delegated_tick.call_args.kwargs, stop, penalise
 
     def test_an_overcharge_is_absorbed_and_the_client_pays_the_same(self):

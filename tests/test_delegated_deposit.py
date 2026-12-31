@@ -334,6 +334,7 @@ class DelegatedMaintenanceTickTests(unittest.TestCase):
                 patch.object(maintain, "ALLOW_DEBT", False), \
                 patch.object(maintain, "format_mu", str):
             maintain.maintain_delegated_instances()
+            maintain.join_peer_stops(30)
         self.check_account = check_account
         return sc, stop
 
@@ -437,6 +438,7 @@ class DelegatedMaintenanceTickTests(unittest.TestCase):
                 patch.object(maintain, "ALLOW_DEBT", False), \
                 patch.object(maintain, "format_mu", str):
             maintain.maintain_delegated_instances()
+            maintain.join_peer_stops(30)
 
         self.assertEqual(sc.settle_delegated_tick.call_args.kwargs["token"], "second-token")
         self.assertEqual(sc.settle_delegated_tick.call_args.kwargs["charge_mu"], self.OWN_MU)
@@ -697,6 +699,7 @@ class SettleChildTests(unittest.TestCase):
                 patch.object(maintain, "format_mu", str):
             result = maintain.settle_child(
                 row or dict(self.ROW), charge_peer_mu, dict(self.STATE), **kwargs)
+            maintain.join_peer_stops(30)
         return result, sc, stop, cost
 
     def test_the_charge_is_the_cost_function_of_a_local_instance_on_the_shape_of_the_row(self):
@@ -793,6 +796,7 @@ class MeasuredShapeTests(unittest.TestCase):
                 patch.object(maintain, "ALLOW_DEBT", False), \
                 patch.object(maintain, "format_mu", str):
             maintain.settle_child(dict(row or self.ROW), 0, state, **kwargs)
+            maintain.join_peer_stops(30)
         return sc.settle_delegated_tick.call_args.kwargs, stop
 
     def test_a_child_that_grew_on_the_peer_pays_the_difference_and_the_ticks_follow(self):

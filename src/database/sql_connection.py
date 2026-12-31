@@ -885,6 +885,15 @@ class SQLConnection(metaclass=Singleton):
             self._forget_consumption(account_id)
         return leftover
 
+    def get_stop_leftover(self, account_id: str) -> Optional[int]:
+        """The leftover that ``settle_stop`` took from a stopped instance, or None if the
+        account has no ``stop`` row: the instance is not stopped."""
+        row = self._execute(
+            'SELECT detail FROM balance_movements WHERE account_id = ? AND kind = ? '
+            'ORDER BY seq DESC LIMIT 1', (account_id, ledger.STOP)
+        ).fetchone()
+        return None if row is None else int(ledger.detail_of(row[0])["leftover"])
+
     @staticmethod
     def _live_ancestor(cursor, account_id: Optional[str]) -> Optional[str]:
         """The first account from ``account_id`` upwards that still exists, or None.

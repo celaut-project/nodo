@@ -7,6 +7,7 @@ stops or hibernates as before. A service with no setting is stopped at once. The
 default: the packer writes the setting only when ``service.json`` asks for it.
 """
 
+import contextlib
 import json
 import os
 import select
@@ -32,6 +33,7 @@ try:
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.manager import hibernation, maintain, stopping
+    from src.utils.instance_lock import instance_lock
     from src.packers.zip_with_dockerfile import ZipContainerPacker
     from src.utils import config_validation, dead_instances, notice, policies
     from src.virtualizers import selection
@@ -62,6 +64,25 @@ def _pack(value):
     packer.service = pack_pb2.Service()
     packer.parseNotice()
     return packer.service
+
+
+class _Clock:
+    """``time.time`` and ``time.sleep`` of the stop: a sleep only moves the clock."""
+
+    def __init__(self, now, on_sleep=None):
+        self.now = now
+        self.on_sleep = on_sleep
+
+    def sleep(self, seconds):
+        self.now += seconds
+        if self.on_sleep:
+            self.on_sleep(self.now)
+
+    @contextlib.contextmanager
+    def patched(self):
+        with mock.patch.object(stopping.time, "time", side_effect=lambda: self.now), \
+                mock.patch.object(stopping.time, "sleep", side_effect=self.sleep):
+            yield self
 
 
 @skip
@@ -713,37 +734,37 @@ class StopWithNoticeTests(StoppingTestCase):
     def test_a_stop_that_the_tick_ended_first_is_not_an_error(self):
         with mock.patch.object(stopping, "vm_has_ended", return_value=True), \
                 mock.patch.object(stopping, "stop_instance", return_value=None), \
-                mock.patch.object(stopping.sc, "internal_instance_exists",
-                                  side_effect=[True, False]):
-            self.assertEqual(stopping.stop_with_notice("a"), 0)
+                mock.patch.object(stopping.sc, "get_stop_leftover", return_value=7):
+            self.assertEqual(stopping.stop_with_notice("a"), 7)
 
 
 @skip
 class RequestTests(StoppingTestCase):
     """What a father asks through the gateway: mark, return, and let the tick end it."""
 
-    def test_a_stop_marks_the_instance_returns_at_once_and_refunds_nothing_yet(self):
-        with mock.patch.object(stopping.time, "time", return_value=1000.0), \
-                mock.patch.object(stopping.time, "sleep") as sleep, \
-                mock.patch.object(stopping, "stop_instance") as stop:
-            self.assertEqual(stopping.request_stop("a", reason="father_stop"), 0)
-        sleep.assert_not_called()
-        stop.assert_not_called()
+    def test_a_stop_answers_only_after_the_limit_and_returns_the_refund(self):
+        clock = _Clock(1000.0)
+        with clock.patched(), \
+                mock.patch.object(stopping, "stop_instance", return_value=42) as stop:
+            self.assertEqual(stopping.request_stop("a", reason="father_stop"), 42)
+        self.assertGreaterEqual(clock.now, 1015.0)
+        stop.assert_called_once_with(token="a", reason="father_stop")
         self.assertEqual(self.sent, [("STOP", 1015)])
-        row = self.sc.get_local_stopping("a")
-        self.assertEqual((row["until"], row["kind"]), (1015.0, "stop"))
 
-    def test_the_tick_ends_the_stop_that_a_request_marked(self):
+    def test_the_tick_ends_a_stop_that_nobody_waits_for(self):
+        """The server can restart during the wait. The mark stays on the row."""
         with mock.patch.object(stopping.time, "time", return_value=1000.0):
-            stopping.request_stop("a", reason="father_stop")
+            stopping.begin_notice("a", stopping.STOP, "father_stop")
         with mock.patch.object(stopping, "stop_instance") as stop:
             self.assertEqual(stopping.finish_due_stops(now=1014.0), 0)
             self.assertEqual(stopping.finish_due_stops(now=1015.0), 1)
         stop.assert_called_once_with(token="a", reason="father_stop")  # the father is credited
 
     def test_a_second_stop_joins_the_first_and_writes_nothing(self):
-        stopping.request_stop("a")
-        self.assertEqual(stopping.request_stop("a"), 0)
+        stopping.begin_notice("a", stopping.STOP, "father_stop")
+        with mock.patch.object(stopping, "vm_has_ended", return_value=True), \
+                mock.patch.object(stopping, "stop_instance", return_value=5):
+            self.assertEqual(stopping.request_stop("a"), 5)
         self.assertEqual(len(self.sent), 1)
 
     def test_a_stop_with_no_declaration_is_at_once_and_returns_the_refund(self):
@@ -891,10 +912,8 @@ class StopReplacesHibernationTests(StoppingTestCase):
 
     def test_a_stop_writes_its_own_notice_with_the_whole_wait(self):
         self._hibernation_out()
-        with mock.patch.object(stopping.time, "time", return_value=1010.0), \
-                mock.patch.object(stopping, "stop_instance") as stop:
-            self.assertEqual(stopping.request_stop("a", reason="father_stop"), 0)
-        stop.assert_not_called()
+        with mock.patch.object(stopping.time, "time", return_value=1010.0):
+            stopping.begin_notice("a", stopping.STOP, "father_stop")
         self.assertEqual(self.sent, [("HIBERNATE", 1015), ("STOP", 1025)])
         self.assertEqual(self.sc.get_local_stopping("a"),
                          {"until": 1025.0, "kind": "stop", "reason": "father_stop"})
@@ -929,7 +948,7 @@ class StopReplacesHibernationTests(StoppingTestCase):
                 self.assertIsNone(self.sc.get_local_stopping("a"))
 
     def test_a_hibernation_request_does_not_replace_a_stop(self):
-        stopping.request_stop("a", reason="father_stop")
+        stopping.begin_notice("a", stopping.STOP, "father_stop")
         before = self.sc.get_local_stopping("a")
         with self.assertRaises(hibernation.HibernationRefused):
             stopping.request_hibernation("a")
@@ -938,7 +957,7 @@ class StopReplacesHibernationTests(StoppingTestCase):
         self.assertEqual(len(self.sent), 1)
 
     def test_an_instance_that_hibernates_itself_does_not_remove_a_stop(self):
-        stopping.request_stop("a", reason="father_stop")
+        stopping.begin_notice("a", stopping.STOP, "father_stop")
         with mock.patch.object(hibernation, "kill") as kill:
             with self.assertRaises(hibernation.HibernationRefused):
                 hibernation.hibernate_instance("a")
@@ -948,7 +967,7 @@ class StopReplacesHibernationTests(StoppingTestCase):
     def test_a_tick_that_read_the_hibernation_before_the_stop_leaves_the_stop(self):
         self._hibernation_out()
         stale = self.sc.get_local_stopping("a")
-        stopping.request_stop("a", reason="father_stop")
+        stopping.begin_notice("a", stopping.STOP, "father_stop")
         with mock.patch.object(hibernation, "hibernate_instance") as hib, \
                 mock.patch.object(stopping, "stop_instance") as stop:
             stopping.finish_stop("a", stale)
@@ -1084,14 +1103,12 @@ class CallerTableTests(unittest.TestCase):
         for name in ("handle_internal_failure", "reap_expired_suspensions"):
             self.assertNotIn("begin_notice", inspect.getsource(getattr(maintain, name)))
 
-    def test_stop_service_marks_and_kill_waits(self):
-        """The gRPC server holds no thread for the wait; the CLI process of ``nodo kill`` does."""
+    def test_stop_service_and_kill_wait(self):
         import inspect
         from src.commands import kill
         from src.gateway import gateway
-        source = inspect.getsource(gateway.Gateway.StopService)
-        self.assertIn("request_stop", source)
-        self.assertNotIn("stop_with_notice", source)
+        self.assertIn("request_stop", inspect.getsource(gateway.Gateway.StopService))
+        self.assertIn("stop_with_notice", inspect.getsource(stopping.request_stop))
         self.assertIn("stop_with_notice", inspect.getsource(kill.kill))
 
     def test_a_father_that_hibernates_marks_and_the_instance_that_hibernates_itself_does_not(self):
@@ -1121,7 +1138,7 @@ class CallerTableTests(unittest.TestCase):
                 list(gateway.Gateway.ModifyServiceSystemResources(mock.Mock(), iter(()), context))
             self.assertEqual(called, [expected], token)
 
-    def test_stop_service_answers_with_the_refund_of_the_request_and_does_not_wait(self):
+    def test_stop_service_answers_with_the_refund_of_the_request(self):
         from protos import celaut_pb2 as pb
         from src.gateway import gateway
         for refund in (0, 42):
@@ -1129,14 +1146,150 @@ class CallerTableTests(unittest.TestCase):
                                    return_value=(pb.TokenMessage(token="a"), "")), \
                     mock.patch.object(gateway, "require_father"), \
                     mock.patch.object(gateway.stopping, "request_stop", return_value=refund) as req, \
-                    mock.patch.object(gateway.stopping, "wait_until") as wait, \
                     mock.patch.object(gateway.BeeClient, "respond",
                                       side_effect=lambda message_iterator: iter([message_iterator])):
                 out = list(gateway.Gateway.StopService(mock.Mock(), iter(()), mock.Mock()))
             req.assert_called_once_with(token="a", reason="father_stop")
-            wait.assert_not_called()
             self.assertEqual(len(out), 1)
             self.assertEqual(out[0], pb.Refund(amount=gateway.to_amount(refund)))
+
+@skip
+class StopAnswersWhenStoppedTests(StoppingTestCase):
+    """``StopService`` answers only when the instance is stopped (#980), with the real
+    ``stop_instance``."""
+
+    def setUp(self):
+        super().setUp()
+        from src.manager import manager
+        self.manager = manager
+        self.kill = mock.Mock(return_value=True)
+        for patcher in (
+            mock.patch.object(manager, "kill", self.kill),
+            mock.patch.object(manager, "_death_record", return_value={}),
+            mock.patch.object(manager.dead_instances, "write_death_record"),
+            mock.patch.object(manager, "IOBigData"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_the_refund_is_the_leftover_at_the_end_of_the_notice(self):
+        clock = _Clock(1000.0)
+        with clock.patched():
+            self.assertEqual(stopping.request_stop("a"), 100)
+        self.assertGreaterEqual(clock.now, 1015.0)
+        self.assertFalse(self.sc.internal_instance_exists(id="a"))
+
+    def test_a_stop_that_the_tick_ends_first_still_returns_the_leftover(self):
+        clock = _Clock(1000.0, on_sleep=lambda now: stopping.finish_due_stops(now=now))
+        with clock.patched():
+            self.assertEqual(stopping.request_stop("a"), 100)
+        self.kill.assert_called_once()
+
+    def test_no_lock_is_held_while_the_call_waits(self):
+        taken = []
+
+        def take(now):
+            def other():
+                with instance_lock("a"):
+                    taken.append(now)
+            thread = threading.Thread(target=other, daemon=True)
+            thread.start()
+            thread.join(5)
+
+        clock = _Clock(1000.0, on_sleep=take)
+        with clock.patched():
+            stopping.request_stop("a")
+        self.assertTrue(taken)
+
+    def test_a_vm_that_does_not_stop_is_an_error_and_the_tick_stops_it_later(self):
+        self.kill.return_value = False
+        with _Clock(1000.0).patched():
+            with self.assertRaises(RuntimeError):
+                stopping.request_stop("a")
+        self.assertTrue(self.sc.internal_instance_exists(id="a"))
+        self.kill.return_value = True
+        self.assertEqual(stopping.finish_due_stops(now=10 ** 12), 1)
+        self.assertEqual(self.sc.get_stop_leftover("a"), 100)
+
+    def test_a_token_that_is_stopped_already_gets_no_refund(self):
+        with _Clock(1000.0).patched():
+            stopping.request_stop("a")
+        self.assertIsNone(stopping.request_stop("a"))
+
+    def test_a_stop_during_the_notice_of_the_window_keeps_the_reason_of_the_window(self):
+        for stop in (stopping.request_stop, stopping.stop_with_notice):
+            with self.subTest(stop=stop.__name__):
+                self.sc.clear_local_stopping("a")
+                clock = _Clock(1000.0)
+                with clock.patched(), \
+                        mock.patch.object(stopping, "stop_instance", return_value=1) as end:
+                    stopping.begin_notice("a", stopping.STOP, dead_instances.ACTIVITY_WINDOW)
+                    stop("a")
+                end.assert_called_once_with(token="a", reason=dead_instances.ACTIVITY_WINDOW)
+
+    def test_the_tick_does_not_wait_for_the_stop_of_a_peer(self):
+        manager = self.manager
+        self.sc.add_delegated_instance(
+            father_id="father", alias="enc", external_token="ext",
+            peer_id="peer", serialized_instance=b"", service_id="svc", balance_mu=70)
+        answer = threading.Event()
+        self.addCleanup(answer.set)
+        calls = []
+
+        def peer_stop(*_, **__):
+            calls.append(1)
+            answer.wait(30)
+            return celaut_pb2.Refund(amount=manager.to_amount(0))
+
+        with mock.patch.object(manager.BeeClient, "stop_service", side_effect=peer_stop), \
+                mock.patch.object(manager.utils, "generate_uris_by_peer_id",
+                                  side_effect=lambda _: iter(["uri"])), \
+                mock.patch.object(manager, "node_channel"), \
+                mock.patch.object(maintain, "close_delegated_charge"), \
+                mock.patch.object(maintain, "_delegated_price", return_value=1000), \
+                mock.patch.object(maintain, "ALLOW_DEBT", False), \
+                mock.patch.object(manager.delegated_endpoints, "close"):
+            for _ in range(2):  # two ticks
+                row = self.sc.get_delegated_row("ext")
+                maintain.settle_child(row, 0, maintain._unmoved_state(row))
+            # The ticks returned, the row lives, and the lock of its deposit is taken.
+            self.assertTrue(self.sc.get_delegated_token_by_id(id="enc"))
+            for _ in range(100):
+                if calls:
+                    break
+                time.sleep(0.05)
+            lock = manager.delegation_lock("enc")
+            self.assertFalse(lock.acquire(blocking=False))
+            answer.set()
+            maintain.join_peer_stops(30)
+        self.assertEqual(calls, [1])
+        self.assertIsNone(self.sc.get_delegated_token_by_id(id="enc"))
+
+    def test_a_delegated_instance_is_settled_only_after_its_peer_answers(self):
+        manager = self.manager
+        self.sc.add_delegated_instance(
+            father_id="father", alias="enc", external_token="ext",
+            peer_id="peer", serialized_instance=b"", service_id="svc", balance_mu=70)
+        seen = []
+
+        def peer_stop(*_, **__):
+            seen.append(bool(self.sc.get_delegated_token_by_id(id="enc")))
+            if len(seen) == 1:
+                raise ConnectionError("the peer did not answer")
+            return celaut_pb2.Refund(amount=manager.to_amount(0))
+
+        with mock.patch.object(manager.BeeClient, "stop_service", side_effect=peer_stop), \
+                mock.patch.object(manager.utils, "generate_uris_by_peer_id",
+                                  side_effect=lambda _: iter(["uri"])), \
+                mock.patch.object(manager, "node_channel"), \
+                mock.patch.object(maintain, "close_delegated_charge"), \
+                mock.patch.object(manager.delegated_endpoints, "close"):
+            with self.assertRaises(RuntimeError):
+                stopping.request_stop("enc")
+            self.assertTrue(self.sc.get_delegated_token_by_id(id="enc"))
+            self.assertEqual(stopping.request_stop("enc"), 70)
+        self.assertEqual(seen, [True, True])
+        self.assertIsNone(self.sc.get_delegated_token_by_id(id="enc"))
 
 
 if __name__ == "__main__":

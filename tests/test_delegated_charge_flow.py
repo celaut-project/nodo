@@ -111,6 +111,7 @@ class DelegatedChargeFlowTests(unittest.TestCase):
                 patch.object(self.sc, "child_statement_due", return_value=statement):
             charge, state = maintain._read_child(row)
             maintain.settle_child(row, charge, state)
+            maintain.join_peer_stops(30)
         return charge
 
     @property
@@ -232,6 +233,7 @@ class DelegatedChargeFlowTests(unittest.TestCase):
             self.sc.move_delegated_deposit(ALIAS, FATHER, -100, -100)
             lock.release()
             maintain.maintain_delegated_instances()
+            maintain.join_peer_stops(30)
 
         row = self.sc.get_delegated_instances()[0]
         self.assertEqual(row["charged_peer_mu"], 0)

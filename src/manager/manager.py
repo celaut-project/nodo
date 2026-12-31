@@ -1565,9 +1565,14 @@ def stop_instance(token: str, reason: str, credit: bool = True) -> Optional[int]
 
     A local instance is stopped under its lock (`instance_lock`): a revive that is
     booting it finishes first, and the stop then takes down the VM that came up.
+
+    A delegated instance is stopped under the lock of its deposit (`delegation_lock`).
+    The call to the peer waits for the end of the stop there (#980), and meanwhile the
+    tick does not charge the instance and does not stop it a second time.
     """
     if not sc.internal_instance_exists(id=token):
-        return _stop_instance(token, credit, reason)
+        with delegation_lock(token):
+            return _stop_instance(token, credit, reason)
     with instance_lock(token):
         refund = _stop_instance(token, credit, reason)
         if refund is not None:
@@ -1776,9 +1781,11 @@ def delegation_lock(alias: str) -> threading.RLock:
     charge a withdrawal as consumption, or give back a top-up that the next tick charges
     again.
 
-    Each call to a peer under the lock has a time limit (``peer_call_timeout``), so the
-    lock is never held for longer than that. The tick does not wait for the lock: when
-    ``modify_deposit`` holds it, the tick charges that child at the next tick."""
+    A stop of a delegated instance holds it too. The call of ``modify_deposit`` to the
+    peer has a time limit (``peer_call_timeout``). The call that stops the instance has
+    none, because the peer answers after the notice of the service. A peer that never
+    answers keeps the lock until the node restarts. The tick does not wait for the lock:
+    when another thread holds it, the tick charges that child at a later tick."""
     with _delegation_locks_guard:
         return _delegation_locks.setdefault(alias, threading.RLock())
 

@@ -148,8 +148,10 @@ class EveryCaller(_Instance):
 
 
 class StopServiceAnswer(_Instance):
-    def test_a_stop_that_is_pending_is_accepted(self):
-        self.assertEqual(stopping.request_stop("a"), 0)
+    def test_a_stop_that_is_pending_is_an_error_and_stays_pending(self):
+        """A Refund says that the instance is stopped (#980)."""
+        with self.assertRaisesRegex(RuntimeError, "can still run"):
+            stopping.request_stop("a")
         self.assertEqual(self.sc.get_local_stopping("a")["reason"], dead_instances.FATHER_STOP)
 
     def test_a_stop_that_nothing_will_end_is_an_error(self):

@@ -352,6 +352,7 @@ class OrphanStartTests(_Node):
                 patch.object(maintain.orphan_starts.BeeClient, "stop_service",
                              side_effect=lambda channel, token, client_id="": self.stopped.append(token)):
             self.check()
+            maintain.join_peer_stops(30)  # the stop runs off the tick (#980)
 
     def test_the_orphan_is_asked_for_by_its_reference_and_stopped(self):
         self.check_with_the_peer(lambda: celaut_pb2.ServiceInstance(token=TOKEN))

@@ -71,6 +71,7 @@ class ParentFollowsThePeerTests(_Database):
                 patch.object(maintain, "stop_instance",
                              side_effect=lambda token, reason: self.stopped.append((token, reason))):
             maintain.maintain_delegated_instances()
+            maintain.join_peer_stops(30)
 
     @property
     def row(self):
@@ -153,6 +154,7 @@ class PeerSaysSoTests(_Database):
                     patch.object(maintain, "stop_instance",
                                  side_effect=lambda token, reason: stopped.append((token, reason))):
                 maintain.maintain_delegated_instances()
+                maintain.join_peer_stops(30)
 
         tick()  # the first charge sets charged_until
         before = self.sc.get_delegated_instances()[0]["balance_mu"]

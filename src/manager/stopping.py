@@ -12,11 +12,13 @@ The stop has two phases:
 1. ``begin_notice`` marks the row as stopping (``stopping_until``, the unix time of the
    end, and what to do then), and writes the line. It holds ``instance_lock`` only for
    this.
-2. The end is by the maintenance tick (``finish_due_stops``) at ``stopping_until``, or
-   when the VM ends before. The gRPC callers (``request_stop``, ``request_hibernation``)
-   and the activity window only mark the row and return: none of them holds a thread of
-   the server for the wait. The one caller that waits is ``nodo kill`` (``stop_with_notice``):
-   it runs in the CLI process and not in the server, and it ends the stop itself.
+2. The end comes at ``stopping_until``, or when the VM ends before. A stop has a caller
+   that waits for this, with no lock held, and then ends the stop: ``StopService``
+   (``request_stop``) and ``nodo kill`` (``stop_with_notice``). So the answer of a stop
+   says that the instance is stopped (#980). ``request_hibernation`` and the activity
+   window only mark the row and return. The maintenance tick (``finish_due_stops``) ends
+   each stop that is due, also one with a caller that waits: the first of the two ends
+   it, and the other reads the leftover from the ledger.
 
 A stopping instance is not a lost instance. The row says it, so the tick does not score
 ``INSTANCE_LOST`` when the VM ends by itself, and it ends the stop instead
@@ -160,24 +162,42 @@ def wait_until(token: str, deadline: float) -> None:
         time.sleep(min(POLL_SECONDS, max(0.0, deadline - time.time())))
 
 
+def _is_alive(token: str) -> bool:
+    """Whether ``token`` is an instance, local or delegated, that is not stopped."""
+    return bool(sc.internal_instance_exists(id=token) or sc.get_delegated_token_by_id(id=token))
+
+
+def _reason_of_the_stop(token: str) -> Optional[str]:
+    """The reason on the row of a stop that is under way, or None."""
+    mark = sc.get_local_stopping(token)
+    return mark["reason"] if mark and mark["kind"] != HIBERNATE else None
+
+
 def stop_with_notice(
     token: str,
     reason: str = dead_instances.OPERATOR_KILL,
 ) -> Optional[int]:
     """``stop_instance``, after a notice when the service has one. Returns the refund.
 
-    For ``nodo kill``, which runs in the CLI process and can wait. The gRPC server does not
-    call this: ``request_stop`` marks the instance and returns. A delegated instance has no
-    VM here, so it is stopped at once; its peer marks it when it gets ``StopService``.
+    It waits for the end of the notice, with no lock held. A delegated instance has no VM
+    here, so it gets no notice here: the ``StopService`` call to its peer answers when the
+    instance is stopped there, and ``stop_instance`` settles the row after that.
+
+    A stop that is under way already (the activity window, another caller) keeps its
+    reason: this call only waits for it and ends it.
+
+    None if nothing was stopped: the instance is unknown, or it is not stopped.
     """
+    was_alive = _is_alive(token)
     deadline = begin_notice(token, STOP, reason)
+    reason = _reason_of_the_stop(token) or reason
     if deadline is not None:
         wait_until(token, deadline)
     refund = stop_instance(token=token, reason=reason)
-    if refund is None and deadline is not None and not sc.internal_instance_exists(id=token):
-        # The tick ended the stop between the wait and this call, and the leftover went
-        # to the father there.
-        return 0
+    if refund is None and was_alive:
+        # Another caller (the tick, a second stop) can end the stop first. The leftover
+        # is then on the ledger. None here says that the instance is not stopped.
+        return sc.get_stop_leftover(token)
     return refund
 
 
@@ -185,27 +205,16 @@ def request_stop(
     token: str,
     reason: str = dead_instances.FATHER_STOP,
 ) -> Optional[int]:
-    """The stop that a father asks for through ``StopService``. It never waits.
+    """The stop that a father asks for through ``StopService``.
 
-    A service that declared a notice gets it, and the instance is marked to stop at the
-    limit: the tick ends the stop, and this returns 0 as the refund, because the leftover
-    is not known yet (the instance is charged until then). It goes to the father when the
-    stop ends. With no notice the instance is stopped at once, and this returns the refund
-    as ``stop_instance`` does.
-
-    A VM that does not stop leaves a pending stop on the row, which the tick ends: the
-    stop is accepted and this returns 0. Raises if the instance still runs and nothing
-    will stop it.
+    It returns only when the instance is stopped: it waits for the end of the notice, when
+    there is one, and returns the refund (None for a token that is not an instance here).
+    It raises if the instance is not stopped: its VM did not stop (the tick tries again),
+    the peer that runs it did not answer, or the settlement failed.
     """
-    deadline = begin_notice(token, STOP, reason)
-    if deadline is not None:
-        return 0
-    refund = stop_instance(token=token, reason=reason)
-    if refund is None and (sc.internal_instance_exists(id=token)
-                           or sc.get_delegated_token_by_id(id=token)):
-        if not is_stopping(token):
-            raise RuntimeError(f"The instance {token} could not be stopped; it can still run.")
-        return 0
+    refund = stop_with_notice(token, reason)
+    if refund is None and _is_alive(token):
+        raise RuntimeError(f"The instance {token} is not stopped; it can still run.")
     return refund
 
 
