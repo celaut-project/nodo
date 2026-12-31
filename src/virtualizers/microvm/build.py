@@ -33,6 +33,10 @@ from src.utils.filesystem_xattrs import (
     read_mode,
 )
 from src.utils.logger import LOGGER as logger
+from src.utils.shared_filesystems import (
+    SharedDir, check_disk_descriptor, counts_in_disk, declarations_for_service,
+    declared_share_bytes,
+)
 from src.utils.verify import get_service_hex_main_hash
 from src.virtualizers.architecture import get_arch_tag, UnsupportedArchitectureException
 # Image floors and the sizing they feed. Shared with the pricing side, so a quote is
@@ -1097,6 +1101,7 @@ def _mkfs_ext4_for_service(
     disk_bytes: int,
     content_bytes: int,
     entries: int,
+    extra_bytes: Optional[int] = None,
 ) -> int:
     """Image that gives ``disk_bytes`` (``at_init.disk_space``) to the service (#831).
 
@@ -1109,12 +1114,15 @@ def _mkfs_ext4_for_service(
     The number of inodes is given, so that it does not depend on the size of the
     image: the ``entries`` of the tree, and one for each INODE_RATIO bytes of the
     disk for what the service writes. ``content_bytes`` is what the tree occupies.
+    ``extra_bytes`` is what the image holds above ``disk_bytes``: the files that the
+    node writes at the start (``limits.LAUNCH_FILES_BYTES``), or nothing for a share.
     """
+    extra = limits.LAUNCH_FILES_BYTES if extra_bytes is None else extra_bytes
     ratio = SMALL_INODE_RATIO if disk_bytes < SMALL_DISK_BYTES else INODE_RATIO
     spare = max(MIN_SPARE_INODES, disk_bytes // ratio)
     inodes = entries + spare + NODE_INODES
-    needed = max(0, disk_bytes - content_bytes) + limits.LAUNCH_FILES_BYTES
-    size = disk_bytes + limits.LAUNCH_FILES_BYTES + inodes * INODE_BYTES
+    needed = max(0, disk_bytes - content_bytes) + extra
+    size = disk_bytes + extra + inodes * INODE_BYTES
     error = ""
     for _ in range(MKFS_FIT_ATTEMPTS):
         size = math.ceil(size / BLOCK_SIZE) * BLOCK_SIZE
@@ -1139,6 +1147,62 @@ def _mkfs_ext4_for_service(
         f"Cannot make an image that gives {disk_bytes} bytes (at_init.disk_space) to a "
         f"service of {content_bytes} bytes: {error}"
     )
+
+
+def _build_share_seeds(
+    rootfs_dir: Path, bundle_dir: Path, declarations: List[SharedDir]
+) -> Dict[str, str]:
+    """Take the content of the shared directories out of the staged tree, and make the
+    seed image of each share that this service can create (#970).
+
+    Each directory stays, empty, as the mount point of its share: the mount hides what
+    is below it. A share with a size gets an ext4 image of that size with what the
+    service packaged there, and the result is ``{guest path: file name}`` of those
+    images. Raises ``RuntimeError`` for content that is larger than its share.
+    """
+    seeds: Dict[str, str] = {}
+    for position, declaration in enumerate(declarations):
+        directory = rootfs_dir / declaration.path.lstrip("/")
+        if not directory.is_dir() or directory.is_symlink():
+            raise RuntimeError(f"the shared path {declaration.path} is not a directory")
+        if counts_in_disk(declaration) and declaration.size:
+            content = _occupied_bytes(directory)
+            if content > declaration.size:
+                raise RuntimeError(
+                    f"the files of the share {declaration.path} occupy {content} bytes, "
+                    f"above its size of {declaration.size} bytes")
+            name = f"share-{position}.ext4"
+            image = bundle_dir / name
+            image.unlink(missing_ok=True)
+            entries = sum(len(dirs) + len(files) for _, dirs, files in os.walk(directory))
+            _mkfs_ext4_for_service(
+                directory, image, disk_bytes=declaration.size, content_bytes=content,
+                entries=entries, extra_bytes=0)
+            _prepare_share_root(image)
+            seeds[declaration.path] = name
+        for child in directory.iterdir():
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+    return seeds
+
+
+def _prepare_share_root(image: Path) -> None:
+    """The root of a share: of the user of the node, closed to the others, and with no
+    ``lost+found``, which the service did not pack."""
+    commands = (
+        "rmdir lost+found",
+        'sif "/" mode 040700',
+        f'sif "/" uid {os.geteuid()}',
+        f'sif "/" gid {os.getegid()}',
+    )
+    for command in commands:
+        try:
+            subprocess.run(["debugfs", "-w", "-R", command, str(image)], check=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except FileNotFoundError as e:
+            raise HostFailure("debugfs not found in PATH.") from e
 
 
 # `mkfs.ext4 -d` writes the uid/gid it finds on each staged file straight into the
@@ -1492,6 +1556,9 @@ def _is_service_built_for_arch(
             bundle = json.load(f)
     except Exception:
         return False
+    if any(not (bundle_dir / name).is_file()
+           for name in (bundle.get("share_seeds") or {}).values()):
+        return False
     if rootfs_format_of(bundle) != ROOTFS_FORMAT_EXT4:
         return True
 
@@ -1660,6 +1727,17 @@ def build(
         force_entrypoint=legacy_entrypoint,
     )
 
+    try:
+        declarations = declarations_for_service(service)
+        check_disk_descriptor(service)
+        share_seeds = _build_share_seeds(rootfs_dir, bundle_dir, declarations)
+    except (ValueError, RuntimeError) as e:
+        shutil.rmtree(rootfs_dir, ignore_errors=True)
+        raise RuntimeError(f"[build][{service_id}] {e}") from e
+    # The shares are a part of at_init.disk_space: the image has the rest (#970).
+    share_bytes = declared_share_bytes(declarations)
+    disk_shares = any(map(counts_in_disk, declarations))
+
     total_bytes = _dir_size_bytes(rootfs_dir)
     # What the tree takes from the disk of a writable instance.
     content_bytes = total_bytes if read_only else _occupied_bytes(rootfs_dir)
@@ -1676,7 +1754,7 @@ def build(
         # at_init.disk_space is the most that the service can occupy at the start (#831).
         try:
             limits.assert_within_disk_space_ceiling(
-                service=service, total_bytes=content_bytes
+                service=service, total_bytes=content_bytes, share_bytes=share_bytes
             )
         except ValueError as e:
             raise RuntimeError(f"[build][{service_id}] {e}") from e
@@ -1691,6 +1769,9 @@ def build(
                 owners=owners,
             )
             ceiling = at_init or at_most
+            if disk_shares:
+                ceiling -= share_bytes
+                service_disk_bytes = at_init
             if ceiling and size_bytes > ceiling:
                 rootfs_path.unlink(missing_ok=True)
                 raise RuntimeError(
@@ -1708,13 +1789,14 @@ def build(
                 rootfs_path.unlink()
             if at_init:
                 size_bytes = _mkfs_ext4_for_service(
-                    rootfs_dir, rootfs_path, disk_bytes=at_init,
+                    rootfs_dir, rootfs_path, disk_bytes=at_init - share_bytes,
                     content_bytes=content_bytes, entries=entries,
                 )
                 service_disk_bytes = at_init
                 logger(
-                    f"[build][{service_id}] image of {size_bytes} bytes gives {at_init} "
-                    "bytes (at_init.disk_space) to the service."
+                    f"[build][{service_id}] image of {size_bytes} bytes gives "
+                    f"{at_init - share_bytes} bytes to the service; its shares take "
+                    f"{share_bytes} of the {at_init} bytes of at_init.disk_space."
                 )
             else:
                 size_bytes = _mkfs_ext4(
@@ -1742,6 +1824,7 @@ def build(
         "requested_disk_space_bytes": requested_disk_space_bytes,
         "rootfs_size_bytes": size_bytes,
         "service_disk_bytes": service_disk_bytes,
+        "share_seeds": share_seeds,
     }
 
     bundle_path = bundle_dir / "bundle.json"

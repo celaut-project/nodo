@@ -230,12 +230,12 @@ class HandleFailureTests(unittest.TestCase):
     def test_with_gas_and_a_disk_it_is_kept_afloat(self):
         outcome, suspend, stop = self._handle(balance=10, revivable=True)
         self.assertTrue(outcome)
-        suspend.assert_called_once_with(token="vm", reason=dead_instances.PROCESS_LOST)
+        suspend.assert_called_once_with(token="vm", reason=dead_instances.PROCESS_LOST, node_fault=False)
         stop.assert_not_called()
 
     def test_a_guest_panic_is_an_internal_failure_too(self):
         _outcome, suspend, _stop = self._handle(10, True, reason=dead_instances.GUEST_PANIC)
-        suspend.assert_called_once_with(token="vm", reason=dead_instances.GUEST_PANIC)
+        suspend.assert_called_once_with(token="vm", reason=dead_instances.GUEST_PANIC, node_fault=False)
 
     def test_without_gas_it_is_stopped(self):
         _outcome, suspend, stop = self._handle(balance=0, revivable=True)

@@ -84,8 +84,16 @@ def share_holders(
     only way to see a split.
     """
     if holds_locally is None:
-        from src.virtualizers.microvm.shares import holds_network_share_locally
-        holds_locally = holds_network_share_locally
+        from src.virtualizers.microvm.shares import (holds_network_share_locally,
+                                                     holds_same_network_share)
+        # The id of a share has its size: a member that declares none asks by structure.
+        any_size = {r.share_id: r.network_share for r in refs
+                    if not r.size and r.network_share is not None}
+
+        def holds_locally(share_id):
+            if share_id in any_size:
+                return holds_same_network_share(any_size[share_id])
+            return holds_network_share_locally(share_id)
 
     holders: Dict[str, Set[str]] = {}
     for ref in refs:
@@ -148,7 +156,13 @@ def locate_network_shares(
     if env_manager.get("network.DELEGATE_EXECUTION", True):
         from src.utils.utils import peers_id_iterator
         peer_ids = list(peers_id_iterator(ignore_network=ignore_network))
-    where = placement(refs, share_holders(refs, peer_ids))
+    holders = share_holders(refs, peer_ids)
+    for ref in refs:
+        if not ref.size and ref.network_share is not None and not holders.get(ref.share_id):
+            raise ShareLocationConflict(
+                f"this service declares no size for the share {ref.describe()}, so it can "
+                f"only join a share that exists, and no node holds one")
+    where = placement(refs, holders)
     log.LOGGER(
         f"[SHARES] {len(refs)} network share(s) "
         f"{'held on ' + ', '.join(where) if where else 'not held on any node yet'}."

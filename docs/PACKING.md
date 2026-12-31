@@ -710,8 +710,8 @@ reject a service it is perfectly able to run.
 
 **Shares.** A read-only service can export, inherit or be a member of a shared
 filesystem. It mounts every share read-only, so it can read what other instances
-write, and it cannot write. When its image seeds a share, the node reads the
-subtree with `unsquashfs` or `fsck.erofs`, so no mount is needed.
+write, and it cannot write. The build makes the seed image of a share
+from the staged tree, as for a writable service.
 
 **Per-entry metadata is already handled.** The mandatory
 `mode`/`uid`/`gid`/`mtime_ns`/`device.*` keys above are not something a
@@ -743,7 +743,7 @@ services packed before this change must be packed again.
 
 ```json
 "shared_filesystems": [
-  { "path": "/shared", "role": "shared", "tag": "demo-share", "env": "SHARE_ID", "access": "rw" }
+  { "path": "/shared", "role": "shared", "size": 1073741824, "tag": "demo-share", "env": "SHARE_ID", "access": "rw" }
 ]
 ```
 
@@ -766,6 +766,7 @@ services packed before this change must be packed again.
 |---|---|---|---|
 | `path` | yes | (selects the branch) | Absolute path of the directory, not `/`. |
 | `role` | yes | `role=shared`, `role=guest` or `role=network` | `shared` exports, `guest` inherits, `network` shares with the members of a network. |
+| `size` | with `role: "shared"`; optional with `role: "network"`; not with `role: "guest"` | `size` | Bytes of the share: a JSON integer above 0. It is a part of `resources.at_init.disk_space`. |
 | `network` | with `role: "network"` only | `network` | Position of the network in the `Service.network` that the service packs, from 0: a JSON integer, or its base 10 text with no sign and no leading zero. An entry of `network` with several tags gives one network for each tag, so the position counts networks, not entries. The packer refuses a position that no network has, and a tag. |
 | `tag` | no | `tag` | Logical name of the share, used instead of the path. |
 | `env` | no | `env` | Environment variable whose value picks the concrete share. |
@@ -776,7 +777,7 @@ services packed before this change must be packed again.
 - The result goes through the same validation the node applies, so declarations cannot nest, names (`tag`, or the path) cannot repeat on one side, `tag` must match `[A-Za-z0-9][A-Za-z0-9._@:+-]*`, and `env` must be a POSIX variable name.
 - Absent or empty writes **nothing**, so no existing service gets a new id.
 - `read_only_filesystem: true` is allowed with every role (see above). The service mounts its shares read-only.
-- An exported directory counts toward the **exporter's** `resources.at_init.disk_space` and `at_most.disk_space`; its guests are charged nothing for it. Each member of a network share is charged an equal part of it. See [SHARED_FILESYSTEMS.md](SHARED_FILESYSTEMS.md#accounting).
+- The sizes of the shares are a part of `resources.at_init.disk_space`: the root image gets the rest. The pack is refused if the sizes leave nothing for the image. The packer then writes the disk as `disk-with-shares`. See [SHARED_FILESYSTEMS.md](SHARED_FILESYSTEMS.md#accounting).
 
 ---
 

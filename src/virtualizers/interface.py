@@ -41,6 +41,7 @@ from typing import Callable, Dict, Optional, Tuple
 
 from protos import celaut_pb2
 from protos import registry_pb2
+from src.utils import quantities
 from src.database.sql_connection import SQLConnection
 from src.utils.logger import LOGGER as log
 from src.virtualizers.architecture import check_supported_architecture, UnsupportedArchitectureException
@@ -132,7 +133,10 @@ def resolve_billable_resources(
     return family.billable_resources(
         resources,
         built_rootfs_size_bytes=family.built_rootfs_size_bytes(service_hash) if service_hash else None,
-        read_only=family.is_read_only(service) if service is not None else False,
+        # A read-only service with shares holds at_init.disk_space, image and shares
+        # (#970), so it is priced by the declared figure.
+        read_only=(family.is_read_only(service) and not quantities.has_disk_with_shares(service))
+        if service is not None else False,
     )
 
 

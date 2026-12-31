@@ -47,7 +47,7 @@ class InstanceDeathReputationTests(unittest.TestCase):
              patch.object(maintain.sc, "record_instance_consumption"), \
              patch.object(maintain.sc, "get_local_stopping", return_value=None), \
              patch.object(maintain.sc, "get_suspended_local_instances", return_value=[]), \
-             patch.object(maintain.sc, "get_hibernated_local_instances", return_value=[]), \
+             patch.object(maintain.sc, "get_kept_state_local_instances", return_value=[]), \
              patch.object(maintain.sc, "get_all_internal_containers_ids", return_value=["vm-1"]), \
              patch.object(maintain, "vm_maintain", side_effect=vm_maintain), \
              patch.object(maintain, "spend_mu", self.spend), \

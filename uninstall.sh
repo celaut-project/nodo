@@ -100,6 +100,10 @@ fi
 NODO_SERVICE_USER_RECORD="${NODO_SERVICE_USER_RECORD:-/etc/nodo/service-user}"
 NODO_VIRTIOFSD_SYSTEM_PATH="${NODO_VIRTIOFSD_SYSTEM_PATH:-/usr/local/libexec/nodo/virtiofsd}"
 NODO_VIRTIOFSD_APPARMOR_PROFILE="${NODO_VIRTIOFSD_APPARMOR_PROFILE:-/etc/apparmor.d/nodo-virtiofsd}"
+# The helper of the shared directories, its record and its sudoers rule.
+NODO_SHARE_MOUNT_PATH="${NODO_SHARE_MOUNT_PATH:-/usr/local/libexec/nodo/share-mount}"
+NODO_SHARES_DIR_RECORD="${NODO_SHARES_DIR_RECORD:-/etc/nodo/shares-dir}"
+NODO_SHARE_MOUNT_SUDOERS="${NODO_SHARE_MOUNT_SUDOERS:-/etc/sudoers.d/nodo-share-mount}"
 # bash/install_buildkit.sh writes this one, for the rootlesskit that it installs in
 # the install directory, whether or not the node has a unit.
 NODO_ROOTLESSKIT_APPARMOR_PROFILE="${NODO_ROOTLESSKIT_APPARMOR_PROFILE:-/etc/apparmor.d/nodo-rootlesskit}"
@@ -249,7 +253,8 @@ plan_uninstall() {
     else
         reason="no $SERVICE_FILE names $TARGET_DIR, so nothing shows they are its"
     fi
-    for path in "$NODO_SERVICE_USER_RECORD" "$NODO_VIRTIOFSD_SYSTEM_PATH" "$NODO_VIRTIOFSD_APPARMOR_PROFILE"; do
+    for path in "$NODO_SERVICE_USER_RECORD" "$NODO_VIRTIOFSD_SYSTEM_PATH" "$NODO_VIRTIOFSD_APPARMOR_PROFILE" \
+            "$NODO_SHARE_MOUNT_SUDOERS" "$NODO_SHARES_DIR_RECORD" "$NODO_SHARE_MOUNT_PATH"; do
         [ -e "$path" ] || continue
         if [ "$OWN_ROOT_FILES" = true ]; then
             PLAN_REMOVE+=("$path")
@@ -379,6 +384,13 @@ unmount_target_dir() {
 remove_root_files() {
     # What only root installed, and only a node that does not run as root has:
     # the service user record, the root-owned virtiofsd and its AppArmor profile.
+    local shared
+    for shared in "$NODO_SHARE_MOUNT_SUDOERS" "$NODO_SHARES_DIR_RECORD" "$NODO_SHARE_MOUNT_PATH"; do
+        if [ -e "$shared" ]; then
+            log "Removing $shared..."
+            rm -f "$shared"
+        fi
+    done
     if [ -e "$NODO_SERVICE_USER_RECORD" ]; then
         log "Removing $NODO_SERVICE_USER_RECORD..."
         rm -f "$NODO_SERVICE_USER_RECORD"
@@ -451,6 +463,11 @@ uninstall_unprivileged() {
     if [ "$OWN_UNIT" = true ]; then
         priv_record "Remove the systemd unit" \
             "sudo rm -f $(printf '%q' "$SERVICE_FILE") && sudo systemctl daemon-reload"
+    fi
+
+    if [ "$OWN_ROOT_FILES" = true ] && [ -e "$NODO_SHARE_MOUNT_PATH" ]; then
+        priv_record "Remove the helper of the shared directories and its sudoers rule" \
+            "sudo rm -f $(printf '%q' "$NODO_SHARE_MOUNT_SUDOERS") $(printf '%q' "$NODO_SHARES_DIR_RECORD") $(printf '%q' "$NODO_SHARE_MOUNT_PATH")"
     fi
 
     if [ "$OWN_ROOT_FILES" = true ] && [ -e "$NODO_SERVICE_USER_RECORD" ]; then

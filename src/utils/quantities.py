@@ -39,6 +39,7 @@ _RESOURCE_FILES = {
     "cpu": "quantities/resources/cpu.descriptor",
     "memory": "quantities/resources/memory.descriptor",
     "disk": "quantities/resources/disk.descriptor",
+    "disk-with-shares": "quantities/resources/disk-with-shares.descriptor",
     "device-memory": "quantities/resources/device-memory.descriptor",
 }
 _BENCHMARK_DIR = "quantities/benchmarks"
@@ -67,6 +68,9 @@ _HASH_OF: Dict[str, str] = {
 CPU_FORMAL: str = _HASH_OF["cpu"]
 MEMORY_FORMAL: str = _HASH_OF["memory"]
 DISK_FORMAL: str = _HASH_OF["disk"]
+# The disk of a service with shares: the same resource, with the shares in its total.
+DISK_WITH_SHARES_FORMAL: str = _HASH_OF["disk-with-shares"]
+_DISK_FORMALS = frozenset({DISK_FORMAL, DISK_WITH_SHARES_FORMAL})
 DEVICE_MEMORY_FORMAL: str = _HASH_OF["device-memory"]
 
 
@@ -95,6 +99,7 @@ _BENCHMARK_KEY_OF: Dict[str, str] = {formal: key for key, formal in BENCHMARK_FO
 _FIELD_OF: Dict[str, str] = {
     MEMORY_FORMAL: "mem_limit",
     DISK_FORMAL: "disk_space",
+    DISK_WITH_SHARES_FORMAL: "disk_space",
 }
 
 
@@ -175,6 +180,8 @@ def read_resources(quantities: Iterable[celaut.Quantity], where: str = "the reso
     seen: set = set()
     for q in quantities:
         formal = _check_formal(q, where, seen, bibliography)
+        if formal in _DISK_FORMALS and len(seen & _DISK_FORMALS) > 1:
+            raise QuantityError(f"{where} has the disk and the disk with shares: use one.")
         if formal in _BENCHMARK_KEY_OF:
             raise QuantityError(f"A formal of a benchmark is not valid in {where}.")
         if formal == CPU_FORMAL:
@@ -215,8 +222,33 @@ def read_benchmarks(quantities: Iterable[celaut.Quantity], where: str = "the ben
 _RESOURCE_FORMALS = frozenset(_HASH_OF.values())
 
 
-def resource_quantities(sysres: registry_pb2.Sysresources) -> List[celaut.Quantity]:
-    """The resources of the local message as quantities (cpu, memory, disk; set fields only)."""
+def disk_formals_of(quantities: Iterable[celaut.Quantity], bibliography=None) -> set:
+    """Which disk descriptors a list of quantities has: ``disk``, ``disk-with-shares``."""
+    found = set()
+    for q in quantities:
+        if not len(parts_of(q.descriptor)):
+            continue
+        formal = descriptor_file.local_hash(q.descriptor, bibliography)
+        if formal in _DISK_FORMALS:
+            found.add("disk" if formal == DISK_FORMAL else "disk-with-shares")
+    return found
+
+
+def has_disk_with_shares(service: celaut.Service) -> bool:
+    """Whether the service gives its disk as ``disk-with-shares``. A node refuses a
+    service whose descriptor does not agree with its shares
+    (``shared_filesystems.check_disk_descriptor``), so this is read with no tree."""
+    bibliography = descriptor_file.bibliography_of(service)
+    return "disk-with-shares" in disk_formals_of(
+        service.container.resources.at_init, bibliography)
+
+
+def resource_quantities(sysres: registry_pb2.Sysresources,
+                        shares: bool = False) -> List[celaut.Quantity]:
+    """The resources of the local message as quantities (cpu, memory, disk; set fields only).
+
+    ``shares``: the service has shares that are a part of its disk
+    (``shared_filesystems.counts_in_disk``), so the disk takes ``disk-with-shares``."""
     out: List[celaut.Quantity] = []
     millis = cpu_millis(sysres)
     if millis is not None:
@@ -224,7 +256,7 @@ def resource_quantities(sysres: registry_pb2.Sysresources) -> List[celaut.Quanti
     if sysres.HasField("mem_limit") and sysres.mem_limit:
         out.append(resource("memory", sysres.mem_limit))
     if sysres.HasField("disk_space") and sysres.disk_space:
-        out.append(resource("disk", sysres.disk_space))
+        out.append(resource("disk-with-shares" if shares else "disk", sysres.disk_space))
     return out
 
 
@@ -258,16 +290,17 @@ def at_most_of(resources: celaut.Service.Container.Resources, bibliography=None)
 
 def set_container(resources: celaut.Service.Container.Resources,
                   at_init: Optional[registry_pb2.Sysresources] = None,
-                  at_most: Optional[registry_pb2.Sysresources] = None) -> None:
+                  at_most: Optional[registry_pb2.Sysresources] = None,
+                  shares: bool = False) -> None:
     """Write ``at_init`` (with its scores in ``benchmarks``) and ``at_most`` into a container."""
     if at_init is not None:
         del resources.at_init[:]
-        resources.at_init.extend(resource_quantities(at_init))
+        resources.at_init.extend(resource_quantities(at_init, shares))
         del resources.benchmarks[:]
         resources.benchmarks.extend(benchmark_quantities(at_init))
     if at_most is not None:
         del resources.at_most[:]
-        resources.at_most.extend(resource_quantities(at_most))
+        resources.at_most.extend(resource_quantities(at_most, shares))
 
 
 def local_resources(resources: celaut.Service.Container.Resources,
@@ -290,12 +323,13 @@ def local_resources(resources: celaut.Service.Container.Resources,
     return out
 
 
-def container_resources(local: registry_pb2.Resources) -> celaut.Service.Container.Resources:
+def container_resources(local: registry_pb2.Resources,
+                        shares: bool = False) -> celaut.Service.Container.Resources:
     """The inverse of :func:`local_resources`: the ``Container.Resources`` of the contract."""
     out = celaut.Service.Container.Resources()
     set_container(out,
                   local.at_init if local.HasField("at_init") else None,
-                  local.at_most if local.HasField("at_most") else None)
+                  local.at_most if local.HasField("at_most") else None, shares)
     return out
 
 

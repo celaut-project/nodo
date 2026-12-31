@@ -42,6 +42,7 @@ The value of the policy is `key=value` lines, sorted by key, joined by a newline
 | `access=ro\|rw` | requested mount mode (default `rw`) |
 | `tag=<tag>` | logical **name** of the share, used instead of the mount path |
 | `env=<ENV_VAR>` | environment variable whose **value** picks the concrete share |
+| `size=<bytes>` | the bytes of the share: a base 10 integer above 0, with no sign and no leading zero. Mandatory with `role=shared`, optional with `role=network`, not valid with `role=guest` |
 | `network=<position>` | the position of the network in `Service.network`, a base 10 integer with no sign and no leading zero; only with `role=network` |
 
 `role` is required. Another key makes the value not valid, and a node that
@@ -250,6 +251,7 @@ Two network shares are the same if **all** of this is true:
    the value that the member gives.
 3. The names of the shares (the tag, or the path), the names of the `env` variables and
    the values of those variables have the same bytes.
+4. The sizes are equal. A member that declares no size matches a share of any size.
 
 The rules that follow from this:
 
@@ -264,6 +266,10 @@ The rules that follow from this:
   `cluster=${HDFS_CLUSTER}` gives one share per cluster.
 - An unanswered `${VAR}` refuses the launch. The share is not complete without it, and
   a guess would put the instance in the share of another domain.
+- Two sizes give two shares. The node does not refuse the second size.
+- A member that declares no size joins the oldest share that its node holds for the
+  other fields, and it gives up that size from its own disk. If no share exists, or if
+  its files do not fit in what is left, its start fails.
 - The identity does **not** use `match_networks`. That relation is not transitive. A
   member whose domain has a value and a member whose domain has none are in **two
   different shares**.
@@ -274,8 +280,10 @@ A node names a share on its own host with a key:
 
 ```
 key = SHA-256 of: "network", local hash of the domain, value of the domain
-      (after ${VAR}), name, env, value of env
+      (after ${VAR}), name, env, value of env, size
 ```
+
+The size field is its text in base 10, or no bytes for a member that declares no size.
 
 Each field is its length in 4 bytes big-endian and then its bytes. The local hash is the
 text in hexadecimal that `descriptor_file.local_hash` gives. The key names the directory of the share
@@ -382,11 +390,8 @@ holds them all, is refused, because one instance cannot run on two nodes.
 
 #### Accounting of a network share
 
-A network share has no owner, so no single member's storage is the whole of it.
-Each member is counted an **equal part** of the share's bytes, from the number of
-members it has now. The parts of the current members add up to the directory, so
-the host's disk ceiling counts it one time. The part changes when members join or
-leave, and the maintenance tick calculates it again.
+Each member takes the **full size** of the share from its own `at_init.disk_space`, and
+pays for it. See [Accounting](#accounting).
 
 #### Example: six services, no common parent
 
@@ -416,12 +421,13 @@ failure for the one rule only the node can enforce.
    in the handshake and the guest never boots, and the daemon exits when its one
    client disconnects. So the exporting parent and each co-located child get a
    daemon of their own, all exporting the one host directory (#480).
-2. The first materialization of an export **seeds** its directory with the
-   exporter's own packaged subtree at that path, read out of the offline image
-   with `debugfs rdump` (`unsquashfs` or `fsck.erofs` for a read-only image;
-   rootless, like every other image access), so mounting
-   the share does not hide what the exporter shipped. A child attaching later
-   never reseeds; a handed-over rundev directory is never seeded at all.
+2. Each share is an ext4 image of `size` bytes, mounted on a loop device of the host at
+   the directory that virtiofsd serves. A write to a full share fails with "no space
+   left". The structures of ext4 are not a part of `size`. The build makes a seed image
+   for each share with what the service packaged at that path, and takes that content out
+   of the root image. The first use of a share copies the seed. A service whose files are
+   larger than the share is refused at the build. A child that attaches later never seeds.
+   A directory of a rundev sandbox has no image and no limit.
 3. One virtio-fs device per share on the guest's command line: cloud-hypervisor
    splices in the `--fs tag=…` arguments built for it, QEMU builds its own
    `vhost-user-fs` wiring from the same mount state.
@@ -467,43 +473,21 @@ share. It does not read this as "nobody":
   failures do not count in `REVIVE_FAILURE_GRACE_SECONDS`, so the node does not stop it.
   It keeps the disk, and it starts the instance again when the state can be read. A
   suspension for lack of balance that no top-up pays for keeps its usual grace.
-- **The disk of a member of a network share is measured.** The node does not know the
-  part of that member. It keeps the last recorded disk of the instance, charges that
-  figure and does not stop the instance for it. The growth of its directories is not
-  charged while the state is damaged. A start of a new instance has no recorded figure,
-  so it fails.
-- **The exporter is over its `at_most` disk.** The usual rule applies
-  (`disk_over_at_most`). The node finds the guests in its own records, also the suspended
-  and hibernated ones: the instances that the exporter started and that mount one of its
-  shares. It stops them, and a stop deletes the instance and its disk. It stops the
-  exporter at a later tick, when it has no guests and is still over. The directory with
-  the damaged state stays.
 
-- **Another node asks for a network share (`LocateShare`).** The node answers that it
-  holds it. Thus, no node creates a second, empty share. A member that the balancer then
-  places here cannot join.
+### Host requirement: the mount of the images
 
-`nodo info`, `nodo status` and the TUI show the alert `share_state_unreadable`, with the
-path of each directory. The node examines the states on each maintenance pass. The alert
-goes away when the node can read the state again, or when the directory is gone.
+A mount needs root. A node that runs as root mounts the images itself. A node that does
+not run as root uses a helper that the installer puts at
+`/usr/local/libexec/nodo/share-mount` (root, mode 0755), with a sudoers rule in
+`/etc/sudoers.d/nodo-share-mount`. The helper only mounts and unmounts
+`<shares directory>/<share id>/image.ext4`, with `nosuid,nodev`. It reads the shares
+directory from `/etc/nodo/shares-dir`, which only root can write. If you change
+`main.CACHE`, run the installer again.
 
-The node does not remove a damaged share. Repair `share.json`, or remove the directory by
-hand:
+The user of the node can write the images, and the kernel of the host reads them as ext4.
+Give the node user the same trust as that implies.
 
-1. Find the path of the directory in the alert or in the log
-   (`<cache>/microvm/shared_fs/<share id>`).
-2. Make sure that no instance uses it. Stop the instances that do.
-3. Copy the data in `shared/` that you must keep.
-4. Delete the directory of the share.
-
-A member of a network share is materialized the same way, with these
-differences: its daemon follows the `access` it declared, the first member seeds
-the directory, and the share's state records no owner (see
-[Lifecycle of a network share](#lifecycle-of-a-network-share)).
-
-Write concurrency between participants is the application's problem, as it would
-be over NFS; the node arbitrates nothing beyond the mount mode each guest asked
-for.
+A node that cannot mount refuses a service with shares before it charges the client.
 
 ### Host requirement: the Rust virtiofsd
 
@@ -559,50 +543,27 @@ the old one:
 
 ### Accounting
 
-A share lives outside every rootfs, so its bytes are in no instance's recorded
-disk unless they are put there. They belong, whole and undivided, to the
-**instance that exports it**: the directory is seeded from that instance's own
-image, at the path it declared, and only it is there for as long as the share is.
-Its guests declare no ceiling covering it and are charged nothing for it.
+The disk of an instance is `at_init.disk_space`, and it includes the image and the shares.
+The limit is physical: the build makes the root image with `at_init` minus the sizes of
+the shares, and each share is an image of its size. The node does not measure the disk,
+and it does not stop or delete an instance for its disk.
 
-That makes the exporter's `at_init.disk_space` and `at_most.disk_space` cover its
-shares as well as its image — a service that exports a directory has to say so in
-the disk it asks for, and if a share needs to grow further, the exporter raises
-its own disk the same way it raises anything else, because the share is part of
-it.
+- The **exporter** of a share pays for it, as a part of its own disk. Its guests pay
+  nothing.
+- Each **member of a network share** takes its full size from its own disk.
+- A running instance pays for `at_init.disk_space`, used or not.
+- A hibernated instance pays for the disk at the rate kept-state. A suspended one pays
+  the same, unless the suspension is a fault of the node (a restart of the host, or a
+  revive that fails because of the node).
 
-The figure lands on the exporter's row in `local_instances`, which is the one
-place everything else reads it from:
+A service with shares gives its disk as `disk-with-shares`
+([descriptor](../contract/descriptors/quantities/resources/disk-with-shares.descriptor)),
+and a service with no shares gives `disk`. The node refuses the other one.
 
-- the maintenance tick charges it,
-- `host_limits.committed` adds it into the host's disk ceiling,
-- and the next launch is admitted against what is left.
+The node does not resize a disk. `ModifyServiceSystemResources` answers a request for
+another disk, or for other share sizes, with the values that the instance has.
 
-An image is a fixed-size file and cannot grow; a share directory can. So an
-exporter's disk is the one figure that is **re-derived** on each tick — the disk
-of the image (`at_init.disk_space`, #831) plus the size of the directories — and written back to its row when
-it moved. An instance that exports nothing is never measured and its row is never
-touched.
-
-A network share is counted differently: each member pays an equal part (see
-[Accounting of a network share](#accounting-of-a-network-share)).
-
-There is no separate reservation per share. The ceiling is the `at_most.disk_space` of
-the instance that pays (the exporter; for a network share, each member and its part).
-The node keeps it on the row (`local_instances.max_disk_space`, the figure of the most
-that the quote of the start is made at; empty on a row from before #661, which has no
-ceiling). At each tick, when the disk with its shares is over it:
-
-- the tick charges the ceiling, and writes it on the row, so the charge never passes the
-  maximum figure of the quote, and an honest exporter is never an overcharge (#661);
-- the writers are stopped after the charge (`disk_over_at_most`): the guests of an
-  exporter, which write without paying; or the instance itself when it has no guests or
-  is a member of a network share. What the share holds stays, so the next tick of an
-  exporter with no guests left stops the exporter.
-
-The check is at the tick, not at the write: between two ticks a guest can write more
-than the ceiling. A guest cannot make the share grow beyond what its exporter has
-declared it may pay for, but it can pass it for the length of a tick.
+`at_most.disk_space` stays for the admission and for the maximum figure of the quote.
 
 The service specification never mentions VirtioFS; swapping the backend requires
 no protocol change.
@@ -620,10 +581,8 @@ Every instance can be hibernated and revived, with or without shares (issue #690
   `launch_spec.json`. It does not seed a directory, and it does not ask the
   authorization again: the exporter may be gone, and a guest does not need it to wake.
   A spec written before this change has `revivable=false` and stays that way.
-- **Who pays.** An exporter pays all the bytes of its shares while it sleeps, also for
-  what the guests write in that time. A hibernated member of a network share keeps its
-  reservation, so it still counts in the `bytes // users` division and pays its part.
-  The maintenance tick measures them again from the launch spec.
+- **Who pays.** A hibernated exporter, and a hibernated member of a network share, pay
+  for their whole disk, shares included. See [Accounting](#accounting).
 - **A real stop ends it.** Stopping a hibernated exporter ends the share as a stop of a
   running one does; stopping the last hibernated member of a network share removes it.
   A guest that is hibernated when its share ends stays hibernated: the node refuses

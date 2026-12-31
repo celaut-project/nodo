@@ -25,6 +25,10 @@ never a ``Service.Network``. The value of the policy holds these keys (see
 * ``role=guest``  — inherited from the parent instance that launched this one.
 * ``role=network`` — shared with the members of a network (``network=<position>``, the
   position of the network in ``Service.network``).
+* ``size=<bytes>`` — the size of the share. Mandatory with ``role=shared``, optional with
+  ``role=network``. The share is part of ``at_init.disk_space`` of its exporter, or of
+  each member of a network share (#970). A member that declares no size joins the share
+  that exists, of any size.
 * ``access=ro|rw`` — requested access mode for the mount (defaults to ``rw``).
 * ``tag=<tag>`` — logical name of the share, used instead of the path.
 * ``env=<ENV_VAR>`` — names an environment variable whose *value*
@@ -77,7 +81,7 @@ A network share is **symmetric**: it has no owner and no ``shared``/``guest``
 sides. The first member that materializes it seeds it with its own packaged
 subtree, and it is removed when its last member stops. Its id::
 
-    share_id = H("network", domain_formal, domain_value, name, share_env, discriminator)
+    share_id = H("network", domain_formal, domain_value, name, share_env, discriminator, size)
 
 ``domain_formal`` is the text of the formal of ``Service.Network.domain`` and
 ``domain_value`` its value after ``${VAR}`` substitution. Two domains with the same
@@ -111,7 +115,7 @@ from protos import celaut_pb2 as celaut
 from src.utils import env_record
 from src.identity.node_identity import same_declaration
 from src.manager.network_templates import Missing, has_placeholders, substitute
-from src.utils import config_file, descriptor_file, formal_parts, network_domain
+from src.utils import config_file, descriptor_file, formal_parts, network_domain, quantities
 from src.utils.container_filesystem import FilesystemNotStored, load_container_filesystem
 from src.utils import policies
 from src.utils.formal_parts import parts_of
@@ -136,6 +140,7 @@ class SharedDir:
     tag: str = ""    # share_tag: logical name of the share, "" => use the path
     env: str = ""    # share_env: env var discriminating the concrete share
     network: Optional[int] = None  # position in Service.network of the network that scopes the share
+    size: int = 0    # bytes of the share; 0 => not declared (a guest, or a network member)
 
     @property
     def readonly(self) -> bool:
@@ -167,6 +172,7 @@ class ShareRef:
     path: str            # where this side mounts it
     readonly: bool       # how this side mounts it
     network: Optional[int] = None  # position of the scoping network, None for a parent share
+    size: int = 0        # bytes of the share; 0 for a guest, and for a member that declares none
     # What a network share is, as a peer is asked for it. None for a parent share.
     network_share: Optional["NetworkShare"] = field(default=None, compare=False, hash=False)
 
@@ -217,6 +223,7 @@ def declaration_from_policies(
         tag=value.get("tag", ""),
         env=value.get("env", ""),
         network=int(value["network"]) if "network" in value else None,
+        size=int(value.get("size", 0)),
     )
 
 
@@ -497,6 +504,7 @@ def network_share_id(
     name: str,
     env: str = "",
     discriminator: bytes = b"",
+    size: int = 0,
 ) -> str:
     """The local key of a network shared directory (#268): see :class:`NetworkShare`.
 
@@ -505,8 +513,9 @@ def network_share_id(
     hexadecimal (``formal_parts.local_hash``);
     the value of the domain, after ``${VAR}`` is replaced; the name of the share (its tag,
     or its path); the name of its ``env`` variable, or no bytes; the bytes of the value of
-    that variable, or no bytes. The position of the network is not a field. Every member that
-    declares the same domain, name, variable and value derives this key on this node,
+    that variable, or no bytes; the size in base 10, or no bytes for a share with none. The
+    position of the network is not a field. Every member that
+    declares the same domain, name, variable, value and size derives this key on this node,
     whichever parent it runs under.
     """
     return _hash_fields(
@@ -516,6 +525,7 @@ def network_share_id(
         name.encode("utf-8"),
         env.encode("utf-8"),
         bytes(discriminator),
+        str(size).encode() if size else b"",
     )
 
 
@@ -533,11 +543,12 @@ class NetworkShare:
     name: str
     env: str = ""
     env_value: bytes = b""
+    size: int = 0    # 0: the member declares none
 
     def key_fields(self) -> tuple:
         """The fields of :func:`network_share_id` for this share."""
         return (descriptor_file.local_hash(self.domain.descriptor, self.bibliography).encode(),
-                self.domain.value, self.name, self.env, self.env_value)
+                self.domain.value, self.name, self.env, self.env_value, self.size)
 
     def local_key(self) -> str:
         """The key of this node for the share. Equal shares give equal keys. The key finds
@@ -550,6 +561,8 @@ class NetworkShare:
         ``ShareLocationRequest``, or its ``descriptor_blocks.BlockedMessage``."""
         request = celaut.ShareLocationRequest(
             domain=self.domain, name=self.name, env=self.env, env_value=self.env_value)
+        if self.size:
+            request.size = self.size
         extras: List[celaut.Descriptor] = []
         if self.bibliography is not None:
             # ``message_bibliography`` takes catalog form: the entries of this bibliography
@@ -583,7 +596,7 @@ class NetworkShare:
         if has_placeholders(request.domain.value):
             raise ValueError("the value of the domain still has a ${VAR}: the share is not complete")
         return cls(domain=request.domain, bibliography=bibliography, name=request.name,
-                   env=request.env, env_value=request.env_value)
+                   env=request.env, env_value=request.env_value, size=request.size)
 
 
 def _shifted(descriptor, offset: int):
@@ -594,9 +607,10 @@ def _shifted(descriptor, offset: int):
 
 def same_share(a: NetworkShare, b: NetworkShare) -> bool:
     """True if ``a`` and ``b`` are one network share: the formals of the domains are not
-    empty and equal by structure, and the value, the name, the variable and the value of
-    the variable have the same bytes."""
-    return (same_declaration(a.domain.descriptor, b.domain.descriptor,
+    empty and equal by structure, the value, the name, the variable and the value of
+    the variable have the same bytes, and the sizes are equal or one of the two has none."""
+    return ((not a.size or not b.size or a.size == b.size)
+            and same_declaration(a.domain.descriptor, b.domain.descriptor,
                              a.bibliography, b.bibliography)
             and a.domain.value == b.domain.value
             and a.name == b.name
@@ -621,6 +635,7 @@ def share_ref(
         discriminator=discriminator,
         path=declaration.path,
         readonly=declaration.readonly,
+        size=declaration.size,
     )
 
 
@@ -681,6 +696,7 @@ def network_share_ref(
         name=declaration.share_name,
         env=declaration.env,
         env_value=_discriminator_bytes(declaration, env_values),
+        size=declaration.size,
     )
     return ShareRef(
         share_id=share.local_key(),
@@ -691,7 +707,54 @@ def network_share_ref(
         path=declaration.path,
         readonly=declaration.readonly,
         network=declaration.network,
+        size=declaration.size,
     )
+
+
+def counts_in_disk(declaration: SharedDir) -> bool:
+    """Whether the share is a part of the disk of the instance that declares it: one that
+    it exports, or a network share. A share that it inherits is the disk of its exporter."""
+    return declaration.shared or declaration.network is not None
+
+
+def declared_share_bytes(declarations: Sequence[SharedDir]) -> int:
+    """The bytes that the declared sizes take from ``at_init.disk_space``."""
+    return sum(d.size for d in declarations if counts_in_disk(d))
+
+
+def require_room_for_the_image(declarations: Sequence[SharedDir], disk_at_init: int) -> None:
+    """Refuse shares that leave no space of ``at_init.disk_space`` for the image."""
+    shares = declared_share_bytes(declarations)
+    if shares >= disk_at_init:
+        raise ValueError(
+            f"the shares of the service are {shares} bytes and at_init.disk_space is "
+            f"{disk_at_init} bytes: it includes the image and the shares, so it must be larger"
+        )
+
+
+def check_disk_descriptor(service: celaut.Service) -> None:
+    """Refuse a disk descriptor that does not agree with the shares of the service:
+    ``disk-with-shares`` with a share that counts in its disk, ``disk`` with none.
+
+    Raises ``ValueError``. A service whose tree this node does not hold is not judged."""
+    try:
+        load_container_filesystem(service)
+    except FilesystemNotStored:
+        return
+    declarations = declarations_for_service(service)
+    shares = any(map(counts_in_disk, declarations))
+    bibliography = descriptor_file.bibliography_of(service)
+    resources = service.container.resources
+    wrong = "disk" if shares else "disk-with-shares"
+    for where, listed in (("at_init", resources.at_init), ("at_most", resources.at_most)):
+        if wrong in quantities.disk_formals_of(listed, bibliography):
+            raise ValueError(
+                f"resources.{where} has the descriptor {wrong}, but the service "
+                f"{'has' if shares else 'has no'} shares that are a part of its disk"
+            )
+    if shares:
+        disk_at_init = quantities.local_resources(resources, bibliography).at_init.disk_space
+        require_room_for_the_image(declarations, int(disk_at_init))
 
 
 def exported_refs(

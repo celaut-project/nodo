@@ -51,33 +51,32 @@ class PeerActivityWindowTests(unittest.TestCase):
         """Which of the conditions with an empty value ``peer`` gives."""
         found = {
             name: terms.find(peer.conditions, rel)
-            for name, rel in (("disk", terms.DISK_OVER_AT_MOST),
-                              ("reclaim", terms.HIBERNATED_RECLAIM),
+            for name, rel in (("reclaim", terms.HIBERNATED_RECLAIM),
                               ("growth", terms.CLOSED_GROWTH))
         }
         self.assertTrue(all(p.value == b"" for p in found.values() if p is not None))
         return {name for name, policy in found.items() if policy is not None}
 
-    def test_a_node_with_a_window_gives_the_three_actions(self):
+    def test_a_node_with_a_window_gives_both_actions(self):
         peer = self._peer(ENABLED=True, WINDOWS=[{"START": "08:00", "END": "18:00"}])
-        self.assertEqual(self._given(peer), {"disk", "reclaim", "growth"})
+        self.assertEqual(self._given(peer), {"reclaim", "growth"})
 
     def test_closed_growth_needs_an_activity_window(self):
         for window in (dict(ENABLED=False, WINDOWS=[{"START": "08:00", "END": "18:00"}]),
                        dict(ENABLED=True, WINDOWS=[])):
             with self.subTest(window=window):
-                self.assertEqual(self._given(self._peer(**window)), {"disk", "reclaim"})
+                self.assertEqual(self._given(self._peer(**window)), {"reclaim"})
 
     def test_hibernated_reclaim_needs_a_grace_period(self):
         with mock.patch("src.utils.dead_instances.suspended_grace_seconds", return_value=0):
-            self.assertEqual(self._given(self._peer(ENABLED=False)), {"disk"})
+            self.assertEqual(self._given(self._peer(ENABLED=False)), set())
 
     def test_the_conditions_stay_known_in_a_local_copy_of_an_offer(self):
         # `terms.localize` hides the formal of a term that the node does not read.
         peer = self._peer(ENABLED=True, WINDOWS=[{"START": "08:00", "END": "18:00"}])
         offer = celaut_pb2.EstimatedCost()
         offer.conditions.extend(peer.conditions)
-        self.assertEqual(self._given(terms.localize(offer, None)), {"disk", "reclaim", "growth"})
+        self.assertEqual(self._given(terms.localize(offer, None)), {"reclaim", "growth"})
 
     @staticmethod
     def _bytes(peer):

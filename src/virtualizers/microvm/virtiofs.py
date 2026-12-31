@@ -47,12 +47,13 @@ import shutil
 import signal
 import subprocess
 import threading
+import time
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Union
 
 from src.utils.privileges import without_capabilities
 from src.utils.shared_filesystems import ShareRef
-from src.virtualizers.microvm import paths
+from src.virtualizers.microvm import paths, share_images
 from src.virtualizers.microvm.errors import MicroVMError, ShareStateUnreadable
 from src.virtualizers.microvm.host import ensure_private_dir
 
@@ -84,6 +85,9 @@ class SharedMount(NamedTuple):
                             # seeded, never deleted
     network: bool = False   # a network share (#268): no owner, seeded by its
                             # first member, removed with its last
+    size: int = 0           # bytes of the share: its directory is the root of an image
+                            # of that size (#970). 0 for a guest, which mounts the image
+                            # of its exporter, and for an external directory
 
 
 # --------------------------------------------------------------------------- #
@@ -169,6 +173,7 @@ def mount_for(
         exported=exported,
         external=bool(host_dir),
         network=network,
+        size=ref.size,
     )
 
 
@@ -348,6 +353,10 @@ def _reserve_locked(
         state["owner"] = vmachine_id
     if mount.network:
         state["network"] = True
+    # For a member that declares no size: the oldest share of its name, and its size.
+    state.setdefault("created", time.time())
+    if mount.size:
+        state["size"] = mount.size
     _save_share_state(path, state)
     return state
 
@@ -473,6 +482,7 @@ def ensure_share_backend(
     keep: bool = False,
     record: Optional[Callable[[], bytes]] = None,
     kill_fn: Callable[[int], None] = lambda pid: os.kill(pid, signal.SIGTERM),
+    mount_fn: Callable[[str, str], None] = share_images.mount,
 ) -> Dict[str, object]:
     """Reserve ``mount``'s share for this VM, start the daemon that serves it, and
     return the state needed to attach the guest and, later, release it.
@@ -482,10 +492,14 @@ def ensure_share_backend(
     directory. Idempotent for the same VM: its daemon, alive with its socket
     present, is reused.
 
-    ``seed_fn(mount, export_dir)`` fills the directory the first time an export
-    is materialized. It runs before the daemon binds, only for the exporter -- or,
+    ``seed_fn(mount, dest)`` fills the share the first time an export
+    is materialized: ``dest`` is the image of a share with a size, else the
+    directory. It runs before the daemon binds, only for the exporter -- or,
     for a network share, for the member that materializes it first -- and never
     for a directory the node does not own (a rundev sandbox's).
+
+    ``mount_fn(base_dir, share_id)`` mounts the image of a share that has one, also
+    for a guest and for a wake, before anything reads the directory.
 
     For a network share, the check for a first materialization, the seed and the
     reservation run under the share's lock. Two members that start together would
@@ -498,13 +512,25 @@ def ensure_share_backend(
     socket_path = virtiofs_socket_path(socket_dir, sid, vmachine_id)
     path = share_state_path(base_dir, sid)
 
+    image = share_images.image_path(base_dir, sid)
+    sized = bool(mount.size) and not mount.external
+
     def materialize() -> bool:
-        first = not export_dir.exists()
+        """Make the directory, and say whether the share has no content yet."""
+        first = not (image if sized else export_dir).exists()
         export_dir.mkdir(parents=True, exist_ok=True)
         if not mount.external:
             os.chmod(share_state_dir(base_dir, sid), 0o700)
-            os.chmod(export_dir, 0o700)
+            if not image.exists():  # The root of a mounted image has its own mode.
+                os.chmod(export_dir, 0o700)
         return first
+
+    def seed() -> None:
+        seed_fn(mount, image if sized else export_dir)
+
+    def mount_image() -> None:
+        if not mount.external and image.exists():
+            mount_fn(base_dir, sid)
 
     ensure_private_dir(socket_dir)
     if keep and not mount.exported and not mount.network:
@@ -524,6 +550,7 @@ def ensure_share_backend(
                     f"share {sid} ended with its exporter; vm={vmachine_id} cannot mount it again"
                 )
             materialize()
+            mount_image()
             state = _reserve_locked(path, base_dir, mount, vmachine_id)
     elif mount.network:
         with _lock_for(path):
@@ -535,18 +562,20 @@ def ensure_share_backend(
                     f"{mount.guest_path}"
                 )
                 try:
-                    seed_fn(mount, export_dir)
+                    seed()
                 except Exception:
                     # A half-seeded directory would be taken as seeded by the next
                     # member. Remove it so the next one seeds it again.
                     shutil.rmtree(share_state_dir(base_dir, sid), ignore_errors=True)
                     raise
+            mount_image()
             state = _reserve_locked(path, base_dir, mount, vmachine_id, record)
     else:
         first_materialization = materialize()
         if first_materialization and mount.exported and not mount.external and seed_fn:
             logger_fn(f"[virtiofs] share={sid} seeding from packaged {mount.guest_path}")
-            seed_fn(mount, export_dir)
+            seed()
+        mount_image()
         state = reserve_share(base_dir, mount, vmachine_id)
     attached = {
         "share_id_hex": sid,
@@ -557,6 +586,8 @@ def ensure_share_backend(
         "guest_path": mount.guest_path,
         "external": mount.external,
         "network": mount.network,
+        "exported": mount.exported,
+        "size": mount.size or int(state.get("size") or 0),
     }
 
     # This VM's daemon, if it is already running (the same VM ensured twice).
@@ -617,6 +648,7 @@ def attach_virtiofs_backends(
     kill_fn: Callable[[int], None] = lambda pid: os.kill(pid, signal.SIGTERM),
     keep: bool = False,
     records: Optional[Dict[str, Callable[[], bytes]]] = None,
+    mount_fn: Callable[[str, str], None] = share_images.mount,
 ):
     """Ensure every shared filesystem in ``mounts`` has a running backend.
 
@@ -658,6 +690,7 @@ def attach_virtiofs_backends(
                 keep=keep,
                 record=(records or {}).get(mount.share_id_hex),
                 kill_fn=kill_fn,
+                mount_fn=mount_fn,
             )
             fs_device_values.append(build_fs_device_arg(mount.tag, backend["socket"]))
             mounts_state.append(backend)
@@ -736,6 +769,7 @@ def teardown_virtiofs_for_vm(
     base_dir: str,
     kill_fn: Callable[[int], None] = lambda pid: os.kill(pid, signal.SIGTERM),
     logger_fn: Callable[[str], None] = lambda _m: None,
+    umount_fn: Callable[[str, str], None] = share_images.umount,
 ) -> None:
     """Release the shares a VM used, taking down the ones that are over.
 
@@ -802,6 +836,12 @@ def teardown_virtiofs_for_vm(
                     f"[virtiofs] share={sid} reserved again before its removal; keeping it."
                 )
                 continue
+            if share_images.image_path(base_dir, sid).exists():
+                try:
+                    umount_fn(base_dir, sid)
+                except share_images.ShareMountUnavailable as e:
+                    logger_fn(f"[virtiofs] share={sid} {e}. The node keeps {disk_dir}.")
+                    continue
             try:
                 shutil.rmtree(disk_dir, ignore_errors=False)
                 logger_fn(f"[virtiofs] share={sid} directory removed ({disk_dir}).")
@@ -816,21 +856,3 @@ def share_users(base_dir: str, share_id_hex: str) -> int:
 
     Raises ``ShareStateUnreadable``: the part of a member is not known then."""
     return len((read_share_state(base_dir, share_id_hex) or {}).get("users") or [])
-
-
-def share_bytes(base_dir: str, share_ids: List[str]) -> int:
-    """Bytes the given shares hold on this host.
-
-    A share lives outside every rootfs, so its writes are invisible to the disk a
-    VM is accounted for unless they are counted here. See
-    ``shares.exported_disk_bytes`` for whose disk they belong to.
-    """
-    total = 0
-    for sid in share_ids or []:
-        for path in shared_dir(base_dir, sid).rglob("*"):
-            try:
-                if path.is_file() and not path.is_symlink():
-                    total += path.stat().st_size
-            except OSError:
-                continue
-    return total

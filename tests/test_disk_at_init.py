@@ -223,10 +223,6 @@ class DiskAtInitTests(unittest.TestCase):
             limits.billable_resources(
                 declared, built_rootfs_size_bytes=bundle["rootfs_size_bytes"]).disk_space,
             at_init)
-        state = {"exported_shares": ["s"], "rootfs_path": str(image)}
-        with patch.object(shares, "load_runtime_state", return_value=state), \
-                patch.object(shares, "share_bytes", return_value=1000):
-            self.assertEqual(shares.resolved_disk_bytes("vm"), at_init + 1000)
 
     def test_only_an_image_made_for_at_init_is_built(self):
         service = _service({"a": b"x"}, at_init=16 * MIB)

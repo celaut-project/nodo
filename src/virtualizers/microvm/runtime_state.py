@@ -31,6 +31,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import psutil
+
 from src.virtualizers.microvm import paths
 from src.virtualizers.microvm.hypervisor import Hypervisor
 
@@ -176,6 +178,16 @@ def load_runtime_state(vmachine_id: str) -> Optional[Dict[str, Any]]:
     with lock:
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
+
+
+def lost_with_the_host(vmachine_id: str) -> bool:
+    """Whether the VM of this state ran before the host last started: a restart of the
+    host took it, which is not the doing of its service (#970). False if the node cannot
+    tell."""
+    try:
+        return paths.runtime_state_file(vmachine_id).stat().st_mtime < psutil.boot_time()
+    except (OSError, psutil.Error):
+        return False
 
 
 def delete_runtime_state(vmachine_id: str) -> None:

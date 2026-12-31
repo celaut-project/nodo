@@ -43,9 +43,11 @@ from src.virtualizers.architecture import UnsupportedArchitectureException, get_
 from src.utils.network_policy import enforce_network_policy, hidden_mode_rejection, tor_egress_unready_reason
 from src.manager.shares import ShareAuthorizationError, authorize_network_shares, authorize_shares
 from src.manager.share_location import LOCAL, ShareLocationConflict, locate_network_shares
-from src.utils.shared_filesystems import declarations_for_service, service_requires_parent_colocation
-from src.virtualizers.microvm import virtiofsd
+from src.utils.shared_filesystems import (check_disk_descriptor, declarations_for_service,
+                                         service_requires_parent_colocation)
+from src.virtualizers.microvm import paths as vm_paths, share_images, virtiofsd
 from src.virtualizers.microvm.network import firewalld_refusal
+from src.virtualizers.microvm.virtiofs import shared_fs_base_dir
 from src.utils.short_key import short_key
 from src.utils.node_failure import node_failure_in
 from src.utils.descriptor_store import full_in
@@ -763,9 +765,16 @@ def launch_service(
         # candidate, and the reason goes into the failure message if no peer takes it.
         local_virtiofsd_failure = None
         share_declarations = declarations_for_service(service)
+        try:
+            check_disk_descriptor(service)
+        except ValueError as e:
+            log.LOGGER(f"Refusing to launch service {service_id}: {e}")
+            raise Exception(f"Unable to launch service {service_id}: {e}") from e
         if share_declarations:
             try:
                 virtiofsd.require_usable()
+                share_images.require_mountable(
+                    str(shared_fs_base_dir(vm_paths.cache_root())))
             except virtiofsd.VirtiofsdUnavailable as e:
                 if any(d.guest for d in share_declarations) or share_nodes == [LOCAL]:
                     log.LOGGER(f"Refusing to launch service {service_id}: {e}")

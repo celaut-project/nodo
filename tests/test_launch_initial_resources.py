@@ -103,7 +103,7 @@ class LaunchInitialResourcesTest(unittest.TestCase):
                 ensure_private_dir=mock.Mock(),
                 materialize_shares=mock.Mock(return_value=module.NO_SHARES),
                 restore_shares=mock.Mock(return_value=module.NO_SHARES),
-                release_shares=mock.Mock(), share_bytes=mock.Mock(return_value=0),
+                release_shares=mock.Mock(),
                 leave_delegated_base=mock.Mock(),
                 without_capabilities=lambda args, binary: (args, binary),
                 save_booting_state=mock.Mock(), delete_runtime_state=mock.Mock(),

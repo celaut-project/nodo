@@ -306,6 +306,7 @@ def start_receipt(
         reserved: Optional[Iterable[celaut_pb2.Quantity]] = None,
         resources: Optional[registry_pb2.Sysresources] = None,
         facts: Iterable[celaut_pb2.Policy] = (),
+        disk_shares: bool = False,
 ) -> Optional[Start]:
     """The signed ``StartReceipt`` of an instance and its salt, or None with no key.
 
@@ -330,7 +331,7 @@ def start_receipt(
     )
     if reserved is None and resources is not None:
         from src.utils import quantities
-        reserved = quantities.resource_quantities(resources)
+        reserved = quantities.resource_quantities(resources, disk_shares)
     if reserved is not None:
         content.reserved.extend(reserved)
     signed = signer(content)

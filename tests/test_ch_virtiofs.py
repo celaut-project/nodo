@@ -663,19 +663,5 @@ class VirtiofsTeardownTest(unittest.TestCase):
             self.assertTrue((Path(host) / "mine.txt").is_file())
 
 
-@unittest.skipIf(IMPORT_ERROR, f"imports unavailable: {IMPORT_ERROR}")
-class ShareBytesTest(unittest.TestCase):
-    def test_the_bytes_a_share_holds_are_measurable(self):
-        with tempfile.TemporaryDirectory() as base:
-            sid = "a" * 64
-            data = vf.shared_dir(base, sid)
-            (data / "sub").mkdir(parents=True)
-            (data / "a.bin").write_bytes(b"x" * 100)
-            (data / "sub" / "b.bin").write_bytes(b"y" * 50)
-            self.assertEqual(vf.share_bytes(base, [sid]), 150)
-            self.assertEqual(vf.share_bytes(base, []), 0)
-            self.assertEqual(vf.share_bytes(base, ["z" * 64]), 0)
-
-
 if __name__ == "__main__":
     unittest.main()

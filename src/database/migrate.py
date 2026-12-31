@@ -224,6 +224,7 @@ TABLES = {
             death_reason TEXT DEFAULT NULL,
             suspended_at DATETIME DEFAULT NULL,
             suspended_reason TEXT DEFAULT NULL,
+            suspended_node_fault INTEGER NOT NULL DEFAULT 0,
             saved_mem_limit INTEGER DEFAULT NULL,
             saved_cpu_period INTEGER DEFAULT NULL,
             saved_cpu_quota INTEGER DEFAULT NULL,
@@ -1290,6 +1291,8 @@ def create_tables(cursor):
         # Why it is suspended: `out_of_balance`, or the internal failure that took its
         # VM down (`process_lost`, `guest_panic`). It decides what brings it back.
         "suspended_reason": "TEXT DEFAULT NULL",
+        # 1: a fault of the node suspended it, and it pays nothing meanwhile (#970).
+        "suspended_node_fault": "INTEGER NOT NULL DEFAULT 0",
         # How many times its VM was started again on its own disk, why the last time
         # (the reason it had been suspended for) and when. What lets an operator see a
         # crash loop, and what a restart of the daemon does not reset.

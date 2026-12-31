@@ -1,0 +1,25 @@
+tags: disk with shares, disk, shared directories
+
+The disk of one instance that has shared directories: the space of its root filesystem and
+the sizes of its shared directories together. A shared directory counts for the instance
+that exports it, and the full size counts for each member of a network share. A shared
+directory that an instance inherits does not count. It is the same resource as disk for the
+limits of a node and for its prices.
+
+The value is in bytes. Example: 3221225472 (3 GiB). The space for the root filesystem is the
+value less the sizes of the shared directories. A node does not build a service whose files
+are larger than that space. A write to a part that is full fails with no space left: the
+node does not stop the instance and it deletes nothing.
+
+An absent value says nothing (it is not 0). Valid in the resources of a container. The
+node reserves the value and charges for it.
+
+=== formal
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:aaad4b1120d039fdb1c6804ef774499ed7ae4abf5e92536816fa0242713d0981
+example=the value 3221225472 with one shared directory of 1073741824 bytes gives a root filesystem of 2147483648 bytes
+full=a write fails with the error no space left
+image=the value less the sum of the sizes of the shared directories is the space of the root filesystem
+measure=the bytes that the root filesystem of the instance gives to the service on its block device (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6f624634c45c692f64dc58302be93d8c3608b00b809bb8e4e633e0061f156547) that holds the root filesystem of the instance, plus the bytes of each shared directory that counts for the instance; the structures of each file system are not a part of the value
+name=disk-with-shares
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4437265134e897e205e94a0f3868fd9f59a03a30b769cb3a0afa803dde92b0b1
+unit=byte

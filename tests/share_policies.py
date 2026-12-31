@@ -9,6 +9,8 @@ from protos import celaut_pb2 as celaut
 from src.utils import policies
 
 _TRUE = (b"true", b"1")
+# A share of its own has a size; a fixture that does not care gets this one.
+DEFAULT_SIZE = b"1048576"
 
 
 def share_value_from_keys(keys):
@@ -23,6 +25,9 @@ def share_value_from_keys(keys):
                       ("share_env", "env"), ("share_network", "network")):
         if key in keys:
             pairs[name] = keys[key].decode("utf-8")
+    size = keys.get("share_size", DEFAULT_SIZE if pairs.get("role") == "shared" else None)
+    if size is not None:
+        pairs["size"] = size.decode("utf-8")
     return policies.component_formal(pairs)
 
 

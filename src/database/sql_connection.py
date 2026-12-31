@@ -141,6 +141,7 @@ TRACEABILITY_COLUMNS = {
     "local_instances": {
         "suspended_at": "DATETIME DEFAULT NULL",
         "suspended_reason": "TEXT DEFAULT NULL",
+        "suspended_node_fault": "INTEGER NOT NULL DEFAULT 0",
         # Written by every revive.
         "revive_count": "INTEGER NOT NULL DEFAULT 0",
         "last_revive_reason": "TEXT DEFAULT NULL",
@@ -1830,18 +1831,22 @@ class SQLConnection(metaclass=Singleton):
         ''', (id,)).fetchone()
         return None if row is None else row['launch_schedule']
 
-    def suspend_local_instance(self, id: str, reason: Optional[str] = None) -> bool:
+    def suspend_local_instance(self, id: str, reason: Optional[str] = None,
+                               node_fault: bool = False) -> bool:
         """Mark a live local instance suspended: VM stopped, disk and row kept.
 
-        ``reason`` is why (`out_of_balance`, or the internal failure). True if this call
+        ``reason`` is why (`out_of_balance`, or the internal failure). ``node_fault`` marks
+        a suspension that the node caused by its own fault: it costs nothing (#970).
+        True if this call
         suspended it, False if it is already suspended or not alive, so the call is safe
         to repeat. Not a death: the row stays live, which is what keeps its address
         reserved and its account open to a top-up.
         """
         cursor = self._execute('''
-            UPDATE local_instances SET suspended_at = CURRENT_TIMESTAMP, suspended_reason = ?
+            UPDATE local_instances SET suspended_at = CURRENT_TIMESTAMP, suspended_reason = ?,
+                suspended_node_fault = ?
             WHERE id = ? AND killed_at IS NULL AND suspended_at IS NULL
-        ''', (reason, id))
+        ''', (reason, int(node_fault), id))
         suspended = cursor.rowcount > 0
         if suspended:
             _local_capacity_changed()
@@ -1860,7 +1865,7 @@ class SQLConnection(metaclass=Singleton):
                 last_revive_reason = suspended_reason,
                 last_revived_at = CURRENT_TIMESTAMP,
                 revive_failing_since = NULL,
-                suspended_at = NULL, suspended_reason = NULL,
+                suspended_at = NULL, suspended_reason = NULL, suspended_node_fault = 0,
                 saved_mem_limit = NULL, saved_cpu_period = NULL, saved_cpu_quota = NULL
             WHERE id = ? AND killed_at IS NULL AND suspended_at IS NOT NULL
         ''', (id,))
@@ -1868,6 +1873,25 @@ class SQLConnection(metaclass=Singleton):
         if resumed:
             _local_capacity_changed()
         return resumed
+
+    def mark_suspension_node_fault(self, id: str) -> None:
+        """The node cannot start a suspended instance again by its own fault: from now
+        the suspension costs nothing (#970)."""
+        self._execute('''
+            UPDATE local_instances SET suspended_node_fault = 1
+            WHERE id = ? AND killed_at IS NULL AND suspended_at IS NOT NULL
+        ''', (id,))
+
+    def mark_suspended_unpaid(self, id: str, reason: str) -> bool:
+        """A suspended instance could not pay its disk: it is now suspended for ``reason``
+        and its grace period starts. True if this call started it."""
+        cursor = self._execute('''
+            UPDATE local_instances
+            SET suspended_reason = ?, suspended_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND killed_at IS NULL AND suspended_at IS NOT NULL
+              AND COALESCE(suspended_reason, '') != ?
+        ''', (reason, id, reason))
+        return cursor.rowcount > 0
 
     def note_failed_revive(self, id: str) -> None:
         """Record that a revive of a suspended instance failed. The first failure of a
@@ -2071,15 +2095,17 @@ class SQLConnection(metaclass=Singleton):
         ''', (HIBERNATED, id, HIBERNATED_OUT_OF_BALANCE))
         return cursor.rowcount > 0
 
-    def get_hibernated_local_instances(self) -> List[dict]:
-        """The hibernated local instances with what a tick of disk costs them: id,
-        balance and the rows of resources (all zero but the disk)."""
+    def get_kept_state_local_instances(self) -> List[dict]:
+        """The local instances with no process that pay for their disk, with what a tick
+        of it costs them: id, balance and the rows of resources. They are the hibernated
+        ones, and the suspended ones that no fault of the node suspended (#970)."""
         result = self._execute('''
             SELECT id, balance_mu, mem_limit, disk_space, cpu_period, cpu_quota, arch,
                    launch_cpu_bp, launch_mem_bp, launch_disk_bp, launch_volatility,
                    launch_period_seconds, CAST(strftime('%s', launched_at) AS INTEGER) AS launched_ts, suspended_reason
             FROM local_instances
-            WHERE killed_at IS NULL AND suspended_at IS NOT NULL AND suspended_reason IN (?, ?, ?)
+            WHERE killed_at IS NULL AND suspended_at IS NOT NULL
+              AND (suspended_reason IN (?, ?, ?) OR COALESCE(suspended_node_fault, 0) = 0)
             ORDER BY id
         ''', (HIBERNATED, HIBERNATED_BY_WINDOW, HIBERNATED_OUT_OF_BALANCE))
         return [dict(row) for row in result.fetchall()]

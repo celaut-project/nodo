@@ -7,6 +7,7 @@ import secrets
 import threading
 import time
 
+from src.virtualizers.microvm.runtime_state import lost_with_the_host
 from src.utils import descriptor_blocks, descriptor_file, descriptor_store, quantities
 from src.manager.resources import IOBigData
 from protos import celaut_pb2
@@ -1291,8 +1292,12 @@ def get_sysresources(id: str):
         cpu_period=sys_req["cpu_period"] or 0,
         cpu_quota=sys_req["cpu_quota"] or 0,
     )
+    # Imported here: the virtualizer stack is heavy and imports this module.
+    from src.virtualizers.microvm.shares import disk_shares
+    shares = disk_shares(id)
     state = celaut_pb2.InstanceState(
-        resources=quantities.resource_quantities(held),
+        resources=quantities.resource_quantities(held, bool(shares)),
+        shares=[celaut_pb2.ShareSize(path=path, size=size) for path, size in shares],
         balance=to_amount(sc.get_instance_balance(id=id)),
         hibernated=bool(sc.is_local_instance_hibernated(id=id)),
     )
@@ -1377,7 +1382,8 @@ def _death_record(token: str, father_id: Optional[str], reason: str, leftover_mu
     return record
 
 
-def suspend_instance(token: str, reason: str = dead_instances.OUT_OF_BALANCE) -> bool:
+def suspend_instance(token: str, reason: str = dead_instances.OUT_OF_BALANCE,
+                     node_fault: bool = False) -> bool:
     """Stop an instance's VM and keep everything else: its disk, row, address and account.
 
     What an instance that cannot run gets instead of `stop_instance` (issue #594): one
@@ -1396,7 +1402,7 @@ def suspend_instance(token: str, reason: str = dead_instances.OUT_OF_BALANCE) ->
         log.LOGGER(f"Suspend instance {token} ({reason}): keeping its disk.")
         if not kill(vmachine_id=token, archive=False, keep_disk=True):
             return False
-        return sc.suspend_local_instance(token, reason)
+        return sc.suspend_local_instance(token, reason, node_fault)
 
 
 def _pending_stop(token: str) -> Optional[dict]:
@@ -1423,6 +1429,9 @@ def handle_internal_failure(token: str, reason: str) -> Optional[object]:
     could not be suspended: a later tick tries again.
 
     An instance with a pending stop (`_pending_stop`) is not lost: the stop ends here.
+
+    A VM that a restart of the host took is a fault of the node: its suspension costs
+    nothing (#970). A cause that the node cannot name is not marked.
     """
     pending = _pending_stop(token)
     if pending:
@@ -1434,7 +1443,9 @@ def handle_internal_failure(token: str, reason: str) -> Optional[object]:
     if has_gas and revivable(token):
         # False means there was nothing to suspend: already suspended (handled), or gone,
         # in which case `stop_instance` below clears whatever the VM left behind.
-        if suspend_instance(token=token, reason=reason) or sc.is_local_instance_suspended(id=token):
+        node_fault = reason == dead_instances.PROCESS_LOST and lost_with_the_host(token)
+        if suspend_instance(token=token, reason=reason, node_fault=node_fault) \
+                or sc.is_local_instance_suspended(id=token):
             return True
         if sc.internal_instance_exists(id=token):
             return False

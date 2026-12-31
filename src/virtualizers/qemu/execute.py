@@ -37,6 +37,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
+from src.utils import quantities
 from src.database.sql_connection import SQLConnection
 from src.manager.modify_resources import modify_sysreq
 from src.utils import descriptor_file, logger as log, notice
@@ -70,13 +71,10 @@ from src.virtualizers.microvm.shares import (
     NO_SHARES,
     materialize_shares,
     restore_shares,
-    network_share_bytes,
-    network_share_ids,
     release_shares,
     require_daemons_running,
     stopped_daemons_report,
 )
-from src.virtualizers.microvm.virtiofs import share_bytes, shared_fs_base_dir
 from src.virtualizers.qemu.config import (
     QEMU_CONSOLE_BY_ARCH,
     QEMU_MACHINE_BY_ARCH,
@@ -542,6 +540,7 @@ def execute(
                 ),
                 network_resolution=network_resolution,
                 uses_gateway=rootfs.service_uses_gateway(service),
+                disk_shares=quantities.has_disk_with_shares(service),
             )
             with open(config_host_path, "wb") as f:
                 f.write(cfg.SerializeToString())
@@ -593,6 +592,7 @@ def execute(
                 runtime_dir=runtime_dir,
                 log_prefix=log_prefix,
                 metadata=guest_metadata,
+                share_seeds=bundle.get("share_seeds"),
             )
 
             metadata_disk_path = guest_metadata.finalize()
@@ -645,17 +645,6 @@ def execute(
         # from config would drift the moment an operator edits the reserve.
         guest_kernel_reserve_b = boot_mem_b - usable_ceiling_b
         disk_b = rootfs.runtime_disk_bytes(log_prefix=log_prefix, rootfs_path=rootfs_path)
-        # A share the instance exports is its own storage: seeded from its image, at
-        # the path it declared, and only it can be there for as long as the share
-        # is. So the disk it is registered with -- what the host's ceiling adds up
-        # and what it is charged for -- covers the directory as well as the image
-        # from the first tick, rather than only from the first time the
-        # maintenance sweep re-derives it.
-        disk_b += share_bytes(
-            str(shared_fs_base_dir(paths.cache_root())), shares.exported_share_ids
-        )
-        # A network share has no owner: this instance is counted its part of it.
-        disk_b += network_share_bytes(network_share_ids(shares.mounts_state))
         # Registered at the usable ceiling, not at `at_init`: until the balloon has
         # actually taken the headroom back, the guest holds all of it, and an
         # instance is priced by what it holds. The correction below is a *shrink* of

@@ -48,7 +48,9 @@ from src.utils.filesystem_xattrs import (
 )
 from src.utils import policies
 from src.utils.shared_filesystems import (
+    counts_in_disk,
     declarations_for_filesystem,
+    require_room_for_the_image,
 )
 from src.utils import service_canonical
 from src.utils.verify import calculate_hashes_by_stream
@@ -94,7 +96,7 @@ READ_ONLY_FILESYSTEM_KEY = "read_only_filesystem"
 SHARED_FILESYSTEMS_KEY = "shared_filesystems"
 _SHARED_ROLES = (policies.ROLE_SHARED, policies.ROLE_GUEST)
 _NETWORK_ROLE = policies.ROLE_NETWORK
-_SHARED_ENTRY_FIELDS = {"path", "role", "tag", "env", "access", "network"}
+_SHARED_ENTRY_FIELDS = {"path", "role", "tag", "env", "access", "network", "size"}
 
 # Ensure bee_rpc uses the configured cache and block directories.
 if CACHE:
@@ -419,7 +421,8 @@ class ZipContainerPacker:
         ``network``; ``tag``, ``env`` and ``access`` are optional strings. A
         ``network`` role requires a ``network``, the position of the network in the
         ``Service.network`` that this service packs (a JSON integer, or its base 10 text),
-        and no other role takes one. One entry of ``network`` with several tags gives one
+        and no other role takes one. ``size``, the bytes of the share, is a JSON integer:
+        mandatory for ``shared``, optional for ``network``. One entry of ``network`` with several tags gives one
         network for each tag, so the position counts the networks, not the entries. Nothing is coerced
         and unknown fields are refused: a misspelt ``acces`` silently dropped
         would pack a share with the wrong mode.
@@ -469,6 +472,17 @@ class ZipContainerPacker:
                     f"{at}.network is only valid with role 'network', got role "
                     f"{entry['role']!r}."
                 )
+            if "size" in entry:
+                size = entry["size"]
+                if isinstance(size, bool) or not (
+                        isinstance(size, int)
+                        or (isinstance(size, str) and policies.SIZE_PATTERN.fullmatch(size))) \
+                        or not policies.SIZE_PATTERN.fullmatch(str(size)):
+                    raise ValueError(
+                        f"{at}.size must be the bytes of the share: a base 10 integer larger "
+                        f"than 0, got {size!r}."
+                    )
+                entry = {**entry, "size": int(size)}
             path = posixpath.normpath(entry["path"])
             if not entry["path"].startswith("/") or path in ("/", "//"):
                 raise ValueError(
@@ -547,6 +561,7 @@ class ZipContainerPacker:
                 tag=entry["tag"].strip() if "tag" in entry else None,
                 env=entry["env"].strip() if "env" in entry else None,
                 network=entry["network"] if "network" in entry else None,
+                size=entry["size"] if "size" in entry else None,
             )
             policies.set_policy(branch.policies, policies.make(policies.SHARE, value))
 
@@ -896,7 +911,15 @@ class ZipContainerPacker:
                 "service.json resources.at_init.benchmark declares primitive(s) that have "
                 f"no formal of a benchmark: {', '.join(unknown)}.")
         keyvalue.from_dict(r.at_init.benchmark, init_benchmark)
-        quantities.set_container(self.service.container.resources, r.at_init, r.at_most)
+        # A service with shares takes the disk descriptor with shares, and its shares
+        # are a part of at_init.disk_space (#970).
+        declarations = [] if self.root_filesystem is None else declarations_for_filesystem(
+            self.root_filesystem, None)
+        shares = any(map(counts_in_disk, declarations))
+        if shares:
+            require_room_for_the_image(declarations, r.at_init.disk_space)
+        quantities.set_container(
+            self.service.container.resources, r.at_init, r.at_most, shares=shares)
 
         # Descendant workloads, in conjunctive normal form (an AND of clauses, each an
         # OR of groups). `initial_environment_workload` is the load the service needs to

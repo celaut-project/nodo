@@ -112,7 +112,7 @@ ROLES = (ROLE_GUEST, ROLE_NETWORK, ROLE_SHARED)
 ACCESS_RO = "ro"
 ACCESS_RW = "rw"
 ACCESS_VALUES = (ACCESS_RO, ACCESS_RW)
-SHARE_KEYS = frozenset({"access", "env", "network", "role", "tag"})
+SHARE_KEYS = frozenset({"access", "env", "network", "role", "size", "tag"})
 
 READ_MODE_RW = "rw"
 READ_MODE_RO = "ro"
@@ -127,6 +127,8 @@ ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # no leading zero (``policies/filesystem_entry/share``). Nine digits at most: a service has
 # no such number of networks, and a longer text is refused here, not read as a number.
 POSITION_PATTERN = re.compile(r"(?:0|[1-9][0-9]{0,8})")
+# The key ``size`` of a ``share``: bytes, larger than 0. 18 digits fit in an int64.
+SIZE_PATTERN = re.compile(r"[1-9][0-9]{0,17}")
 
 
 class PolicyError(ValueError):
@@ -177,6 +179,14 @@ def parse_share_value(value: bytes) -> Dict[str, str]:
         raise ValueError(
             f"role={ROLE_NETWORK} requires 'network': the position of the network in "
             f"Service.network")
+    if role == ROLE_SHARED and "size" not in pairs:
+        raise ValueError(f"role={ROLE_SHARED} requires 'size': the bytes of the share")
+    if role == ROLE_GUEST and "size" in pairs:
+        raise ValueError(f"'size' is not valid with role={ROLE_GUEST}: its exporter gives it")
+    if "size" in pairs and not SIZE_PATTERN.fullmatch(pairs["size"]):
+        raise ValueError(
+            f"'size' is {pairs['size']!r}, which is not a number of bytes: a base 10 integer "
+            f"larger than 0, with no sign and no leading zero")
     if "access" in pairs and pairs["access"] not in ACCESS_VALUES:
         raise ValueError(f"'access' must be one of {list(ACCESS_VALUES)}, got {pairs['access']!r}")
     for key, pattern in (("tag", TAG_PATTERN), ("env", ENV_NAME_PATTERN)):
@@ -414,13 +424,16 @@ def share_value(
     tag: Optional[str] = None,
     env: Optional[str] = None,
     network: Optional[int] = None,
+    size: Optional[int] = None,
 ) -> bytes:
     """The canonical value of a ``share`` policy. Keys that are ``None`` are not written.
 
-    ``network`` is the position of the network in ``Service.network``."""
+    ``network`` is the position of the network in ``Service.network``, and ``size`` the
+    bytes of the share."""
     if network is not None and not isinstance(network, str):
         network = str(int(network))
-    pairs = {"role": role, "access": access, "tag": tag, "env": env, "network": network}
+    pairs = {"role": role, "access": access, "tag": tag, "env": env, "network": network,
+             "size": None if size is None else str(size)}
     return component_formal({k: v for k, v in pairs.items() if v is not None})
 
 
