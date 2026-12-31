@@ -65,6 +65,64 @@ class AFullDescriptorStore(failed._Failed):
         self.assertIsNotNone(descriptor_store.full_in(raised.exception))
         self.assert_refused_with_no_charge()
 
+    def start_with_a_build(self):
+        with patch.object(local, "build", return_value=base.SERVICE_ID) as build:
+            try:
+                self.start()
+            except Exception as e:
+                return build, e
+        return build, None
+
+    def test_a_start_that_cannot_fit_builds_nothing(self):
+        """#968: else a client makes the node build for free."""
+        build, error = self.start_with_a_build()
+        self.assertIsNotNone(descriptor_store.full_in(error))
+        build.assert_not_called()
+        self.assertFalse(os.path.exists(self.store))
+        self.assert_refused_with_no_charge()
+
+    def test_the_check_before_the_build_writes_nothing(self):
+        self.limit = 10 ** 6
+        seen = []
+
+        def build(**kwargs):
+            seen.append(os.path.exists(self.store))
+            return kwargs["service_id"]
+
+        with patch.object(local, "build", side_effect=build):
+            self.start()
+        self.assertEqual(seen, [False])
+        self.assertTrue(os.listdir(self.store))
+
+    def test_descriptors_that_are_stored_are_not_refused(self):
+        self.limit = 10 ** 6
+        local.store_definition(service_with_a_new_descriptor())
+        self.limit = 1
+        build, error = self.start_with_a_build()
+        self.assertIsNone(error)
+        build.assert_called_once()
+
+    def test_a_store_that_fills_during_the_build_refuses_the_start(self):
+        """The check at the store stays."""
+        self.limit = 10 ** 6
+
+        def build(**kwargs):
+            self.limit = 1
+            return kwargs["service_id"]
+
+        with patch.object(local, "build", side_effect=build), \
+                self.assertRaisesRegex(Exception, "full"):
+            self.start()
+        self.assert_refused_with_no_charge()
+
+    def test_with_no_limit_nothing_is_checked(self):
+        self.limit = None
+        with patch.object(descriptor_store, "check_room") as check:
+            build, error = self.start_with_a_build()
+        self.assertIsNone(error)
+        build.assert_called_once()
+        check.assert_not_called()
+
     def test_no_guest_can_use_the_charge_of_a_refused_start(self):
         """The guest starts a child as soon as it can call the node."""
         children = []

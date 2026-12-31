@@ -1356,8 +1356,10 @@ number of 0 or more stops the node at start.
   stored service keeps its texts inline in the registry. A request that must write a
   descriptor in the store ends with `RESOURCE_EXHAUSTED`. A pack that needs a new block
   fails. The command `nodo storage:prune_blocks --remove` also removes what is recent.
-- **The charge of a start.** A local start writes the descriptors of its instance before
-  the guest runs. If they do not fit, nothing runs and the node gives the charge back. A
+- **The charge of a start.** A local start checks the size of the descriptors of its
+  instance before the build. If they do not fit, the node builds nothing and gives the
+  charge back. It writes them before the guest runs, with a second check: if the store
+  became full during the build, nothing runs and the node gives the charge back. A
   write that fails after the guest ran stops the instance, and the charge stays.
 - **What is not checked.** The limit is checked before the node writes a file of the store,
   a block of a text or the block of a message. These writes do not pass the limit together.

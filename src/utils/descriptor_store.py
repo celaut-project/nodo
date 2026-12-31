@@ -128,9 +128,9 @@ def _put(key: str, descriptor, hashes) -> None:
     descriptor_block_index.add_file(path)
 
 
-def _put_all(entries, hashes) -> None:
+def _put_all(entries, hashes, only_check: bool = False) -> None:
     """``_put`` of each entry of ``hashes``, in its order. With a limit, all the new files
-    fit, or none is written (:class:`DescriptorStoreFull`)."""
+    fit, or none is written (:class:`DescriptorStoreFull`). ``only_check`` writes none."""
     # Here, not above: descriptor_limit imports this module.
     from src.utils import descriptor_limit
 
@@ -154,7 +154,7 @@ def _put_all(entries, hashes) -> None:
         for i in hashes:  # Each entry is after the entries that it names.
             _put(hashes[i].hex(), entries[i], hashes)
 
-    descriptor_limit.admit(missing, write)
+    descriptor_limit.admit(missing, (lambda: None) if only_check else write)
 
 
 def _get(key: str):
@@ -214,12 +214,24 @@ def _compact_bibliography(entries) -> bool:
     return True
 
 
-def _store_entries(entries) -> list:
-    """Put the file of each entry in the store. Returns the stub of each one."""
+def _hashes(entries) -> dict:
+    """The hash of each entry, by its index. Each entry is after the entries that it names."""
     formal_parts.check_acyclic(entries)  # A cycle or a ref out of range has no hash.
     hashes: dict = {}
     for i in range(len(entries)):
         formal_parts.local_hash([(formal_parts.REF, i)], entries, memo=hashes, check=False)
+    return hashes
+
+
+def check_room(entries) -> None:
+    """Raise :class:`DescriptorStoreFull` if the files of ``entries`` that are not in the
+    store do not fit. It writes no file. It can remove what nothing needs, as a write does."""
+    _put_all(entries, _hashes(entries), only_check=True)
+
+
+def _store_entries(entries) -> list:
+    """Put the file of each entry in the store. Returns the stub of each one."""
+    hashes = _hashes(entries)
     _put_all(entries, hashes)
     return [_stub(entry, hashes[i].hex()) for i, entry in enumerate(entries)]
 
