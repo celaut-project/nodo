@@ -258,6 +258,16 @@ def parse_hops_value(value: bytes) -> int:
     return int(text)
 
 
+def parse_seconds_value(value: bytes) -> int:
+    """``notice``: a number of seconds, digits 0 to 9 in base 10, no zero at the start
+    unless the number is 0."""
+    text = _text(value, "the value")
+    if (not text or not (text.isascii() and text.isdigit())
+            or (len(text) > 1 and text[0] == "0")):
+        raise ValueError(f"expected a number of seconds in base 10, got {text!r}")
+    return int(text)
+
+
 @dataclass(frozen=True)
 class Setting:
     name: str
@@ -290,7 +300,7 @@ _SETTINGS: Dict[bytes, Setting] = {
         Setting(REMAINING_HOPS, REMAINING_HOPS_FORMAL,
                 frozenset({PLACE_TUNNEL_REQUEST, PLACE_RECURSION_GUARD, PLACE_STATEMENT_REQUEST}),
                 parse_hops_value),
-        Setting(NOTICE, NOTICE_FORMAL, frozenset({PLACE_INIT}), parse_empty_value),
+        Setting(NOTICE, NOTICE_FORMAL, frozenset({PLACE_INIT}), parse_seconds_value),
         Setting(CONFIG_FILE, CONFIG_FILE_FORMAL, frozenset({PLACE_INIT}), parse_path_value),
     )
 }

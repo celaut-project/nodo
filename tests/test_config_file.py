@@ -88,7 +88,7 @@ class PackerTests(unittest.TestCase):
 
     def test_it_goes_with_the_other_settings_of_the_init(self):
         packer = ZipContainerPacker.__new__(ZipContainerPacker)
-        packer.json = {"config_file": True, "notice": True}
+        packer.json = {"config_file": True, "notice": 10}
         packer.service = pack_pb2.Service()
         packer.parseConfigFile()
         packer.parseNotice()
