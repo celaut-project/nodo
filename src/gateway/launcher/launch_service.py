@@ -289,16 +289,34 @@ def _funding_failure(
     return None
 
 
+class StricterPeer(Exception):
+    """A peer has a condition that is stricter than those of the client (#979)."""
+
+
+def _refuse_stricter(peer: str, quote: celaut_pb2.EstimatedCost,
+                     client: celaut_pb2.EstimatedCost) -> None:
+    """Raise ``StricterPeer`` when ``quote``, of ``peer``, has a condition that is stricter
+    than ``client``, the terms that the client has from this node."""
+    stricter = terms.stricter_than(quote, client)
+    if stricter:
+        raise StricterPeer(f"peer {short_key(peer)} is stricter than this node: {stricter}")
+
+
 def _claim_offer(
         peer: str,
         estimated_cost: celaut_pb2.EstimatedCost,
         service: celaut.Service,
         metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
+        client: celaut_pb2.EstimatedCost,
 ) -> Tuple[celaut_pb2.EstimatedCost, Optional[celaut_pb2.Signed], bool]:
     """``(quote, offer, send)``: the quote of ``peer`` for this launch, the same quote as
     the peer signed it, and whether it goes with the start as an offer. No offer goes with
     two starts (#821).
+
+    ``client`` has the terms that the client has from this node. ``StricterPeer`` is raised
+    when a condition of the peer is stricter (#979): also in a quote that does not commit
+    the peer, and in a new quote that this launch cannot take.
 
     The quotes are remembered and used for more than one launch, and the peer keeps the
     price of an offer for one start. When another launch took the offer, the peer is asked
@@ -308,6 +326,7 @@ def _claim_offer(
     new one has its own price.
     """
     offer = peer_quotes.signed(peer, estimated_cost)
+    _refuse_stricter(peer, estimated_cost, client)
     if offer is None or peer_quotes.claim(peer, offer):
         return estimated_cost, offer, True
     asked = estimate_cost_on_peer(
@@ -318,6 +337,7 @@ def _claim_offer(
         new_offer=True,
     )
     if asked is not None:
+        _refuse_stricter(peer, asked, client)
         new = peer_quotes.signed(peer, asked)
         if new is not None and peer_quotes.claim(peer, new):
             return asked, new, True
@@ -367,13 +387,16 @@ def _force_delegate(
         share_nodes: Optional[List[str]] = None,
         initial_mu_requested: bool = True,
         outcome: Optional[StartOutcome] = None,
+        client: Optional[celaut_pb2.EstimatedCost] = None,
 ) -> celaut_pb2.ServiceInstance:
     """`nodo force_execution`'s bypass: delegate straight to `forced_peer`, with
     no comparison against `local` or any other peer, and no cheapest-first
     fallback if it fails. Still runs the same cost accounting a
     balancer-selected candidate would (`estimate_cost_on_peer`, `spend_mu`,
     `delegate_execution`'s own `balance_on_other_peer` check) -- only peer
-    *selection* is skipped, not the economics of running the service.
+    *selection* is skipped, not the economics of running the service. A peer with a
+    condition that is stricter than ``client`` (``terms.client_terms``, those of now when
+    not given) is refused too (#979).
     """
     if not sc.peer_exists(forced_peer):
         raise Exception(f"force_execution: peer '{forced_peer}' is not connected (see `nodo peers`).")
@@ -422,7 +445,8 @@ def _force_delegate(
     )
     funding_failure = funding_failure_of(estimated_cost=estimated_cost)
     if not funding_failure:
-        claimed = _claim_offer(forced_peer, estimated_cost, service, metadata, configuration)
+        claimed = _claim_offer(forced_peer, estimated_cost, service, metadata, configuration,
+                               terms.client_terms() if client is None else client)
         if claimed[0] is not estimated_cost:
             # The price of a new offer can be different.
             funding_failure = funding_failure_of(estimated_cost=claimed[0])
@@ -612,6 +636,9 @@ def launch_service(
         # ones of this start. A refusal below gives the offer back.
         had_offer = configuration.HasField("offer")
         price = _held_price(held_offer, service, metadata, configuration, service_id)
+        # What this node gives to the client, read one time: a peer with a stricter
+        # condition does not run the service (#979).
+        client_terms = terms.client_terms(held_offer.conditions, held_offer.promises)
 
         # The operator's hours (`activity_window`). Before anything is charged or built:
         # outside the window this node takes no new work at all. A start with a valid
@@ -854,6 +881,7 @@ def launch_service(
                 share_nodes=share_nodes,
                 initial_mu_requested=initial_mu_requested,
                 outcome=outcome,
+                client=client_terms,
             )
 
         local_preflight_failure = _detect_local_preflight_failure(
@@ -904,6 +932,7 @@ def launch_service(
                 own=own,
                 price=price,
                 conditions=held_offer.conditions,
+                client=client_terms,
         ):
             charge = None  # The charge that this candidate takes, with no earlier one.
             kept_mu = kept.amount_mu if kept is not None else None
@@ -968,7 +997,8 @@ def launch_service(
                 peer_offer, send_offer = None, False
                 if peer != 'local' and not funding_failure:
                     # The offer that goes with the start: no other launch sends it (#821).
-                    claimed = _claim_offer(peer, estimated_cost, service, metadata, configuration)
+                    claimed = _claim_offer(
+                        peer, estimated_cost, service, metadata, configuration, client_terms)
                     if claimed[0] is not estimated_cost:
                         # The price of a new offer can be different.
                         funding_failure = funding_failure_of(estimated_cost=claimed[0])

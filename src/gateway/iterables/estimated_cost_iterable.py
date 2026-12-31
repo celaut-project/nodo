@@ -13,7 +13,7 @@ from src.utils.cost_functions.architecture_resources import NOT_EXECUTING_REASON
 from src.utils.cost_functions import offer_honor, signed_offer
 from src.utils.cost_functions.generate_estimated_cost import generate_estimated_cost
 from src.utils.cost_functions.resource_availability import get_resource_availability
-from src.utils import activity_window
+from src.utils import activity_window, terms
 from src.gateway import unknown_formal
 from src.utils.network_policy import (
     HiddenModeRejection,
@@ -32,6 +32,7 @@ from src.utils.cost_functions.delegated_quote import (
 from src.utils.cost_functions.delegated_price import covers, delegating_price, own_price
 from src.utils.logger import LOGGER as logger
 from src.utils.partial_service import is_partial
+from src.utils.short_key import short_key
 from src.utils.utils import get_only_the_ip_from_context
 
 
@@ -212,7 +213,9 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
 
         This node delegates ``StartService`` (``network.DELEGATE_EXECUTION``), so it can
         offer a service that it has no room for, if a peer runs it at no loss: the price
-        of a peer is covered by the price of this node (``delegated_price.covers``). The
+        of a peer is covered by the price of this node (``delegated_price.covers``), and no
+        condition of the peer is stricter than those of this offer
+        (``terms.stricter_than``, #979). The
         client pays what this node advertises, whoever runs the service. It does not
         suppose that the client knows the same peers. The peers are asked within the time
         the caller gives (``delegation_time_budget``), and only when this node has no room:
@@ -253,6 +256,11 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         except Exception as e:
             logger(f"Could not price {self.service_hash} for a peer, so no peer is offered: {e}")
             return None
+        for peer, cost in list(quotes.items()):
+            stricter = terms.stricter_than(cost, own)
+            if stricter:
+                logger(f"Peer {short_key(peer)} is not offered for {self.service_hash}: {stricter}.")
+                del quotes[peer]
         # A node that does not run services itself prices from its peers (#684).
         if not executes_locally():
             own = delegating_price(own, quotes.values())

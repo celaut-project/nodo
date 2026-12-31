@@ -8,7 +8,7 @@ import protos.celaut_pb2 as celaut
 from protos import celaut_pb2
 from protos import registry_pb2
 from src.balancers.estimated_cost_sorter.estimated_cost_sorter import estimated_cost_sorter
-from src.utils import activity_window
+from src.utils import activity_window, terms
 from src.utils.bee_client import BeeClient
 from src.virtualizers.architecture import UnsupportedArchitectureException
 from src.manager.manager import get_client_id_on_other_peer
@@ -282,6 +282,7 @@ def execution_balancer(
         own: Optional[celaut_pb2.EstimatedCost] = None,
         price=None,
         conditions=None,
+        client: Optional[celaut_pb2.EstimatedCost] = None,
 ) -> Generator[tuple[str, celaut_pb2.EstimatedCost], None, None]:
     """Every candidate's price for this service, cheapest first.
 
@@ -311,6 +312,10 @@ def execution_balancer(
     instance keeps them, so the candidate ``local`` is ranked with them, not with the
     ones of now (#981). None with no offer, and ``FORCE_ACTUAL_ON_CLOSE_POLICY`` overrides
     them.
+
+    ``client`` has the terms that the client has from this node (``terms.client_terms``). A
+    peer with a stricter condition is not a candidate (#979), and its quote does not change
+    the price of a node that only delegates. Not given, they are those of ``conditions``.
     """
 
     # sorted by cost, tuple of celaut.Instances or 'local' and cost
@@ -384,6 +389,15 @@ def execution_balancer(
             log.LOGGER('Error iterating peers on service balancer:' + str(e))
     else:
         log.LOGGER('network.DELEGATE_EXECUTION is off; only the local node is considered.')
+
+    if any(peer != 'local' for peer in peers):
+        if client is None:
+            client = terms.client_terms(conditions)
+        for peer in [peer for peer in peers if peer != 'local']:
+            stricter = terms.stricter_than(peers[peer], client)
+            if stricter:
+                log.LOGGER(f"Peer {short_key(peer)} is not a candidate: {stricter}.")
+                del peers[peer]
 
     if own is None and any(peer != 'local' for peer in peers):
         try:

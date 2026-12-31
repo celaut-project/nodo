@@ -116,6 +116,9 @@ def own_price(
         # whole life (``maintain.settle_child``): a fixed price, the bound with v = 0
         # (#636). The peer's own bound is a cost of this node, not of the client.
         promises=[terms.price_bound(0, 0)],
+        # The conditions of this node, as in its local offer. A peer with a stricter one is
+        # not used (``terms.stricter_than``, #979).
+        conditions=terms.node_terms(None)["conditions"],
     )
 
 

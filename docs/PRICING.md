@@ -788,6 +788,30 @@ initial children in `cost`: it is the price of this node for them. The start com
 totals (build and children) of both quotes, and the peer gets the children with the
 balance, so they are paid once.
 
+**This node delegates only to a peer that is not stricter than itself (#979).** The client
+accepts the conditions of this node, so a peer must not do more to the instance than these
+conditions permit. The node compares the conditions in the quote of the peer with the
+conditions that the client has:
+
+- With a valid offer in the start, those of the offer. With none, those of now. With
+  `activity_window.FORCE_ACTUAL_ON_CLOSE_POLICY`, those of now, also with an offer.
+
+| Term of the peer | The peer is not used when |
+|---|---|
+| `schedule` | It is closed in a minute of the day in which the conditions of the client are open. No schedule is always open |
+| `on-close` | It has a schedule, and its value is harder than that of the client: `refuse`, then `hibernate`, then `stop` |
+| `closed-growth`, `hibernated-reclaim` | The client does not have the same condition |
+| `stop-notice` (a promise) | The client has this promise, and the peer promises fewer seconds or none |
+| `scarcity-curve` | Never: it changes only the price, and the price is compared apart |
+| A condition that this node does not know, or a value that the formal does not allow | Always |
+
+The same rule applies to the balancer, to `nodo force_execution`, to the new quote that the
+node asks for when another start took the offer, and to the offer that this node makes for a
+service that only a peer can run. That offer has the conditions of this node, as a local
+offer. A peer that delegates applies the rule to its own peers, so the rule holds for a chain
+of nodes. The quote of the peer does not have to be a commitment: a peer can change its
+conditions between a quote with `valid_until` 0 and the start.
+
 There is no version check and no fallback for an old peer. An old peer takes the build
 from the account of the caller, and also takes the whole amount. Its statement shows
 that in our account on it, which nothing but the start of a child of ours may take MU
