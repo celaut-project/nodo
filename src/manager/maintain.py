@@ -195,7 +195,10 @@ def _reputation_interface():
 
 def add_wanted(service_id: str, from_sources: bool = False):
     """Want ``service_id``: the manager asks the peers for it. With ``from_sources``, it may
-    also ask its published sources. A value that is not a service id is not wanted."""
+    also ask its published sources. A value that is not a service id is not wanted.
+
+    While every known peer is in its backoff for the id, no peer would be asked, so the id
+    waits for the long interval in ``wanted_services_retry``."""
     normalized = normalized_service_id(service_id)
     if normalized is None:
         log.LOGGER(f"Not a service id, so it is not wanted: {str(service_id)[:80]!r}")
@@ -203,6 +206,9 @@ def add_wanted(service_id: str, from_sources: bool = False):
     if from_sources:
         wanted_from_sources.add(normalized)
     if normalized not in wanted_services and normalized not in wanted_services_retry:
+        if _every_peer_backs_off(normalized):
+            _retry_later(normalized)
+            return
         log.LOGGER(f"Store the service hash on the wanted services set {normalized}")
         wanted_services.add(normalized)
 
@@ -290,6 +296,42 @@ def _penalise_get_service_once(peer_id: str, wanted: str, amount: int, reason: s
     _reputation_interface().update_peer_reputation(peer_id=peer_id, amount=amount, reason=reason)
 
 
+# How long a peer is not asked for a service again after its first, second, ... failure to
+# send it, in seconds. The last value is the maximum.
+GET_SERVICE_BACKOFF_S = (60, 300, 1800, 3600)
+
+# (peer, service) -> (failures, the monotonic time when the peer can be asked again). In
+# memory only: a restart of the node forgets it.
+_get_service_backoff = {}
+
+
+def _peer_backs_off(peer_id: str, wanted: str) -> bool:
+    """Whether ``peer_id`` failed to send ``wanted`` and its backoff is not over."""
+    entry = _get_service_backoff.get((peer_id, wanted))
+    return entry is not None and time.monotonic() < entry[1]
+
+
+def _every_peer_backs_off(wanted: str) -> bool:
+    """Whether the node knows a peer, and each peer that it knows backs off for ``wanted``."""
+    # The peers are read from the database only for an id that a peer failed to send.
+    if not any(service == wanted for _, service in list(_get_service_backoff)):
+        return False
+    peers = list(peers_id_iterator())
+    return bool(peers) and all(_peer_backs_off(peer, wanted) for peer in peers)
+
+
+def _back_off(peer_id: str, wanted: str):
+    """Record that ``peer_id`` failed to send ``wanted``: each failure in a row waits longer."""
+    now = time.monotonic()
+    # A pair whose backoff ended long ago is forgotten, so the table does not only grow.
+    for pair, (_, until) in list(_get_service_backoff.items()):
+        if now > until + GET_SERVICE_BACKOFF_S[-1]:
+            _get_service_backoff.pop(pair, None)
+    failures, _ = _get_service_backoff.get((peer_id, wanted), (0, 0.0))
+    delay = GET_SERVICE_BACKOFF_S[min(failures, len(GET_SERVICE_BACKOFF_S) - 1)]
+    _get_service_backoff[(peer_id, wanted)] = (failures + 1, now + delay)
+
+
 class _IdleWatchdog(grpc.StreamStreamClientInterceptor):
     """Cancels the call it intercepts once ``idle_s`` seconds pass with no response.
 
@@ -359,7 +401,8 @@ def fetch_service_from_peers(wanted: str) -> bool:
     only if it hashes to ``wanted``, otherwise it is dropped, the peer penalised, and
     the next peer asked. A peer that goes ``GET_SERVICE_IDLE_TIMEOUT`` seconds without
     sending anything, or does not finish within ``GET_SERVICE_TIMEOUT``, is penalised
-    too, and the next one asked.
+    too, and the next one asked. A peer that did not give the service, for any reason, is
+    not asked for it again until its backoff ends (``GET_SERVICE_BACKOFF_S``).
     """
     _hash = celaut_pb2.Hash(
             type=CONFIGURED_HASH_ID,
@@ -368,6 +411,8 @@ def fetch_service_from_peers(wanted: str) -> bool:
     omit_fs = partial_service.omit_fs_enabled()
     verify_fs = omit_fs and bool(env_manager.get("VALIDATE_ON_IMPORT", True))
     for peer in peers_id_iterator():
+        if _peer_backs_off(peer, wanted):
+            continue
         """  TODO if get_service cost amount > 0
 
         if balance_on_other_peer(
@@ -382,6 +427,7 @@ def fetch_service_from_peers(wanted: str) -> bool:
         """
         log.LOGGER(f"Taking the service {wanted} using peer {short_key(peer)}")
         watchdog = service_dir = receive = None
+        stored = False
         try:
             # Until the service is in the registry, no removal takes a block.
             receive = block_receive.Receive(REGISTRY)
@@ -473,6 +519,7 @@ def fetch_service_from_peers(wanted: str) -> bool:
                     hashtag=registry_pb2.Metadata.HashTag(hash=[_hash])).SerializeToString())
 
             log.LOGGER(f"Wanted service {wanted} stored successfully.")
+            stored = True
             return True
 
         except Exception as e:
@@ -485,6 +532,10 @@ def fetch_service_from_peers(wanted: str) -> bool:
             log.LOGGER(f"Exception on peer {short_key(peer)} getting the service {wanted}. {str(e)}.")
             continue
         finally:
+            if stored:
+                _get_service_backoff.pop((peer, wanted), None)
+            else:
+                _back_off(peer, wanted)
             # A store moves or removes what was received. What is still here was not stored.
             if service_dir and os.path.isdir(service_dir):
                 shutil.rmtree(service_dir, ignore_errors=True)

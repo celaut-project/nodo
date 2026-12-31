@@ -615,6 +615,10 @@ class FetchFromPeersTests(Fixture):
         reputation = patch.object(maintain, "_reputation_interface")
         self.reputation = reputation.start().return_value
         self.addCleanup(reputation.stop)
+        # A failure of one test must not make the peer wait in the next one.
+        patcher = patch.object(maintain, "_get_service_backoff", {})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         patcher = patch.object(maintain, "peers_id_iterator", side_effect=lambda: iter(["peer-a"]))
         patcher.start()
         self.addCleanup(patcher.stop)

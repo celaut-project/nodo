@@ -165,6 +165,7 @@ class ReceiveLimitTests(unittest.TestCase):
                 patch.object(maintain, "peers_id_iterator", lambda: iter(["peer"])), \
                 patch.object(maintain, "get_client_id_on_other_peer", lambda peer_id: "me"), \
                 patch.object(maintain, "_get_service_channel", lambda peer: (None, None)), \
+                patch.object(maintain, "_get_service_backoff", {}), \
                 patch.object(maintain.log, "LOGGER", logged.append), \
                 patch.object(maintain.partial_service, "omit_fs_enabled", lambda: False):
             self.assertFalse(maintain.fetch_service_from_peers("01" * 32))
