@@ -7,6 +7,7 @@ growing wait that stops growing at a cap, never with a limit on the attempts.
 
 from tests import network_fixtures
 import sqlite3
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,7 +29,7 @@ try:
     from src.utils.shared_filesystems import ShareRef
     from src.virtualizers.microvm import launch_spec
     from src.virtualizers.microvm import virtiofs as vf
-    from src.virtualizers.microvm import shares
+    from src.virtualizers.microvm import share_images, shares
     from src.virtualizers.microvm.errors import MicroVMError
     from src.virtualizers.microvm.virtiofs import ShareGone
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -647,6 +648,21 @@ class ShareGoneEndsTheGuestTests(unittest.TestCase):
         maintain.revive_suspended_instances(now=0.0)
         self.assertEqual(held, [True, True])
         self._assert_stopped_once()
+
+    def test_a_share_that_does_not_mount_is_a_fault_of_the_node(self):
+        # Issue #1011: the instance does not pay while the node cannot mount its share.
+        self.sc.suspend_local_instance("a", dead_instances.PROCESS_LOST)
+        failed = subprocess.CompletedProcess([], 1, stdout="", stderr="no free loop device")
+
+        def revive(token):
+            with mock.patch.object(share_images.subprocess, "run", return_value=failed):
+                share_images.mount(self.base, self.SHARE)
+
+        self.revive.side_effect = revive
+        self.assertFalse(self._a("suspended_node_fault"))
+        self.assertEqual(maintain.revive_suspended_instances(now=1000.0), 0)
+        self.assertTrue(self._a("suspended_node_fault"))
+        self.assertTrue(self.sc.internal_instance_exists("a"))
 
     def _assert_waits(self):
         self.sc.suspend_local_instance("a", dead_instances.PROCESS_LOST)

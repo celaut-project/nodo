@@ -64,6 +64,9 @@ def _attach_loop(image_fd: int) -> "tuple[str, int]":
     """A loop device over ``image_fd`` that goes away with its last user."""
     control = os.open("/dev/loop-control", os.O_RDWR)
     try:
+        # Held until the close: two mounts of the node do not take the same free device.
+        # Another program of the host takes no lock, so EBUSY is still possible.
+        fcntl.flock(control, fcntl.LOCK_EX)
         for _ in range(32):
             path = f"/dev/loop{fcntl.ioctl(control, _LOOP_CTL_GET_FREE)}"
             loop = os.open(path, os.O_RDWR)

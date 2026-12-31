@@ -487,7 +487,9 @@ directory from `/etc/nodo/shares-dir`, which only root can write. If you change
 The user of the node can write the images, and the kernel of the host reads them as ext4.
 Give the node user the same trust as that implies.
 
-A node that cannot mount refuses a service with shares before it charges the client.
+A node that cannot mount refuses a service with shares before it charges the client. A
+mount can also fail after that check. This is a fault of the node: the charge of a start
+goes back, and a suspended instance pays nothing until the node can start it again.
 
 ### Host requirement: the Rust virtiofsd
 
