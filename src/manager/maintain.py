@@ -894,7 +894,19 @@ def maintain_vmachines(debug_mode: bool=False):
             # father can cause is not evidence against the service. The cause stays on
             # record in `death_reason`. The delegated tick below has the same rule.
             try:
-                if dead_instances.suspended_grace_seconds() > 0:
+                if stopping.is_stopping(vmachine_id):
+                    # Its notice is out, or its stop could not stop the VM yet: the tick
+                    # ends it (`stopping.finish_due_stops`). The instance does not pay the
+                    # seconds of its notice, and nobody else does (#972).
+                    if debug_mode: log.LOGGER(f"Vmachine {vmachine_id} is stopping and cannot pay.")
+                elif stopping.gave_notice(
+                        vmachine_id,
+                        stopping.SUSPEND if dead_instances.suspended_grace_seconds() > 0
+                        else stopping.STOP,
+                        dead_instances.OUT_OF_BALANCE):
+                    log.LOGGER(f"Container {vmachine_id} has insufficient balance; "
+                               "its service got a notice.")
+                elif dead_instances.suspended_grace_seconds() > 0:
                     # Not a death: the father can still top it up. Its disk is kept
                     # until the grace period ends (`reap_expired_suspensions`).
                     log.LOGGER(f"Suspending container {vmachine_id} due to insufficient balance.")
@@ -1953,8 +1965,8 @@ def _stop_for_window(vmachine_id: str):
         f"window and its on-close policy is 'stop'."
     )
     try:
-        if stopping.begin_notice(
-                vmachine_id, stopping.STOP, dead_instances.ACTIVITY_WINDOW) is None:
+        if not stopping.gave_notice(
+                vmachine_id, stopping.STOP, dead_instances.ACTIVITY_WINDOW):
             stop_instance(token=vmachine_id, reason=dead_instances.ACTIVITY_WINDOW)
     except Exception as e:
         log.LOGGER(f"Error stopping {vmachine_id} at closing time: {e}")
@@ -1981,8 +1993,8 @@ def _hibernate_for_window(vmachine_id: str):
                    f"activity window and its on-close policy is 'hibernate'.")
         hibernation.check_can_hibernate(vmachine_id)
         # The tick cannot wait: with a notice the hibernation ends in a later tick.
-        if stopping.begin_notice(
-                vmachine_id, stopping.HIBERNATE, dead_instances.HIBERNATED_BY_WINDOW) is None:
+        if not stopping.gave_notice(
+                vmachine_id, stopping.HIBERNATE, dead_instances.HIBERNATED_BY_WINDOW):
             hibernation.hibernate_instance(
                 vmachine_id, reason=dead_instances.HIBERNATED_BY_WINDOW)
     except hibernation.VmNotStopped as e:
@@ -1990,8 +2002,8 @@ def _hibernate_for_window(vmachine_id: str):
     except hibernation.HibernationRefused as e:
         log.LOGGER(f"Instance {vmachine_id} cannot be hibernated ({e}); stopping it.")
         try:
-            if stopping.begin_notice(
-                    vmachine_id, stopping.STOP, dead_instances.ACTIVITY_WINDOW) is None:
+            if not stopping.gave_notice(
+                    vmachine_id, stopping.STOP, dead_instances.ACTIVITY_WINDOW):
                 stop_instance(token=vmachine_id, reason=dead_instances.ACTIVITY_WINDOW)
         except Exception as stop_error:
             log.LOGGER(f"Error stopping {vmachine_id} at closing time: {stop_error}")

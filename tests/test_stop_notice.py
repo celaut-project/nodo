@@ -46,11 +46,11 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 skip = unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 
 
-def _service(value=b""):
+def _service(value=b"10"):
     """A service with the setting ``notice``, with ``value``."""
     service = celaut_pb2.Service()
     setting = service.container.init.policies.add()
-    setting.CopyFrom(notice.policy())
+    setting.CopyFrom(notice.policy(10))
     setting.value = value
     return service
 
@@ -102,29 +102,29 @@ class SpecTests(unittest.TestCase):
     def test_the_setting_is_part_of_the_spec(self):
         service = celaut_pb2.Service()
         before = service.SerializeToString()
-        service.container.init.policies.append(notice.policy())
+        service.container.init.policies.append(notice.policy(60))
         self.assertNotEqual(service.SerializeToString(), before)
         self.assertTrue(notice.is_declared(service))
         setting = service.container.init.policies[0]
         self.assertEqual(descriptor_file.formal_text(setting.descriptor), policies.NOTICE_FORMAL)
         self.assertIn(b"/dev/hvc0", descriptor_file.formal_text(setting.descriptor))
-        self.assertEqual(bytes(setting.value), b"")
+        self.assertEqual(bytes(setting.value), b"60")
 
     def test_the_pack_schema_carries_it_to_the_stored_schema(self):
         stored = celaut_pb2.Service()
-        stored.ParseFromString(_pack(True).SerializeToString())
+        stored.ParseFromString(_pack(10).SerializeToString())
         self.assertTrue(notice.is_declared(stored))
-        self.assertEqual(bytes(stored.container.init.policies[0].value), b"")
+        self.assertEqual(bytes(stored.container.init.policies[0].value), b"10")
         no_key = celaut_pb2.Service()
         no_key.ParseFromString(_pack(None).SerializeToString())
         self.assertFalse(notice.is_declared(no_key))
 
     def test_the_setting_is_valid_on_the_init_only(self):
         found = policies.check_list(
-            [notice.policy()], policies.PLACE_INIT, "init", None)
-        self.assertEqual(found, {policies.NOTICE: True})
+            [notice.policy(10)], policies.PLACE_INIT, "init", None)
+        self.assertEqual(found, {policies.NOTICE: 10})
         with self.assertRaisesRegex(policies.PolicyError, "not valid in this place"):
-            policies.check_list([notice.policy()], policies.PLACE_ROOT, "root filesystem", None)
+            policies.check_list([notice.policy(10)], policies.PLACE_ROOT, "root filesystem", None)
 
 
 @skip
@@ -133,15 +133,20 @@ class PackerTests(unittest.TestCase):
         """There is no default."""
         self.assertEqual(len(_pack(None).container.init.policies), 0)
 
-    def test_false_writes_no_setting(self):
-        self.assertEqual(len(_pack(False).container.init.policies), 0)
+    def test_a_number_writes_the_setting_with_the_seconds(self):
+        for seconds, value in ((0, b"0"), (60, b"60"), (3600, b"3600")):
+            with self.subTest(seconds=seconds):
+                settings = _pack(seconds).container.init.policies
+                self.assertEqual(len(settings), 1)
+                self.assertEqual(
+                    descriptor_file.formal_text(settings[0].descriptor), policies.NOTICE_FORMAL)
+                self.assertEqual(bytes(settings[0].value), value)
+                self.assertEqual(settings[0].descriptor, notice.policy(seconds).descriptor)
 
-    def test_true_writes_the_setting_with_an_empty_value(self):
-        settings = _pack(True).container.init.policies
-        self.assertEqual(len(settings), 1)
-        self.assertEqual(descriptor_file.formal_text(settings[0].descriptor), policies.NOTICE_FORMAL)
-        self.assertEqual(bytes(settings[0].value), b"")
-        self.assertEqual(settings[0].descriptor, notice.policy().descriptor)
+    def test_the_old_boolean_form_is_refused(self):
+        for old in (True, False):
+            with self.subTest(old=old), self.assertRaisesRegex(ValueError, "whole number"):
+                _pack(old)
 
     def test_the_removed_key_notice_declaration_is_refused(self):
         """The device, the verbs and the lines are in the formal; the author cannot change
@@ -156,24 +161,38 @@ class PackerTests(unittest.TestCase):
             self.assertEqual(len(packer.service.container.init.policies), 0)
 
     def test_a_wrong_shape_is_refused(self):
-        for bad in ("yes", "true", 5, 1, 0, [], {}, {"path": "/dev/hvc0"}):
+        for bad in ("yes", "true", "60", -1, 1.5, 10.0, [], {}, {"path": "/dev/hvc0"}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 _pack(bad)
 
 
 @skip
 class RefusalTests(unittest.TestCase):
-    def test_the_setting_with_an_empty_value_is_not_refused(self):
-        self.assertIsNone(notice.refusal(_service()))
-        notice.enforce_supported(_service())
+    def _given(self, seconds):
+        return mock.patch.object(notice, "stop_grace_seconds", return_value=seconds)
+
+    def test_a_service_that_needs_no_more_than_the_node_gives_is_not_refused(self):
+        for needed, given in ((0, 0), (0, 15), (15, 15), (14, 15)):
+            with self.subTest(needed=needed, given=given), self._given(given):
+                self.assertIsNone(notice.refusal(_service(str(needed).encode())))
+                notice.enforce_supported(_service(str(needed).encode()))
+
+    def test_a_service_that_needs_more_than_the_node_gives_is_refused(self):
+        """The owner of the project: the node refuses it, and does not wait longer (#972)."""
+        for needed, given in ((1, 0), (16, 15), (10 ** 30, 15)):
+            with self.subTest(needed=needed, given=given), self._given(given), \
+                    self.assertRaisesRegex(notice.UnsupportedNoticeException,
+                                           f"needs {needed} seconds.*gives {given} "):
+                notice.enforce_supported(_service(str(needed).encode()))
 
     def test_a_service_with_no_setting_is_not_refused(self):
         self.assertIsNone(notice.refusal(celaut_pb2.Service()))
         notice.enforce_supported(celaut_pb2.Service())
         notice.enforce_supported(None)
 
-    def test_a_value_that_is_not_empty_is_refused(self):
-        for value in (b"x", b"/dev/hvc1", b"virtio-vsock", b" ", b"\n"):
+    def test_a_value_that_is_not_a_number_of_seconds_is_refused(self):
+        for value in (b"", b"x", b"/dev/hvc1", b" ", b"\n", b"-1", b"+1", b"1.5", b"05", b"10 ",
+                      "\u0661".encode(), b"\xff", b"9" * 5000):
             with self.subTest(value=value), self.assertRaises(
                     notice.UnsupportedNoticeException):
                 notice.enforce_supported(_service(value))
@@ -211,6 +230,9 @@ class LineTests(unittest.TestCase):
     def test_the_limit_is_now_plus_the_grace(self):
         self.assertEqual(notice.grace_deadline(15, now=100.0), 115.0)
         self.assertEqual(notice.grace_deadline(-3, now=100.0), 100.0)
+        # A line has whole seconds: the wait is never less than the grace.
+        self.assertEqual(notice.grace_deadline(15, now=100.2), 116.0)
+        self.assertEqual(notice.grace_deadline(0, now=100.2), 100.2)
 
 
 @skip
@@ -612,8 +634,14 @@ class BeginNoticeTests(StoppingTestCase):
         self.assertEqual(first, second)
         self.assertEqual(len(self.sent), 1)
 
-    def test_no_notice_when_the_wait_is_zero(self):
-        with mock.patch.object(stopping.notice, "stop_grace_seconds", return_value=0):
+    def test_with_a_wait_of_zero_the_line_has_the_present_time(self):
+        with mock.patch.object(stopping.notice, "stop_grace_seconds", return_value=0), \
+                _Clock(1000.0).patched():
+            self.assertEqual(stopping.begin_notice("a", stopping.STOP, "father_stop"), 1000.0)
+        self.assertEqual(self.sent, [("STOP", 1000)])
+
+    def test_no_notice_when_the_vm_ended(self):
+        with mock.patch.object(stopping, "vm_has_ended", return_value=True):
             self.assertIsNone(stopping.begin_notice("a", stopping.STOP, "father_stop"))
         self.assertEqual(self.sent, [])
         self.assertIsNone(self.sc.get_local_stopping("a"))
@@ -724,9 +752,15 @@ class StopWithNoticeTests(StoppingTestCase):
                     return False
             return _Ctx()
 
+        def ended(token):
+            # The VM runs when the notice begins, and ends during the wait.
+            if taken[-1] == "in":
+                return False
+            taken.append("wait")
+            return True
+
         with mock.patch.object(stopping, "instance_lock", side_effect=tracking), \
-                mock.patch.object(stopping, "vm_has_ended",
-                                  side_effect=lambda t: taken.append("wait") or True), \
+                mock.patch.object(stopping, "vm_has_ended", side_effect=ended), \
                 mock.patch.object(stopping, "stop_instance", return_value=1):
             stopping.stop_with_notice("a")
         self.assertEqual(taken, ["in", "out", "wait"])
@@ -819,9 +853,8 @@ class TickTests(StoppingTestCase):
         stop.assert_called_once_with(
             token="a", reason=dead_instances.ACTIVITY_WINDOW)
 
-    def test_a_stop_always_credits_the_father(self):
-        """No row says otherwise: only ``nodo burnall`` stops with ``credit=False``, and it
-        gives no notice."""
+    def test_a_stop_credits_the_father(self):
+        """Only the kind of the stop of a failed start says otherwise (``STOP_UNCREDITED``)."""
         stopping.begin_notice("a", stopping.STOP, dead_instances.FATHER_STOP)
         columns = [r["name"] for r in self.sc._execute("PRAGMA table_info(local_instances)").fetchall()]
         self.assertNotIn("stopping_credit", columns)
@@ -852,16 +885,21 @@ class TickTests(StoppingTestCase):
                                side_effect=hibernation.HibernationRefused("x")), \
                 mock.patch.object(stopping, "stop_instance") as stop:
             stopping.finish_due_stops(now=until + 100)
+            stop.assert_not_called()
+            stopping.finish_due_stops(now=until + 100)
         stop.assert_called_once_with(token="a", reason=dead_instances.ACTIVITY_WINDOW)
 
     def test_a_hibernation_that_fails_for_any_reason_is_a_stop(self):
-        """Not a row that stays marked for the tick to try again at each pass."""
+        """Not a row that stays marked to hibernate at each pass. The service gets a STOP."""
         stopping.begin_notice("a", stopping.HIBERNATE, dead_instances.HIBERNATED_BY_WINDOW)
         until = self.sc.get_local_stopping("a")["until"]
         with mock.patch.object(hibernation, "hibernate_instance",
                                side_effect=OSError("no space left")), \
                 mock.patch.object(stopping, "stop_instance") as stop:
             self.assertEqual(stopping.finish_due_stops(now=until + 100), 1)
+            stop.assert_not_called()
+            stopping.finish_due_stops(now=until + 100)
+        self.assertEqual([verb for verb, _ in self.sent], ["HIBERNATE", "STOP"])
         stop.assert_called_once_with(token="a", reason=dead_instances.ACTIVITY_WINDOW)
 
     def test_a_failure_does_not_take_the_tick_down(self):
@@ -938,14 +976,18 @@ class StopReplacesHibernationTests(StoppingTestCase):
         self.assertGreaterEqual(clock["now"], 1025.0)
 
     def test_with_no_notice_for_the_stop_the_hibernation_goes(self):
-        for attribute, value in (("has_device", False), ("stop_grace_seconds", 0)):
-            with self.subTest(attribute=attribute):
-                self.sc.clear_local_stopping("a")
-                self._hibernation_out()
-                with mock.patch.object(stopping.notice, attribute, return_value=value), \
-                        mock.patch.object(stopping, "stop_instance", return_value=42):
-                    self.assertEqual(stopping.request_stop("a"), 42)
-                self.assertIsNone(self.sc.get_local_stopping("a"))
+        self._hibernation_out()
+        with mock.patch.object(stopping.notice, "has_device", return_value=False), \
+                mock.patch.object(stopping, "stop_instance", return_value=42):
+            self.assertEqual(stopping.request_stop("a"), 42)
+        self.assertIsNone(self.sc.get_local_stopping("a"))
+
+    def test_with_a_wait_of_zero_the_stop_takes_its_place(self):
+        self._hibernation_out()
+        with mock.patch.object(stopping.notice, "stop_grace_seconds", return_value=0), \
+                mock.patch.object(stopping, "stop_instance", return_value=42):
+            self.assertEqual(stopping.request_stop("a"), 42)
+        self.assertEqual(self.sc.get_local_stopping("a")["kind"], stopping.STOP)
 
     def test_a_hibernation_request_does_not_replace_a_stop(self):
         stopping.begin_notice("a", stopping.STOP, "father_stop")
@@ -1093,15 +1135,12 @@ class CallerTableTests(unittest.TestCase):
         self.addCleanup(lambda: (connection.close(), setattr(SQLConnection, "_connection", original)))
 
     def test_the_callers_that_get_no_notice_call_the_plain_functions(self):
-        """burnall and the callers of the tick (out_of_balance, process_lost) stop at once."""
+        """The callers that stop an instance with no process."""
         import inspect
-        from src.commands import burnall
-        source = inspect.getsource(burnall)
-        self.assertNotIn("stop_with_notice", source)
-        self.assertNotIn("begin_notice", source)
-        self.assertIn("stop_instance(token=i, credit=False", source)
         for name in ("handle_internal_failure", "reap_expired_suspensions"):
-            self.assertNotIn("begin_notice", inspect.getsource(getattr(maintain, name)))
+            source = inspect.getsource(getattr(maintain, name))
+            self.assertNotIn("begin_notice", source)
+            self.assertNotIn("gave_notice", source)
 
     def test_stop_service_and_kill_wait(self):
         import inspect

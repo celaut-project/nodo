@@ -5,7 +5,7 @@ The caller of that start does not get the token, so nobody else can stop it.
 from contextlib import contextmanager
 
 from src.database.sql_connection import SQLConnection
-from src.manager.manager import stop_instance
+from src.manager.stopping import stop_with_notice
 from src.utils import dead_instances, logger as log
 
 
@@ -25,10 +25,11 @@ def _stop(token: str) -> bool:
     """Stop the instance ``token``, local or delegated. True if it does not run now.
 
     ``credit=False``: the charge of the failed start stays (the service can be the
-    cause), so what the instance did not use goes to nobody.
+    cause), so what the instance did not use goes to nobody. A service that declared a
+    notice gets it first (#972), and this waits for its end.
     """
     try:
-        if stop_instance(token, dead_instances.LAUNCH_FAILED, credit=False) is not None:
+        if stop_with_notice(token, dead_instances.LAUNCH_FAILED, credit=False) is not None:
             return True
         # None is also the answer for an instance that was dead already.
         sc = SQLConnection()

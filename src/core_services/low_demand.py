@@ -342,7 +342,9 @@ def _stop_running_fallback() -> None:
     """STOP (never pause) the running fallback instance, if any.
 
     There is no suspend/pause primitive in Celaut, so preemption is always a full
-    ``stop_instance(token=...)`` (``src/manager/manager.py:531``). Uses the token we
+    ``stop_instance(token=...)`` (``src/manager/manager.py``). A service that declared a
+    notice gets it first (#972): this runs in the tick, so it does not wait, and
+    ``stopping.finish_due_stops`` ends the stop in a later tick. Uses the token we
     recorded at launch; if we don't have one, best-effort discovers a running fallback
     instance via :func:`src.core_services.runtime.find_running_instance`. Never raises.
     """
@@ -364,10 +366,13 @@ def _stop_running_fallback() -> None:
         return
 
     try:
+        from src.manager import stopping
         from src.manager.manager import stop_instance
         from src.utils import dead_instances
 
-        stop_instance(token=token, reason=dead_instances.LOW_DEMAND_PREEMPTED)
+        reason = dead_instances.LOW_DEMAND_PREEMPTED
+        if not stopping.gave_notice(token, stopping.STOP, reason):
+            stop_instance(token=token, reason=reason)
     except Exception:
         # Stop failed (no daemon, already gone, …) — nothing else we can safely do.
         pass

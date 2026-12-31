@@ -50,6 +50,9 @@ MANAGER_ITERATION_TIME = int(env_manager.get("MANAGER_ITERATION_TIME"))
 # `stopping_kind` of a stop that could not stop the VM (#949): the tick tries it again.
 # `stopping_kind` of a hibernation that waits after its notice (#645). A stop replaces it.
 HIBERNATION_NOTICE = "hibernate"
+# `stopping_kind` of a suspension for no balance that waits after its notice (#972). A stop
+# or a hibernation that the father asks for replaces it.
+SUSPENSION_NOTICE = "suspend"
 STOP_PENDING = "stop_pending"
 STOP_PENDING_UNCREDITED = "stop_pending_uncredited"
 STOP_PENDING_KINDS = (STOP_PENDING, STOP_PENDING_UNCREDITED)
@@ -1841,12 +1844,19 @@ class SQLConnection(metaclass=Singleton):
         suspended it, False if it is already suspended or not alive, so the call is safe
         to repeat. Not a death: the row stays live, which is what keeps its address
         reserved and its account open to a top-up.
+
+        The mark of a suspension that waited after its notice (#972) goes in the same
+        statement: it is done. The mark of a stop stays, and the tick ends that stop.
         """
         cursor = self._execute('''
             UPDATE local_instances SET suspended_at = CURRENT_TIMESTAMP, suspended_reason = ?,
-                suspended_node_fault = ?
+                suspended_node_fault = ?,
+                stopping_until = CASE stopping_kind WHEN ? THEN NULL ELSE stopping_until END,
+                stopping_reason = CASE stopping_kind WHEN ? THEN NULL ELSE stopping_reason END,
+                stopping_kind = CASE stopping_kind WHEN ? THEN NULL ELSE stopping_kind END
             WHERE id = ? AND killed_at IS NULL AND suspended_at IS NULL
-        ''', (reason, int(node_fault), id))
+        ''', (reason, int(node_fault), SUSPENSION_NOTICE, SUSPENSION_NOTICE,
+              SUSPENSION_NOTICE, id))
         suspended = cursor.rowcount > 0
         if suspended:
             _local_capacity_changed()
@@ -1936,20 +1946,22 @@ class SQLConnection(metaclass=Singleton):
         return row is not None
 
     def begin_local_stopping(self, id: str, until: float, kind: str, reason: str,
-                             replaces: Optional[str] = None) -> bool:
+                             replaces: Sequence[str] = ()) -> bool:
         """Mark a running local instance as stopping (#645): the node wrote a notice to its
         service and waits until the unix time ``until``.
 
         True if the row is marked now. False if it is not alive, is suspended, or is
         already stopping: a second request does not move the first deadline. A mark of
-        the kind ``replaces`` does not count: the new mark takes its place (#977).
+        a kind in ``replaces`` does not count: the new mark takes its place (#977).
         """
-        cursor = self._execute('''
+        kinds = tuple(replaces)
+        cursor = self._execute(f'''
             UPDATE local_instances
             SET stopping_until = ?, stopping_kind = ?, stopping_reason = ?
             WHERE id = ? AND killed_at IS NULL AND suspended_at IS NULL
-              AND (stopping_until IS NULL OR stopping_kind = ?)
-        ''', (float(until), kind, reason, id, replaces))
+              AND (stopping_until IS NULL
+                   OR stopping_kind IN ({", ".join("?" * len(kinds))}))
+        ''', (float(until), kind, reason, id, *kinds))
         return cursor.rowcount > 0
 
     def set_local_stop_pending(self, id: str, reason: str, credit: bool) -> None:

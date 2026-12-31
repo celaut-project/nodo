@@ -49,6 +49,9 @@ OUT_OF_BALANCE = "out_of_balance"
 PROCESS_LOST = "process_lost"
 GUEST_PANIC = "guest_panic"
 ACTIVITY_WINDOW = "activity_window"
+# A hibernation that the father asked for failed after its notice, so the node stopped the
+# instance (#972). One that the activity window caused keeps `activity_window`.
+HIBERNATION_FAILED = "hibernation_failed"
 # The disk of the instance, with its shares, went over its ``at_most`` (#661).
 PEER_STOPPED = "peer_stopped"
 LAUNCH_FAILED = "launch_failed"
