@@ -34,6 +34,7 @@ from src.utils import descriptor_file, integer_text
 PRICE_BOUND = "terms/promises/price-bound.descriptor"
 LAUNCH_LOAD = "terms/promises/launch-load.descriptor"
 SCHEDULE = "terms/conditions/schedule.descriptor"
+STOP_NOTICE = "terms/promises/stop-notice.descriptor"
 ON_CLOSE = "terms/conditions/on-close.descriptor"
 HIBERNATED_RECLAIM = "terms/conditions/hibernated-reclaim.descriptor"
 CLOSED_GROWTH = "terms/conditions/closed-growth.descriptor"
@@ -62,7 +63,7 @@ def descriptor(rel: str) -> celaut.Descriptor:
 @functools.lru_cache(maxsize=None)
 def _known_terms() -> Dict[str, celaut.Descriptor]:
     out = {}
-    for rel in (PRICE_BOUND, LAUNCH_LOAD, SCHEDULE, ON_CLOSE,
+    for rel in (PRICE_BOUND, LAUNCH_LOAD, STOP_NOTICE, SCHEDULE, ON_CLOSE,
                 HIBERNATED_RECLAIM, CLOSED_GROWTH):
         d = descriptor(rel)
         out[descriptor_file.local_hash(d)] = d
@@ -325,11 +326,19 @@ def closing_of(estimated_cost, now: Optional[float] = None, bibliography=None) -
     return name, next_close(read_schedule(conditions, bibliography), time.time() if now is None else now)
 
 
+def stop_notice() -> List[celaut.Policy]:
+    """The promise ``stop-notice`` of this node (#972): the seconds of
+    ``instances.STOP_GRACE_SECONDS``. Empty with 0: the node then stops at once."""
+    from src.utils import notice
+    seconds = notice.stop_grace_seconds()
+    return [make(STOP_NOTICE, str(seconds).encode("ascii"))] if seconds > 0 else []
+
+
 def node_terms(bound, load_ppm: Optional[Dict[str, int]] = None,
                now: Optional[float] = None) -> Dict[str, List[celaut.Policy]]:
     """The ``conditions`` and ``promises`` of an offer of this node: the price bound
     ``bound`` (``price_bound.PriceBound`` or None), the load ``load_ppm`` of the price,
-    and the conditions of the node.
+    the notice before a stop (:func:`stop_notice`), and the conditions of the node.
 
     A condition is in the list when the node can do its action: ``hibernated-reclaim`` when an instance that cannot pay has a grace period
     (with none, the node stops it at once and keeps nothing to reclaim), and
@@ -341,6 +350,7 @@ def node_terms(bound, load_ppm: Optional[Dict[str, int]] = None,
         promises.append(price_bound(bound.volatility, bound.period_seconds))
     if load_ppm:
         promises.append(launch_load(load_ppm))
+    promises.extend(stop_notice())
     conditions = []
     if dead_instances.suspended_grace_seconds() > 0:
         conditions.append(make(HIBERNATED_RECLAIM, b""))

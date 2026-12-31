@@ -115,7 +115,8 @@ def own_price(
         # The ticks of a delegated instance charge the multipliers of its launch for its
         # whole life (``maintain.settle_child``): a fixed price, the bound with v = 0
         # (#636). The peer's own bound is a cost of this node, not of the client.
-        promises=[terms.price_bound(0, 0)],
+        # The notice before a stop is the one of this node, as in its local offer (#972).
+        promises=[terms.price_bound(0, 0), *terms.stop_notice()],
     )
 
 
