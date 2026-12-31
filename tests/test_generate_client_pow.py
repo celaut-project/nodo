@@ -9,6 +9,7 @@ difficulty moves underneath it.
 Difficulties here are kept at 1 or 2. A test is not a benchmark: each extra zero is 16x
 the hashing, and the rule being checked is identical at every level.
 """
+import itertools
 import time
 import unittest
 from unittest.mock import patch
@@ -196,7 +197,12 @@ class SolutionTests(unittest.TestCase):
 
     def test_an_invalid_solution_is_rejected(self):
         solution = solve_pow(self.challenge, 2)
-        self.assertFalse(verify_solution(self.challenge, solution + "x", 2))
+        # One changed text in 256 is also a solution, so take one that is not.
+        invalid = next(
+            text for text in (f"{solution}x{n}" for n in itertools.count())
+            if not pow_digest(self.challenge, text).endswith("00")
+        )
+        self.assertFalse(verify_solution(self.challenge, invalid, 2))
 
     def test_a_solution_for_a_lower_difficulty_is_rejected(self):
         easy = solve_pow(self.challenge, 1)
