@@ -463,7 +463,11 @@ class Gateway(celaut_pb2_grpc.Gateway):
             if not woken:
                 refuse('The instance could not be woken: it stays hibernated.')
         elif action == hibernation.STAY:
-            log.LOGGER(f'{token} is hibernated and the request does not wake it.')
+            # It gets them when it wakes (#1001).
+            try:
+                hibernation.save_resources(token, sysreq)
+            except hibernation.HibernationRefused as e:
+                refuse(str(e))
         elif disk_only and not sysreq.ListFields() and not request.HasField("devices"):
             log.LOGGER(f'{token} asks only for another disk, which this node does not resize.')
         elif not hotplug(vmachine_id=token, system_requeriments_range=sysreq):

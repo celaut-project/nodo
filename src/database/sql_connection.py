@@ -2075,6 +2075,34 @@ class SQLConnection(metaclass=Singleton):
             return None
         return dict(row)
 
+    def save_hibernated_resources(self, id: str, mem_limit: Optional[int] = None,
+                                  cpu_period: Optional[int] = None,
+                                  cpu_quota: Optional[int] = None) -> bool:
+        """Change the CPU and RAM that a hibernated instance gets when it wakes (#1001).
+
+        A value of None stays as it was. The reason of the hibernation does not change: an
+        instance hibernated for no balance keeps the values, and does not wake until it
+        pays. False if the instance is not hibernated."""
+        cursor = self._execute('''
+            UPDATE local_instances
+            SET saved_mem_limit = COALESCE(?, saved_mem_limit),
+                saved_cpu_period = COALESCE(?, saved_cpu_period),
+                saved_cpu_quota = COALESCE(?, saved_cpu_quota)
+            WHERE id = ? AND killed_at IS NULL AND suspended_at IS NOT NULL
+              AND suspended_reason IN (?, ?, ?)
+        ''', (mem_limit, cpu_period, cpu_quota, id,
+              HIBERNATED, HIBERNATED_BY_WINDOW, HIBERNATED_OUT_OF_BALANCE))
+        return cursor.rowcount > 0
+
+    def is_local_instance_hibernated_unpaid(self, id: str) -> bool:
+        """Whether a hibernated instance did not pay its disk (``mark_hibernated_unpaid``)."""
+        row = self._execute('''
+            SELECT 1 FROM local_instances
+            WHERE id = ? AND killed_at IS NULL AND suspended_at IS NOT NULL
+              AND suspended_reason = ?
+        ''', (id, HIBERNATED_OUT_OF_BALANCE)).fetchone()
+        return row is not None
+
     def mark_hibernated_unpaid(self, id: str) -> bool:
         """A hibernated instance could not pay its disk: its grace period starts now.
 

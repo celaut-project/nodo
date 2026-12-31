@@ -5,9 +5,10 @@ is stopped and its disk, row, address and account are kept. What sets it apart i
 nothing but a resize brings it back -- a top-up does not revive it and no grace period
 ends it -- and that it is charged for its disk, which is all it holds.
 
-``ModifyServiceSystemResources`` decides by the figures the instance would have *after*
-the request: a field the request does not set keeps the value of the row, and a
-hibernated row holds 0 for both. So a request that sets only one of the two cannot wake it.
+Only the field ``hibernated`` of ``ModifyServiceSystemResources`` hibernates or wakes an
+instance. The row of a hibernated instance holds 0 for its CPU and RAM, and keeps the
+values that it had as its saved resources. A request that does not wake it changes the
+saved resources (``save_resources``), and it wakes with them (#1001).
 """
 from __future__ import annotations
 
@@ -19,9 +20,10 @@ from protos import registry_pb2
 from src.database.sql_connection import HIBERNATION_NOTICE, SQLConnection
 from src.manager.manager import _revive_locked, get_sysresources
 from src.manager.modify_resources import modify_sysreq
-from src.utils import activity_window, dead_instances, terms
+from src.utils import activity_window, dead_instances, descriptor_file, quantities, terms
 from src.utils import logger as log
 from src.utils.instance_lock import instance_lock
+from src.utils.utils import read_service_outline
 from src.virtualizers.interface import kill, revivable
 
 sc = SQLConnection()
@@ -30,6 +32,9 @@ RESIZE = "resize"
 HIBERNATE = "hibernate"
 WAKE = "wake"
 STAY = "stay"
+
+# The resources that a hibernated instance keeps to wake with.
+_WAKE_FIELDS = ("mem_limit", "cpu_period", "cpu_quota")
 
 
 class HibernationRefused(Exception):
@@ -120,11 +125,79 @@ def check_shares_for_wake(token: str) -> None:
         )
 
 
+def _service_id_of(token: str) -> str:
+    try:
+        return sc.get_service_id_by_container_id(token) or ""
+    except Exception:
+        return ""
+
+
+def _check_at_most(token: str, sysreq: registry_pb2.Sysresources) -> None:
+    """Raise `HibernationRefused` if ``sysreq`` asks for more than the ``at_most`` of the
+    service of ``token``. A resource that the ``at_most`` does not have has no limit."""
+    outline = read_service_outline(service_hash=_service_id_of(token))
+    if outline is None:
+        raise HibernationRefused(
+            "The node cannot read the service of this instance, so it cannot check the "
+            "resources against its at_most.")
+    at_most = quantities.at_most_of(
+        outline.container.resources, descriptor_file.bibliography_of(outline))
+    if sysreq.HasField("mem_limit") and at_most.HasField("mem_limit") \
+            and sysreq.mem_limit > at_most.mem_limit:
+        raise HibernationRefused(
+            f"The memory of the request, {sysreq.mem_limit} bytes, is more than the at_most "
+            f"of the service, {at_most.mem_limit} bytes.")
+    asked, limit = quantities.cpu_millis(sysreq), quantities.cpu_millis(at_most)
+    if asked is not None and limit is not None and asked > limit:
+        raise HibernationRefused(
+            f"The CPU of the request, {asked} thousandths of a core, is more than the "
+            f"at_most of the service, {limit}.")
+
+
+def save_resources(token: str, sysreq: registry_pb2.Sysresources) -> None:
+    """Keep the CPU and RAM of ``sysreq`` as the ones that the hibernated instance
+    ``token`` gets when it wakes (#1001). A resource that is not in ``sysreq`` does not
+    change, and the instance stays hibernated for the same reason.
+
+    Raises `HibernationRefused`, before any change, for a value of 0 and for one above the
+    ``at_most`` of the service. If the host has room for them is asked at the wake.
+    """
+    fields = {field: int(getattr(sysreq, field)) for field in _WAKE_FIELDS
+              if sysreq.HasField(field)}
+    if not fields:
+        return
+    if not all(fields.values()):
+        raise HibernationRefused("An instance cannot wake with no CPU or no memory.")
+    _check_at_most(token, sysreq)
+    with instance_lock(token):
+        if not sc.save_hibernated_resources(token, **fields):
+            raise HibernationRefused("The instance is not hibernated now.")
+    log.LOGGER(f"Instance {token} stays hibernated; it wakes with {fields}.")
+
+
+def _resources_to_wake(token: str, sysreq: registry_pb2.Sysresources) -> registry_pb2.Sysresources:
+    """The resources that ``token`` wakes with: the ones of ``sysreq``, and the saved value
+    for each one that it does not have (#1001)."""
+    saved = sc.get_saved_resources(token) or {}
+    wanted = registry_pb2.Sysresources()
+    for field in _WAKE_FIELDS:
+        value = getattr(sysreq, field) if sysreq.HasField(field) else saved.get(field)
+        if value is not None:
+            setattr(wanted, field, int(value))
+    if not wanted.mem_limit or not wanted.cpu_quota:
+        raise HibernationRefused(
+            "The request and the node have no CPU or no memory for this instance, so it "
+            "cannot wake. It stays hibernated.")
+    return wanted
+
+
 def wake_instance(token: str, sysreq: registry_pb2.Sysresources) -> bool:
     """Start a hibernated instance again on its own disk, with the resources of ``sysreq``.
+    One that ``sysreq`` does not have is the saved one.
 
-    Raises `HibernationRefused`, before any change, for a guest whose share ended, and on a
-    host where no instance can start because of firewalld (#941).
+    Raises `HibernationRefused`, before any change, for an instance that did not pay its
+    disk (#1001), for a guest whose share ended, and on a host where no instance can start
+    because of firewalld (#941).
 
     The same admission as any growth (the service pool and the host limits, in
     `modify_sysreq`) and as a revive. If any of it fails the row is zeroed again and the
@@ -139,10 +212,11 @@ def wake_instance(token: str, sysreq: registry_pb2.Sysresources) -> bool:
         reason = firewalld_refusal()
         if reason:
             raise HibernationRefused(reason)
-        wanted = registry_pb2.Sysresources()
-        for field in ("mem_limit", "cpu_period", "cpu_quota"):
-            if sysreq.HasField(field):
-                setattr(wanted, field, getattr(sysreq, field))
+        if sc.is_local_instance_hibernated_unpaid(id=token):
+            raise HibernationRefused(
+                "This instance has no balance to pay for its disk, so it cannot wake. Add "
+                "balance to it: it can wake after the node charges its disk again.")
+        wanted = _resources_to_wake(token, sysreq)
         if not modify_sysreq(id=token, sys_req=wanted):
             return False
         try:

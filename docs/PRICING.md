@@ -692,10 +692,10 @@ that cannot pay becomes `out_of_balance`, and its grace period starts.
 
 ### Hibernating an instance
 
-A resize that leaves an instance with no CPU (`cpu_quota=0`) or no RAM (`mem_limit=0`)
-hibernates it (#498): the node stops the VM and keeps the disk, the row, the address and
+A `ModifyServiceSystemResources` request with `hibernated = true` hibernates an instance
+(#498): the node stops the VM and keeps the disk, the row, the address and
 the token. It is the state of a suspended instance (#594) with `suspended_reason`
-`hibernated`, and it differs from the others in three ways. Nothing but a resize brings it
+`hibernated`, and it differs from the others in three ways. Nothing but a wake brings it
 back: a top-up does not revive it, and no suspension grace ends it. It is charged for its
 disk and nothing else, the same `compute_maintenance_cost` with `0` CPU and RAM. One that
 cannot pay it keeps its disk for `instances.SUSPENDED_GRACE_SECONDS`, counted from the tick
@@ -703,12 +703,19 @@ that found it unable (`hibernated_out_of_balance`): a top-up that lets it pay ma
 `hibernated` again, and when the grace ends unpaid it is stopped, disk included. With no
 grace configured it is stopped at once.
 
-A field the request leaves out keeps the value of the row, and a hibernated row holds `0`
-for both, so a request that sets only the CPU or only the RAM of a hibernated instance
-leaves it hibernated. A request that leaves both above `0` wakes it: the same admission as
+The node saves the CPU and RAM that the instance had. A request for a hibernated instance
+that does not set `hibernated = false` leaves it hibernated and changes the saved values:
+the instance gets them when it wakes, by any kind of wake (#1001). A resource that the
+request leaves out keeps its saved value. A value of `0`, or one above the `at_most` of the
+service, is refused and the call is refunded.
+
+A request with `hibernated = false` wakes it, with the resources of the request and the
+saved value of each one that the request leaves out: the same admission as
 any growth (the service pool and the host limits), then the VM starts again on its own
 disk, address and ports. The entrypoint runs again and the process state is lost. A wake
-that does not fit leaves it hibernated and refunds the call.
+that does not fit leaves it hibernated and refunds the call. The node also refuses, and
+refunds, the wake of an instance that is `hibernated_out_of_balance`: it can wake after a
+top-up, when a tick has charged its disk and it is `hibernated` again.
 
 The request may carry `service_token`. The node then changes that instance, whoever sends
 it, and the instance pays `MODIFY_RESOURCES_MU`, not the caller. While the father of the
