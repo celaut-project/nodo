@@ -1073,16 +1073,16 @@ A later version can name only some RPCs. The key stays a boolean until then.
 ---
 
 #### `notice`
-- **Type:** `boolean`
+- **Type:** `integer`, 0 or more: seconds
 - **Required:** No
 - **Default:** none (no notice)
 - **Description:** Asks for the setting `notice` (the policy `policies/container_init/notice` in `Container.Init.policies`, issue #645). Before the node stops the service or hibernates it, it writes one line to `/dev/hvc0`, and gives the service time to flush its state, close its connections and exit.
 
-There is no default. `true` writes the setting, with an empty value. No key, or `false`, writes no setting, and the node stops the service at once. The packer refuses any other value. The key `notice_declaration` was removed: the packer refuses it. The formal of the setting gives the device, the verbs and the form of the lines; the service cannot change them. The node refuses a setting with a value that is not empty.
+The value is the smallest number of seconds that the service needs between the line and the stop. A node that gives fewer seconds (`instances.STOP_GRACE_SECONDS`) refuses the service: it does not wait longer for one service. `0` asks for the line only: a node can stop the service at the same time. There is no default. No key writes no setting, and the node stops the service at once. The packer refuses any other value, `true` and `false` too. The key `notice_declaration` was removed: the packer refuses it. The formal of the setting gives the device, the verbs and the form of the lines; the service cannot change them. The node refuses a setting with a value that is not a whole number in base 10.
 
 ```json
 {
-    "notice": true
+    "notice": 10
 }
 ```
 
@@ -1090,14 +1090,16 @@ There is no default. `true` writes the setting, with an empty value. No key, or 
 
 | Line | When |
 |---|---|
-| `STOP <t>` | The father stops it (`StopService`, `nodo kill`), or the activity window closes with `ON_CLOSE: stop` |
-| `HIBERNATE <t>` | The father hibernates it, or the activity window closes with `ON_CLOSE: hibernate`. The VM stops and the disk is kept; at the wake, the entrypoint runs again on the same disk. |
+| `STOP <t>` | The node stops it: its father asks for it (`StopService`), `nodo kill`, `nodo burnall`, the activity window closes with `ON_CLOSE: stop`, it cannot pay and the node has no grace period (`instances.SUSPENDED_GRACE_SECONDS: 0`), its start failed or its caller went away, a hibernation failed, or the node stops its own low-demand or benchmark service |
+| `HIBERNATE <t>` | The father hibernates it, the activity window closes with `ON_CLOSE: hibernate`, or it cannot pay and the node suspends it for the grace period. The VM stops and the disk is kept; at the wake, the entrypoint runs again on the same disk. |
 
-Ignore a verb that you do not know: a later node can add verbs. The node stops or hibernates the instance at `<t>`, or when the VM ends if that is earlier, as it did before. `StopService` and `nodo kill` wait until the instance is stopped, and then answer: the `Refund` of `StopService` is the leftover of the instance. If the node cannot stop the instance, `StopService` returns an error. A service with no notice is stopped at once. A hibernation that a father asks for does not wait: the node marks the instance, writes the line and answers, and the maintenance tick ends it at `<t>`. The wait is `instances.STOP_GRACE_SECONDS` of the node (15 seconds by default, see `docs/CONFIG.md`); the service cannot ask for more. To say "done" before `<t>`, end the VM: the entrypoint (PID 1) exits, or the service powers the guest off (`poweroff -f`). The node sees it within about a second. The instance is alive and charged during the wait.
+Ignore a verb that you do not know: a later node can add verbs. The node stops or hibernates the instance at `<t>`, or when the VM ends if that is earlier, as it did before. `StopService` and `nodo kill` wait until the instance is stopped, and then answer: the `Refund` of `StopService` is the leftover of the instance. If the node cannot stop the instance, `StopService` returns an error. A service with no notice is stopped at once. A hibernation that a father asks for does not wait: the node marks the instance, writes the line and answers, and the maintenance tick ends it at `<t>`. The wait is `instances.STOP_GRACE_SECONDS` of the node (15 seconds by default, see `docs/CONFIG.md`); the service cannot get more. With 0, `<t>` is the present time and the stop comes at once. To say "done" before `<t>`, end the VM: the entrypoint (PID 1) exits, or the service powers the guest off (`poweroff -f`). The node sees it within about a second. The instance is alive and charged during the wait.
 
-If the node cannot write the line (for example, the console of the VM does not answer), it logs the failure and still waits for the whole `<t>` before it stops the instance: a service that declared the notice is never stopped before the limit because of a failed write. If the service ends its VM, the wait ends. If a hibernation fails when the wait is over, the node stops the instance.
+If the node cannot write the line (for example, the console of the VM does not answer), it logs the failure and still waits for the whole `<t>` before it stops the instance: a service that declared the notice is never stopped before the limit because of a failed write. If the service ends its VM, the wait ends. If a hibernation fails when the wait is over, the node writes `STOP` and stops the instance after a second wait. The reason of that stop is `hibernation_failed` when the father asked for the hibernation, and `activity_window` when the activity window caused it.
 
-No notice is written when the instance asks for its own hibernation (it already knows), and none for `burnall` (which says so before it asks, and kills every service by force), an instance out of balance, a lost or panicked VM, a failed launch or the janitor: those stop at once.
+An instance that cannot pay does not pay the seconds of the wait. A top-up during the wait does not cancel the stop, because the service has the line already: a suspended instance starts again in the next pass, and the MU of a stopped one go back to its father.
+
+No notice is written when the instance asks for its own hibernation (it already knows). An instance that has no process gets no notice: one that is suspended or hibernated already, or one whose VM was lost or panicked.
 
 **How to read the device.** `/dev/hvc0` is a tty in canonical mode: a `read` returns one line.
 
@@ -1155,9 +1157,9 @@ threading.Thread(target=watch_notices, args=(on_notice,), daemon=True).start()
 **Two consequences of the default.** Both are accepted:
 
 1. **A service that is packed with the declaration gets no notice on a node from before the notice.** Such a node does not know the field. It runs the service with no `/dev/hvc0` and stops it at once, as before (tested with a node on `dev` 394b7e9f). So a service must not depend on the device being there: when it is missing, the service runs without notices. A node that knows the field but not the declared path, system or format refuses the service.
-2. **A service that declares the notice but never reads `/dev/hvc0` makes the node wait until `<t>` at each stop and each hibernation**, because nothing ends the VM early. If the service does not read the device, do not set `"notice": true`.
+2. **A service that declares the notice but never reads `/dev/hvc0` makes the node wait until `<t>` at each stop and each hibernation**, because nothing ends the VM early. If the service does not read the device, do not set `notice`.
 
-A service with no declaration (`false`, or one that was packed before the notice existed) keeps its bytes and its hash, gets no device, and is stopped at once, as before.
+A service with no declaration keeps its bytes and its hash, gets no device, and is stopped at once, as before.
 
 ---
 

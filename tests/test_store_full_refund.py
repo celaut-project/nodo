@@ -126,7 +126,7 @@ class AFullDescriptorStore(failed._Failed):
                  {"return_value": base.celaut.ServiceInstance(token="child")}),
                 ("bind_child_token", {"side_effect": Full("full")})):
             self.patch(launcher, name, **kwargs)
-        self.patch(failed_start, "stop_instance", return_value=0)
+        self.patch(failed_start, "stop_with_notice", return_value=0)
 
     def test_a_delegated_start_that_ran_keeps_the_charge(self):
         self.delegated()

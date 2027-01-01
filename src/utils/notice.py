@@ -4,7 +4,9 @@ A service that has the setting ``notice`` (the policy ``policies/container_init/
 in ``Service.Container.Init.policies``) has a virtio console in its VM. The node writes
 one line to it, ``STOP <t>`` or ``HIBERNATE <t>``, and waits until ``<t>`` or until the VM
 ends. The service reads the line from ``/dev/hvc0``, flushes its state, and exits or does
-nothing. A service with no setting gets no notice, and the node stops it at once.
+nothing. A service with no setting gets no notice, and the node stops it at once. The
+value of the setting is the smallest number of seconds that the service needs between the
+line and the stop. A node that gives fewer refuses the service (#972).
 
 This module holds what the packer, the node and the virtualizers share: the setting, the
 check that refuses a value that is not valid, and the lines. There is no default: the
@@ -15,6 +17,7 @@ from __future__ import annotations
 import errno
 import http.client
 import json
+import math
 import os
 import select
 import socket
@@ -34,8 +37,8 @@ HIBERNATE = "HIBERNATE"
 #: The start of the name of the socket of the notice, in the directory of the control sockets.
 SOCKET_PREFIX = "notice-"
 
-#: The key of ``service.json`` that asks for the setting: ``true``. No key, or ``false``,
-#: writes no setting.
+#: The key of ``service.json`` that asks for the setting: the seconds that the service
+#: needs, a whole number. No key writes no setting.
 JSON_KEY = "notice"
 #: The key of ``service.json`` that the setting replaced. The packer refuses it.
 REMOVED_JSON_KEY = "notice_declaration"
@@ -61,9 +64,9 @@ _VM_INFO_LIMIT_BYTES = 1024 * 1024
 
 
 class UnsupportedNoticeException(UnsupportedArchitectureException):
-    """The service declares a notice that this node cannot carry.
+    """The service declares a notice that this node cannot give.
 
-    A node that cannot carry the notice refuses the service, as it refuses an
+    A node that cannot give the notice refuses the service, as it refuses an
     architecture that it cannot run. For that reason it is an
     ``UnsupportedArchitectureException``: every place that says "this node does not run
     this service" already handles it.
@@ -76,23 +79,26 @@ class UnsupportedNoticeException(UnsupportedArchitectureException):
         Exception.__init__(self, self.message)
 
 
-def policy() -> celaut_pb2.Policy:
-    """The setting ``notice``, with its value: empty."""
-    return policies.make(policies.NOTICE, b"")
+def policy(seconds: int) -> celaut_pb2.Policy:
+    """The setting ``notice`` of a service that needs ``seconds`` before a stop."""
+    return policies.make(policies.NOTICE, str(int(seconds)).encode("ascii"))
 
 
 def setting_from_json(value: Any) -> Optional[celaut_pb2.Policy]:
     """The setting that ``service.json`` asks for, or None for no setting.
 
-    No key (``value`` is None) and ``false`` give None: there is no default. ``true``
-    gives the setting. The packer refuses any other value.
+    No key (``value`` is None) gives None: there is no default. A whole number, 0 or more,
+    gives the setting: the seconds that the service needs. The packer refuses any other
+    value, ``true`` and ``false`` too.
     """
-    if value is None or value is False:
+    if value is None:
         return None
-    if value is True:
-        return policy()
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return policy(value)
     raise ValueError(
-        f"service.json '{JSON_KEY}' must be true, to ask for the notice, or false."
+        f"service.json '{JSON_KEY}' must be a whole number, 0 or more: the seconds that the "
+        f"service needs between the notice and the stop, for example 10. It is {value!r}. "
+        f"With no key, the service gets no notice."
     )
 
 
@@ -115,22 +121,39 @@ def is_declared(service: Optional[celaut_pb2.Service]) -> bool:
 
 
 def refusal(service: celaut_pb2.Service) -> Optional[str]:
-    """Why this node cannot carry the notice of ``service``, or None if it can.
+    """Why this node cannot give the notice of ``service``, or None if it can.
 
-    None as well for a service that has no setting. The value of the setting is empty;
-    the node refuses any other value, as the formal says.
+    None as well for a service that has no setting. The node refuses a value that is not a
+    number of seconds, and a service that needs more seconds than
+    ``instances.STOP_GRACE_SECONDS``: it does not wait longer for one service (#972).
     """
     for setting in _settings(service):
-        if bytes(setting.value):
+        try:
+            needed = policies.parse_seconds_value(setting.value)
+        except ValueError as e:
+            return f"The value of the setting 'notice' is not valid: {e}."
+        given = stop_grace_seconds()
+        if needed > given:
             return (
-                f"The value of the setting 'notice' must be empty, not "
-                f"{bytes(setting.value)!r}."
+                f"The service needs {needed} seconds between the notice and the stop, and "
+                f"this node gives {given} (instances.STOP_GRACE_SECONDS)."
             )
     return None
 
 
+def needed_seconds(service: Optional[celaut_pb2.Service]) -> Optional[int]:
+    """The seconds that ``service`` needs before a stop. None with no setting, or with a
+    value that is not valid."""
+    for setting in _settings(service):
+        try:
+            return policies.parse_seconds_value(setting.value)
+        except ValueError:
+            return None
+    return None
+
+
 def enforce_supported(service: Optional[celaut_pb2.Service]) -> None:
-    """Raise :class:`UnsupportedNoticeException` if this node cannot carry the notice."""
+    """Raise :class:`UnsupportedNoticeException` if this node cannot give the notice."""
     if service is None:
         return
     reason = refusal(service)
@@ -422,8 +445,14 @@ def send(path: str, verb: str, deadline: float, *, timeout: float = 2.0) -> bool
 
 
 def grace_deadline(grace_seconds: int, now: Optional[float] = None) -> float:
-    """The unix time at which the node stops the VM whatever happens."""
-    return (time.time() if now is None else now) + max(0, int(grace_seconds))
+    """The unix time at which the node stops the VM whatever happens.
+
+    A line has whole seconds, so the limit is a whole second too, never less than
+    ``grace_seconds`` from now. With 0 it is now: the node stops the VM at once.
+    """
+    now = time.time() if now is None else now
+    grace = int(grace_seconds)
+    return float(math.ceil(now) + grace) if grace > 0 else now
 
 
 #: The wait of ``instances.STOP_GRACE_SECONDS`` when the config does not set it.
@@ -431,7 +460,8 @@ DEFAULT_STOP_GRACE_SECONDS = 15
 
 
 def stop_grace_seconds() -> int:
-    """How long the node waits after a notice, in seconds. 0 turns the notice off.
+    """How long the node waits after a notice, in seconds. With 0 the node writes the line
+    with the present time and stops the instance at once (#972).
 
     The config validates the key at load. A bad value that is here anyway (a config object
     that skipped the load) gives the default and never raises: this runs in the manager loop.

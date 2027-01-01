@@ -274,10 +274,10 @@ def fetch(endpoint: Tuple[str, int], working_set: int) -> bytes:
 
 
 def stop(service_instance) -> None:
-    from src.manager.manager import stop_instance
+    from src.manager.stopping import stop_with_notice
     from src.utils import dead_instances
 
-    stop_instance(token=service_instance.token, reason=dead_instances.BENCHMARK_DONE)
+    stop_with_notice(token=service_instance.token, reason=dead_instances.BENCHMARK_DONE)
 
 
 # --- The startup step ----------------------------------------------------------------

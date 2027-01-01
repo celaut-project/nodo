@@ -129,7 +129,7 @@ class StartServiceStopsAnInstanceNobodyReceivedTests(unittest.TestCase):
         with mock.patch.object(module, "read_service_outline", return_value=celaut_pb2.Service()), \
                 mock.patch.object(module, "get_service_hex_main_hash", return_value=self.SERVICE_HASH), \
                 mock.patch.object(module, "launch_service", return_value=instance), \
-                mock.patch.object(module, "stop_instance", stop), \
+                mock.patch.object(module, "stop_with_notice", stop), \
                 mock.patch.object(module.BeeClient, "respond", respond):
             try:
                 return list(iterable.generate()), stop, respond, None

@@ -62,11 +62,11 @@ class PackedInitSettingsTests(unittest.TestCase):
         self.assertEqual(config_file.path_of(service), config_file.PATH)
 
     def test_notice(self):
-        self._check(policies.NOTICE, notice=True)
+        self._check(policies.NOTICE, notice=10)
 
     def test_config_file_notice_and_a_share(self):
         _, declarations = self._check(
-            policies.CONFIG_FILE, policies.NOTICE, config_file=True, notice=True,
+            policies.CONFIG_FILE, policies.NOTICE, config_file=True, notice=10,
             shared_filesystems=[{"path": "/data", "role": "shared", "size": 1048576}],
             resources={"at_init": {"disk_space": 2097152}})
         self.assertEqual([d.path for d in declarations], ["/data"])

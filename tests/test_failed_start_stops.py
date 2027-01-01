@@ -305,7 +305,7 @@ class TheReferenceOfAStart(unittest.TestCase):
         with patch.object(iterable, "_caller", return_value="client-1", create=True), \
                 patch.object(iterable, "_launch", return_value=instance, create=True), \
                 patch.object(start_service_iterable, "SQLConnection") as sql, \
-                patch.object(failed_start, "stop_instance", return_value=0) as stop:
+                patch.object(failed_start, "stop_with_notice", return_value=0) as stop:
             sql.return_value.finish_start_ref.side_effect = RuntimeError("locked")
             with self.assertRaisesRegex(RuntimeError, "locked"):
                 next(iterable.generate())

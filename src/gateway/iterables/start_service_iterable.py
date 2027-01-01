@@ -7,7 +7,7 @@ from src.gateway import nothing_ran, unknown_formal
 from src.gateway.iterables.abstract_input_service_iterable import AbstractInputServiceIterable
 from src.gateway.launcher.failed_start import stops_instance_on_failure
 from src.gateway.launcher.launch_service import launch_service
-from src.manager.manager import stop_instance
+from src.manager.stopping import stop_with_notice
 from src.utils import dead_instances, descriptor_blocks, logger as log
 from src.utils.network_policy import NetworkPolicyRejection
 from protos.gateway_bee import rpc_output
@@ -185,7 +185,7 @@ class StartServiceIterable(AbstractInputServiceIterable):
                 f"The StartService call for {self.service_hash} ended before the answer. "
                 f"Stop the instance that nobody received."
             )
-            refund = stop_instance(token=instance.token, reason=dead_instances.CALL_ABANDONED)
+            refund = stop_with_notice(token=instance.token, reason=dead_instances.CALL_ABANDONED)
             raise Exception(
                 f"The call ended before the instance of {self.service_hash} was sent. "
                 + ("The instance is stopped." if refund is not None

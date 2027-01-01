@@ -367,6 +367,7 @@ So the node signs its offer with a time, and keeps its price until then:
 | `service_id` | The service of the offer: the id that the node calculates for it. |
 | `nonce` | 16 random bytes, new at each signature. No two offers are equal, also when the price comes from the quote cache. |
 | `promises`, `launch-load` | The load that the figures come from, in parts per million (`cpu`, `mem`, `disk`). The figures are computed from this quantised load, so the node gets the same figures from it again. |
+| `promises`, `stop-notice` | The seconds between the notice and a stop (`instances.STOP_GRACE_SECONDS`), for a service that declared `notice`. Absent when that value is 0. |
 
 The offer travels in a `Signed`: the signature of the node covers all its fields
 (`signed_offer.seal`). A `valid_until` with no valid signature is read as 0.

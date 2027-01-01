@@ -702,16 +702,17 @@ class ZipContainerPacker:
     def parseNotice(self):
         """The setting ``notice`` (#645): where the service reads the notices of the node.
 
-        There is no default. ``service.json`` asks for it with ``"notice": true``; no key, or
-        ``false``, writes no setting. A service with the setting that never reads
-        ``/dev/hvc0`` makes the node wait at each stop. The key ``notice_declaration`` was
+        There is no default. ``service.json`` asks for it with the seconds that the service
+        needs before a stop, for example ``"notice": 10``; no key writes no setting. A node
+        that gives fewer seconds refuses the service. A service with the setting that never
+        reads ``/dev/hvc0`` makes the node wait at each stop. The key ``notice_declaration`` was
         removed: it is refused, not ignored, so an author who set it learns that it is not
         written.
         """
         if notice.REMOVED_JSON_KEY in self.json:
             raise ValueError(
                 f"service.json: '{notice.REMOVED_JSON_KEY}' was removed. Use "
-                f"'{notice.JSON_KEY}': true to ask for the notice."
+                f"'{notice.JSON_KEY}': <seconds> to ask for the notice."
             )
         setting = notice.setting_from_json(self.json.get(notice.JSON_KEY))
         if setting is not None:

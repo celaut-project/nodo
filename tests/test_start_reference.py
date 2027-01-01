@@ -94,7 +94,7 @@ class StartReferenceTests(unittest.TestCase):
                 patch.object(ssi, "read_service_outline", return_value=celaut_pb2.Service()),
                 patch.object(ssi, "get_service_hex_main_hash", return_value="service"),
                 patch.object(ssi, "launch_service", side_effect=self._launch),
-                patch.object(ssi, "stop_instance",
+                patch.object(ssi, "stop_with_notice",
                              side_effect=lambda token, reason: self.stopped.append(token))):
             patcher.start()
             self.addCleanup(patcher.stop)

@@ -16,7 +16,7 @@ from typing import Optional
 
 from protos import celaut_pb2
 from protos import registry_pb2
-from src.database.sql_connection import HIBERNATION_NOTICE, SQLConnection
+from src.database.sql_connection import HIBERNATION_NOTICE, SUSPENSION_NOTICE, SQLConnection
 from src.manager.manager import _revive_locked, get_sysresources
 from src.manager.modify_resources import modify_sysreq
 from src.utils import activity_window, dead_instances, terms
@@ -70,7 +70,7 @@ def check_can_hibernate(token: str) -> None:
     if sc.is_local_instance_hibernated(id=token):
         return
     stopping = sc.get_local_stopping(token)
-    if stopping and stopping["kind"] != HIBERNATION_NOTICE:
+    if stopping and stopping["kind"] not in (HIBERNATION_NOTICE, SUSPENSION_NOTICE):
         raise HibernationRefused("This instance is stopping, so it cannot be hibernated.")
     if not revivable(token):
         raise HibernationRefused(

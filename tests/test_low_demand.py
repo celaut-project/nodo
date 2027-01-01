@@ -218,6 +218,13 @@ def test_stop_running_fallback_calls_stop_instance(monkeypatch):
     import types
 
     calls = {}
+    # The service has no notice. With one, see tests/test_stop_notice_paths.py.
+    fake_stopping = types.ModuleType("src.manager.stopping")
+    fake_stopping.STOP = "stop"
+    fake_stopping.gave_notice = lambda token, kind, reason: False
+    monkeypatch.setitem(sys.modules, "src.manager.stopping", fake_stopping)
+    import src.manager
+    monkeypatch.setattr(src.manager, "stopping", fake_stopping, raising=False)
 
     def _fake_stop(token, reason):
         calls["token"] = token

@@ -23,7 +23,7 @@ from src.utils import rates
 from src.utils import network_domain
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
-from src.utils import keyvalue, policies
+from src.utils import keyvalue, notice, policies
 from src.utils.hashing import SHA3_256_ID, SHAKE_256_ID
 from src.utils.service_envs import env_specs
 from src.utils.formal_parts import parts_of
@@ -265,7 +265,11 @@ def _machine_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[
                                  f"{'' if len(service.container.devices) == 1 else 's'} of the node.")
     if any(policies.is_setting(p, policies.NOTICE, descriptor_file.bibliography_of(service))
            for p in service.container.init.policies):
-        out.add(INFO, "Machine", "Gets a notice before the node stops it, so it can finish its work.")
+        needed = notice.needed_seconds(service)
+        out.add(INFO, "Machine", "Gets a notice before the node stops it, so it can finish its work."
+                + ("" if needed is None else
+                   f" It needs {needed} second{'' if needed == 1 else 's'}: a node that gives "
+                   f"fewer refuses it."))
 
 
 def _share_assumptions(shares: Optional[Sequence[Dict[str, Any]]], out: _Assumptions) -> None:
@@ -301,7 +305,9 @@ def _machine_section(service: celaut.Service) -> List[str]:
     lines.append(f"Entry point: {' '.join(container.init.entry_path) or '(none)'}")
     if any(policies.is_setting(p, policies.NOTICE, descriptor_file.bibliography_of(service))
            for p in container.init.policies):
-        lines.append("Stop notice: /dev/hvc0")
+        needed = notice.needed_seconds(service)
+        lines.append("Stop notice: /dev/hvc0" + (
+            "" if needed is None else f", {needed} second{'' if needed == 1 else 's'} at least"))
     lines.append("")
     if container.HasField("resources"):
         local = quantities.local_resources(container.resources, descriptor_file.bibliography_of(service))
