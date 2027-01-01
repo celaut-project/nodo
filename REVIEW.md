@@ -232,6 +232,10 @@ Cada RPC está en `src/gateway/gateway.py` salvo que se diga otra cosa.
 - [ ] `_check_our_account` — verificación de nuestra cuenta en cada par
 - [ ] `close_orphaned_delegated_endpoints`
 - [ ] `peer_deposits` — recarga automática, penalización de pares caídos
+  - [ ] Cuánto se envía a cada par al recargar (#529): solo lo que falta hasta el depósito
+        completo (comisión / `MAX_FEE_OVERHEAD`), y recarga por debajo de `REFILL_BELOW`.
+        La comisión puede superar `MAX_FEE_OVERHEAD` (2,5 % con los valores por defecto):
+        revisar las cifras en cada cadena
 - [ ] `maintain_clients` y `top_up_unlimited_clients` — clientes de desarrollo
 - [ ] `balance_on_other_peer`, `instance_metrics_on_peer` (`manager/metrics.py`)
 
