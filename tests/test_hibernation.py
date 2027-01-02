@@ -8,6 +8,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 IMPORT_ERROR = None
@@ -384,11 +385,159 @@ class TickTests(HibernationTestCase):
             self.assertEqual(maintain.revive_suspended_instances(now=1000.0), 0)
         revive.assert_not_called()
 
-    def test_one_that_was_out_of_balance_is_still_woken_by_a_resize(self):
+    def test_one_that_is_out_of_balance_does_not_wake_until_it_pays(self):
+        """#1001: a request with hibernated = false woke it with no payment."""
         self._charge(pays=False)
-        self.assertEqual(
-            hibernation.plan("a", _sysreq(mem_limit=1000, cpu_period=100, cpu_quota=50), False),
-            hibernation.WAKE)
+        request = _sysreq(mem_limit=1000, cpu_period=100, cpu_quota=50)
+        with mock.patch.object(hibernation, "_revive_locked", return_value=True) as revive, \
+                mock.patch("src.virtualizers.microvm.network.firewalld_refusal", return_value=None), \
+                mock.patch("src.manager.modify_resources.could_ve_this_extra_memory",
+                           return_value=True):
+            with self.assertRaisesRegex(hibernation.HibernationRefused, "no balance"):
+                hibernation.wake_instance("a", request)
+            revive.assert_not_called()
+            self.assertEqual(self.sc.get_sys_req(id="a")["mem_limit"], 0)
+            self.assertTrue(self.sc.is_local_instance_hibernated("a"))
+            self._charge(pays=True)
+            self.assertTrue(hibernation.wake_instance("a", request))
+
+
+
+class ResourcesOfAHibernatedInstanceTests(HibernationTestCase):
+    """#1001: the resources of a request for a hibernated instance are the ones that it gets
+    when it wakes."""
+
+    def setUp(self):
+        super().setUp()
+        self.sc.hibernate_local_instance("a")
+        self.refunded = []
+        container = celaut_pb2.Service.Container()
+        quantities.set_container(container.resources, at_most=_sysreq(
+            mem_limit=4000, disk_space=500, cpu_period=100_000, cpu_quota=200_000))
+        self.outline = SimpleNamespace(container=container, bibliography=[])
+        for patcher in (
+                mock.patch.object(hibernation, "read_service_outline",
+                                  side_effect=lambda service_hash: self.outline),
+                mock.patch.object(hibernation, "_revive_locked",
+                                  side_effect=self.sc.resume_local_instance),
+                mock.patch("src.virtualizers.microvm.shares.ended_shares", return_value=[]),
+                mock.patch("src.virtualizers.microvm.network.firewalld_refusal", return_value=None),
+                mock.patch("src.utils.host_limits.ceiling_shortfalls", return_value=[]),
+                mock.patch("src.manager.modify_resources.could_ve_this_extra_memory",
+                           return_value=True)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _ask(self, hibernated=None, resources=None, **fields):
+        request = celaut_pb2.ModifyServiceSystemResourcesInput(
+            service_token="a",
+            resources=resources or quantities.resource_quantities(_sysreq(**fields)))
+        if hibernated is not None:
+            request.hibernated = hibernated
+
+        def charge(**kwargs):
+            kwargs["refund_function_container"].append(lambda: self.refunded.append(True))
+            return True
+
+        context = mock.Mock(peer=lambda: "ipv4:10.0.0.9:5555")
+        with mock.patch.object(gateway, "parse_with_client",
+                               return_value=(with_bibliography(request), Caller("", ""))), \
+                mock.patch.object(gateway, "spend_mu", side_effect=charge):
+            return list(gateway.Gateway.ModifyServiceSystemResources(
+                mock.Mock(), iter(()), context))
+
+    def _held(self):
+        row = self.sc.get_sys_req(id="a")
+        return row["mem_limit"], row["cpu_period"], row["cpu_quota"]
+
+    NEW = dict(mem_limit=3000, cpu_period=100_000, cpu_quota=150_000)
+
+    def test_a_change_with_no_wake_is_what_a_wake_by_a_request_gives(self):
+        self._ask(**self.NEW)
+        self.assertTrue(self.sc.is_local_instance_hibernated("a"))
+        self.assertEqual(self._held(), (0, 0, 0))
+        self.assertTrue(hibernation.wake_saved_instance("a"))
+        self.assertEqual(self._held(), (3000, 100_000, 150_000))
+        self.assertEqual(self.refunded, [])
+
+    def test_a_change_with_hibernated_true_is_kept_too(self):
+        self._ask(hibernated=True, **self.NEW)
+        self.assertTrue(hibernation.wake_saved_instance("a"))
+        self.assertEqual(self._held(), (3000, 100_000, 150_000))
+
+    def test_a_change_of_an_instance_that_the_window_hibernated(self):
+        self.sc.resume_local_instance("a")
+        self.sc.hibernate_local_instance("a", reason=dead_instances.HIBERNATED_BY_WINDOW)
+        self._ask(**self.NEW)
+        with mock.patch.object(hibernation, "is_closed", return_value=False):
+            self.assertEqual(hibernation.wake_window_instances(), 1)
+        self.assertEqual(self._held(), (3000, 100_000, 150_000))
+
+    def test_a_wake_with_an_empty_list_gives_the_changed_values(self):
+        self._ask(**self.NEW)
+        self._ask(hibernated=False)
+        self.assertFalse(self.sc.is_local_instance_hibernated("a"))
+        self.assertEqual(self._held(), (3000, 100_000, 150_000))
+
+    def test_a_wake_with_only_the_memory_keeps_the_saved_cpu(self):
+        self._ask(hibernated=False, mem_limit=2000)
+        self.assertFalse(self.sc.is_local_instance_hibernated("a"))
+        self.assertEqual(self._held(), (2000, 100, 50))
+
+    def test_a_change_of_only_the_memory_keeps_the_saved_cpu(self):
+        self._ask(mem_limit=2000)
+        self.assertEqual(self.sc.get_saved_resources("a"),
+                         {"mem_limit": 2000, "cpu_period": 100, "cpu_quota": 50})
+
+    def test_a_value_above_the_at_most_is_refused_and_refunded(self):
+        for fields in (dict(mem_limit=4001), dict(cpu_period=100_000, cpu_quota=200_100)):
+            with self.subTest(**fields):
+                self.refunded.clear()
+                with self.assertRaisesRegex(Exception, "at_most"):
+                    self._ask(**fields)
+                self.assertEqual(self.refunded, [True])
+        self.assertEqual(self.sc.get_saved_resources("a"),
+                         {"mem_limit": 1000, "cpu_period": 100, "cpu_quota": 50})
+
+    def test_the_at_most_itself_is_accepted(self):
+        self._ask(mem_limit=4000, cpu_period=100_000, cpu_quota=200_000)
+        self.assertEqual(self.sc.get_saved_resources("a")["mem_limit"], 4000)
+
+    def test_a_service_that_the_node_cannot_read_is_refused_and_refunded(self):
+        self.outline = None
+        with self.assertRaisesRegex(Exception, "cannot read the service"):
+            self._ask(mem_limit=2000)
+        self.assertEqual(self.refunded, [True])
+
+    def test_a_value_of_zero_is_refused_and_refunded(self):
+        with self.assertRaisesRegex(Exception, "no CPU or no memory"):
+            self._ask(resources=[quantities.resource("memory", 0)])
+        self.assertEqual(self.refunded, [True])
+        self.assertEqual(self.sc.get_saved_resources("a")["mem_limit"], 1000)
+
+    def test_a_row_with_no_saved_values_does_not_wake_with_a_part_of_them(self):
+        self.sc._execute("UPDATE local_instances SET saved_mem_limit = NULL, "
+                         "saved_cpu_period = NULL, saved_cpu_quota = NULL WHERE id = 'a'")
+        with self.assertRaisesRegex(Exception, "cannot wake"):
+            self._ask(hibernated=False, mem_limit=2000)
+        self.assertEqual(self.refunded, [True])
+        self.assertTrue(self.sc.is_local_instance_hibernated("a"))
+
+    def test_with_no_balance_a_change_keeps_the_reason_and_the_wake_waits_for_the_payment(self):
+        self.sc.mark_hibernated_unpaid("a")
+        self._ask(**self.NEW)
+        self.assertTrue(self.sc.is_local_instance_hibernated_unpaid("a"))
+        self.assertFalse(hibernation.wake_saved_instance("a"))
+        self.assertEqual(self.refunded, [])
+        with self.assertRaisesRegex(Exception, "no balance"):
+            self._ask(hibernated=False, **self.NEW)
+        self.assertEqual(self.refunded, [True])
+        self.assertTrue(self.sc.is_local_instance_hibernated_unpaid("a"))
+        self.assertEqual(self._held(), (0, 0, 0))
+        # A tick charged the disk again.
+        self.sc.clear_hibernated_unpaid("a")
+        self._ask(hibernated=False)
+        self.assertEqual(self._held(), (3000, 100_000, 150_000))
 
 
 class GatewayTests(HibernationTestCase):
