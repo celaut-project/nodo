@@ -542,9 +542,12 @@ def ensure_share_backend(
         with _lock_for(path):
             if mount.external:
                 # A directory of the developer (rundev): no exporter reserves it, so
-                # its state cannot say that the share ended.
-                if not (read_share_state(base_dir, sid) or {}).get("owner"):
-                    raise MicroVMError(f"share {sid} has no exporter; vm={vmachine_id}")
+                # its state has no owner and cannot say that the share ended. The
+                # directory must be there: the node does not make an empty one.
+                if not export_dir.is_dir():
+                    raise MicroVMError(
+                        f"the developer directory {export_dir} of share {sid} is not "
+                        f"there; vm={vmachine_id} cannot mount it")
             elif not (read_share_state(base_dir, sid) or {}).get("owner"):
                 raise ShareGone(
                     f"share {sid} ended with its exporter; vm={vmachine_id} cannot mount it again"

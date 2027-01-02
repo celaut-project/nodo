@@ -59,7 +59,9 @@ class EndedSharesTests(unittest.TestCase):
         alive = _mount()._replace(share_id_hex="c" * 64)
         member = _mount(network=True)._replace(share_id_hex="d" * 64)
         own = _mount(exported=True)._replace(share_id_hex="e" * 64)
-        setup = ShareSetup([], [], [], [guest, alive, member, own])
+        # The directory of a developer (rundev) has no exporter that can end it (#995).
+        external = _mount()._replace(share_id_hex="f" * 64, external=True)
+        setup = ShareSetup([], [], [], [guest, alive, member, own, external])
         with tempfile.TemporaryDirectory() as cache:
             runtime = Path(cache) / "vm"
             runtime.mkdir()
