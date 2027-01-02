@@ -125,6 +125,27 @@ def _store_descriptors(service: celaut.Service, refund_container: List[Callable]
         raise
 
 
+def _check_descriptors_fit(service: celaut.Service, refund_container: List[Callable]) -> None:
+    """With a limit of the descriptor store, refuse the start before the build if the
+    descriptors of the definition do not fit (#968). The charge goes back, so a build
+    before this check would be free. ``_store_descriptors`` checks again: the store can
+    fill during the build."""
+    if descriptor_limit.max_bytes() is None:
+        return
+    try:
+        definition = _definition(service, [])
+        descriptor_store.check_room(
+            definition.lazy_bibliography()
+            if isinstance(definition, descriptor_blocks.BlockedMessage)
+            else definition.bibliography)
+    except descriptor_store.DescriptorStoreFull:
+        _refund(refund_container)
+        raise
+    except Exception as e:
+        # The same failure comes again where the definition is stored, and has its effect there.
+        log.LOGGER(f"Could not check the size of the descriptors before the build: {e}")
+
+
 def store_definition(service: celaut.Service) -> None:
     """With a limit of the descriptor store, write the files of the definition of an
     instance of ``service``. Raise only for a full store."""
@@ -250,6 +271,8 @@ def local_execution(
     # `resources` (both ends): which of them it has to reserve at boot is the
     # backend's business, not the launcher's -- see `virtualizers.interface.execute`.
     initial_system_resources: registry_pb2.Sysresources = resources.at_init
+
+    _check_descriptors_fit(service, refund_container)
 
     try:
         service_id = build(
