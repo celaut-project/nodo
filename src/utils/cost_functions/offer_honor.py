@@ -136,6 +136,8 @@ class HeldOffer:
         #: The ``conditions`` of the offer that ``take`` accepted, or None with none. The
         #: start and its instance have them, not the conditions of now.
         self.conditions: Optional[list] = None
+        #: The ``promises`` of the same offer, or None with none.
+        self.promises: Optional[list] = None
 
     def __enter__(self) -> "HeldOffer":
         return self
@@ -158,6 +160,7 @@ class HeldOffer:
             return None
         self._nonce = nonce
         self.conditions = list(content.conditions)
+        self.promises = list(content.promises)
         return price
 
     def used(self) -> None:
