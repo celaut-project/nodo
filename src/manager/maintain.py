@@ -37,7 +37,7 @@ from src.utils import logger as log
 from src.identity.grpc_transport import peer_channel
 from src.utils.integer_text import integer_of
 from src.utils.utils import from_amount, peers_id_iterator
-from src.utils.cost_functions.execution_cost import RESOURCES, SCARCITY_SCALE, charge_at_launch_price, system_scarcity
+from src.utils.cost_functions.execution_cost import KEPT_STATE, RESOURCES, SCARCITY_SCALE, charge_at_launch_price, system_scarcity
 from src.utils.cost_functions import price_bound, price_history
 from src.utils.cost_functions.resource_availability import _DEFAULT_CPU_PERIOD_US
 from src.utils.cost_functions.general_cost_functions import RATE_STATEMENT_QUERY, RATE_STATEMENT_ROW, compute_maintenance_cost
@@ -103,6 +103,19 @@ def _row_launch_bp(sys_req):
     if any(value is None for value in found.values()):
         return None
     return {resource: int(value) for resource, value in found.items()}
+
+
+def _row_launch_rates(sys_req):
+    """The rates that the instance was launched at (#985, ``execution_cost.launch_rates``),
+    or None when the row does not carry them: the ceiling then uses the rates of now.
+    Indexed defensively, as ``_row_launch_bp``."""
+    try:
+        found = {key: sys_req[f"launch_{key}_rate_mu"] for key in (*RESOURCES, KEPT_STATE)}
+    except (KeyError, IndexError, TypeError):
+        return None
+    if any(value is None for value in found.values()):
+        return None
+    return {key: int(value) for key, value in found.items()}
 
 
 def _row_launch_bound(sys_req):
@@ -609,6 +622,7 @@ def tick_price_mu(token: str, scarcity=None) -> Optional[int]:
             scarcity=scarcity,
             arch=_row_arch(sys_req),
             launch_bp=_row_launch_bp(sys_req),
+            launch_rates=_row_launch_rates(sys_req),
             bound=_row_launch_bound(sys_req),
             elapsed_seconds=_row_elapsed(sys_req),
             # A hibernated instance pays its disk at the rate kept-state (#745), so the
@@ -876,6 +890,7 @@ def maintain_vmachines(debug_mode: bool=False):
             # launch price * (1 + v)^k, with k the period it is in now. The clamp is in
             # the cost function, the same one that funds the balance.
             launch_bp=_row_launch_bp(sys_req),
+            launch_rates=_row_launch_rates(sys_req),
             bound=_row_launch_bound(sys_req),
             elapsed_seconds=_row_elapsed(sys_req),
         )
@@ -973,6 +988,7 @@ def _charge_hibernated(hibernated: List[dict], scarcity, debug_mode: bool = Fals
             scarcity=scarcity,
             arch=_row_arch(row),
             launch_bp=_row_launch_bp(row),
+            launch_rates=_row_launch_rates(row),
             bound=_row_launch_bound(row),
             elapsed_seconds=_row_elapsed(row),
             # The rate kept-state (#745).
@@ -1439,14 +1455,16 @@ def _sysresources(shape) -> registry_pb2.Sysresources:
 
 
 def _delegated_price(row: dict, shape, seconds: float) -> int:
-    """Our price for ``shape`` held ``seconds``, at the multipliers of the launch of ``row``.
+    """Our price for ``shape`` held ``seconds``, at the multipliers of the launch of ``row``
+    and at most at its rates.
 
     A delegated instance is not free, and the scarcity of this node says nothing about
     it (``delegated_price``).
     """
     return charge_at_launch_price(system_resources=_sysresources(shape), seconds=seconds,
                                   launch_bp=_row_launch_bp(row) or BASE_LAUNCH_BP,
-                                  arch=_row_arch(row))
+                                  arch=_row_arch(row),
+                                  launch_rates=_row_launch_rates(row))
 
 
 def _shape(row: dict, prefix: str = "") -> Optional[dict]:

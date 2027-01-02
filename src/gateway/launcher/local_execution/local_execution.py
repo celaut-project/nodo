@@ -21,7 +21,7 @@ from src.utils.shared_filesystems import exported_dirs
 from src.utils.instance_names import extract_instance_name
 from src.utils.utils import from_amount
 from src.utils.node_failure import node_failure_in
-from src.utils.cost_functions.execution_cost import launch_price_bp, system_scarcity
+from src.utils.cost_functions.execution_cost import launch_price_bp, launch_rates, system_scarcity
 from src.utils.cost_functions.price_bound import current_bound
 from src.utils.cost_functions import offer_honor, start_quote
 from src.manager.statement_check import start_quote_detail
@@ -550,6 +550,8 @@ def local_execution(
             cpu_quota=int(resolved_resources.cpu_quota),
             arch=service_arch,
             launch_bp=launch_bp,
+            # The rates of the quote that the start signs below.
+            launch_rates=launch_rates(service_arch),
             launch_bound=launch_bound,
             # The conditions of the instance (#344), and the close that its quote says.
             launch_closes_at=launch_closes_at,

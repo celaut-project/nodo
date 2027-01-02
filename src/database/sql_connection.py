@@ -1415,6 +1415,7 @@ class SQLConnection(metaclass=Singleton):
         max_disk_space: Optional[int] = None,
         launch_schedule: Optional[str] = None,
         launch_hibernated_reclaim: bool = True,
+        launch_rates: Optional[Mapping[str, int]] = None,
     ):
         """
         Adds an internal container to the database, with the first rows of its account.
@@ -1458,6 +1459,10 @@ class SQLConnection(metaclass=Singleton):
                 tick holds its charge to ``launch_bp * (1 + v)^k`` with them, for the
                 whole life of the instance. None stores NULL: no bound
                 (``pricing.PRICE_BOUNDED`` false).
+            launch_rates (Optional[Mapping[str, int]]): The rates of the launch, in MU per
+                unit-hour ("cpu", "mem", "disk", "kept_state";
+                ``execution_cost.launch_rates``). The price bound is measured from them
+                (#985). None stores NULL: the ceiling uses the rates of now.
             movements (Optional[Sequence[ledger.Movement]]): How the instance came to
                 hold ``balance_mu``, in order: the ``start`` and the ``build``. They
                 must add up to ``balance_mu``. None is one ``start`` of ``balance_mu``.
@@ -1473,6 +1478,7 @@ class SQLConnection(metaclass=Singleton):
                 ``hibernated-reclaim``.
         """
         launch_bp = launch_bp or {}
+        launch_rates = launch_rates or {}
         movements = _opening_movements(balance_mu, movements)
         # Before the transaction: the check of the descriptor store limit reads the database.
         serialized_instance = _compact(serialized_instance, celaut_pb2.ServiceInstance)
@@ -1483,8 +1489,8 @@ class SQLConnection(metaclass=Singleton):
             # database's column defaults to NULL however the fresh schema is declared.
             # Writing it at the one insert is what makes the two agree.
             cursor.execute('''
-                INSERT INTO local_instances (id, name, ip, father_id, balance_mu, mem_limit, disk_space, cpu_period, cpu_quota, serialized_instance, service_id, virtualizer, envs, arch, launch_cpu_bp, launch_mem_bp, launch_disk_bp, launch_volatility, launch_period_seconds, launch_on_close, launch_closes_at, max_disk_space, launch_schedule, launch_hibernated_reclaim, launched_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                INSERT INTO local_instances (id, name, ip, father_id, balance_mu, mem_limit, disk_space, cpu_period, cpu_quota, serialized_instance, service_id, virtualizer, envs, arch, launch_cpu_bp, launch_mem_bp, launch_disk_bp, launch_volatility, launch_period_seconds, launch_on_close, launch_closes_at, max_disk_space, launch_schedule, launch_hibernated_reclaim, launch_cpu_rate_mu, launch_mem_rate_mu, launch_disk_rate_mu, launch_kept_state_rate_mu, launched_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ''', (container_id, name, container_ip, father_id, str(balance_mu), int(mem_limit or 0),
                   disk_space, int(cpu_period or 0), int(cpu_quota or 0),
                   serialized_instance, service_id,
@@ -1494,7 +1500,9 @@ class SQLConnection(metaclass=Singleton):
                   None if launch_bound is None else int(launch_bound.period_seconds),
                   launch_on_close, launch_closes_at,
                   None if max_disk_space is None else int(max_disk_space),
-                  launch_schedule, int(bool(launch_hibernated_reclaim))))
+                  launch_schedule, int(bool(launch_hibernated_reclaim)),
+                  launch_rates.get("cpu"), launch_rates.get("mem"), launch_rates.get("disk"),
+                  launch_rates.get("kept_state")))
             self._append_opening(cursor, container_id, movements)
 
         self._transaction(work)
@@ -1701,7 +1709,8 @@ class SQLConnection(metaclass=Singleton):
         the memory *price* when the operator has set one per architecture, so the tick
         needs it from the same read rather than from a second lookup per instance. The
         three ``launch_*_bp`` columns ride along for the same reason: they are the price
-        the instance was launched at, which the bound on the charge is measured from.
+        the instance was launched at, which the bound on the charge is measured from. So do
+        the four ``launch_*_rate_mu`` columns, the rates of that price (#985).
 
         Args:
             id (str): The id of the internal container.
@@ -1711,6 +1720,8 @@ class SQLConnection(metaclass=Singleton):
         """
         result = self._execute('''
             SELECT mem_limit, disk_space, cpu_period, cpu_quota, arch, launch_cpu_bp, launch_mem_bp, launch_disk_bp,
+                   launch_cpu_rate_mu, launch_mem_rate_mu, launch_disk_rate_mu,
+                   launch_kept_state_rate_mu,
                    launch_volatility, launch_period_seconds, max_disk_space,
                    CAST(strftime('%s', launched_at) AS INTEGER) AS launched_ts,
                    suspended_reason
@@ -2101,7 +2112,9 @@ class SQLConnection(metaclass=Singleton):
         ones, and the suspended ones that no fault of the node suspended (#970)."""
         result = self._execute('''
             SELECT id, balance_mu, mem_limit, disk_space, cpu_period, cpu_quota, arch,
-                   launch_cpu_bp, launch_mem_bp, launch_disk_bp, launch_volatility,
+                   launch_cpu_bp, launch_mem_bp, launch_disk_bp, launch_cpu_rate_mu,
+                   launch_mem_rate_mu, launch_disk_rate_mu, launch_kept_state_rate_mu,
+                   launch_volatility,
                    launch_period_seconds, CAST(strftime('%s', launched_at) AS INTEGER) AS launched_ts, suspended_reason
             FROM local_instances
             WHERE killed_at IS NULL AND suspended_at IS NOT NULL
@@ -3634,7 +3647,9 @@ class SQLConnection(metaclass=Singleton):
                         ELSE CAST(strftime('%s', 'now') AS INTEGER)
                              - CAST(strftime('%s', suspended_at) AS INTEGER)
                    END AS suspended_for_s,
-                   CAST(strftime('%s', launched_at) AS INTEGER) AS launched_ts
+                   CAST(strftime('%s', launched_at) AS INTEGER) AS launched_ts,
+                   launch_cpu_rate_mu, launch_mem_rate_mu, launch_disk_rate_mu,
+                   launch_kept_state_rate_mu
             FROM delegated_instances WHERE killed_at IS NULL
             ''' + ('AND token_delegation = ?' if token is not None else ''),
             (token,) if token is not None else ())
@@ -3685,6 +3700,10 @@ class SQLConnection(metaclass=Singleton):
                 'suspended_at': row[42],
                 'suspended_for_s': row[43],
                 'launched_ts': row[44],
+                'launch_cpu_rate_mu': row[45],
+                'launch_mem_rate_mu': row[46],
+                'launch_disk_rate_mu': row[47],
+                'launch_kept_state_rate_mu': row[48],
             }
             for row in result.fetchall()
         ]
@@ -4233,7 +4252,7 @@ class SQLConnection(metaclass=Singleton):
             sent_peer_mu (int): The ``initial_mu`` sent to the peer, in its MU.
             shape (Optional[Mapping]): What the tick charges the instance by (#577):
                 ``mem_limit``, ``disk_space``, ``cpu_period``, ``cpu_quota``, ``arch`` and
-                ``launch_bp``, as ``add_local_instance`` takes them, and the most that it is
+                ``launch_bp`` and ``launch_rates``, as ``add_local_instance`` takes them, and the most that it is
                 charged for: ``max_mem_limit``, ``max_disk_space``, ``max_cpu_period`` and
                 ``max_cpu_quota``, and the shape at the start: ``base_*``. None stores NULL: an instance with no shape is charged
                 nothing.
@@ -4255,6 +4274,7 @@ class SQLConnection(metaclass=Singleton):
         shape = shape or {}
         quote = quote or {}
         launch_bp = shape.get("launch_bp") or {}
+        launch_rates = shape.get("launch_rates") or {}
         # Before the transaction: the check of the descriptor store limit reads the database.
         serialized_instance = _compact(serialized_instance, celaut_pb2.ServiceInstance)
 
@@ -4272,9 +4292,11 @@ class SQLConnection(metaclass=Singleton):
                     quote_init_maintenance_cost, quote_max_maintenance_cost,
                     quote_maintenance_seconds_loop, quote_price_bounded,
                     quote_price_volatility, quote_volatility_period_seconds,
-                    quote_on_close, quote_closes_at, launched_at
+                    quote_on_close, quote_closes_at, launch_cpu_rate_mu,
+                    launch_mem_rate_mu, launch_disk_rate_mu, launch_kept_state_rate_mu,
+                    launched_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ''', (external_token, alias, peer_id, father_id,
                   serialized_instance, service_id,
@@ -4292,7 +4314,9 @@ class SQLConnection(metaclass=Singleton):
                   quote.get("maintenance_seconds_loop"),
                   None if quote.get("price_bounded") is None else int(bool(quote["price_bounded"])),
                   quote.get("price_volatility"), quote.get("volatility_period_seconds"),
-                  quote.get("on_close"), quote.get("closes_at")))
+                  quote.get("on_close"), quote.get("closes_at"),
+                  launch_rates.get("cpu"), launch_rates.get("mem"), launch_rates.get("disk"),
+                  launch_rates.get("kept_state")))
             self._append_opening(cursor, alias, movements)
 
         self._transaction(work)

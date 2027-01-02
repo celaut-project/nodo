@@ -47,6 +47,8 @@ CPU = "cpu"
 MEM = "mem"
 DISK = "disk"
 RESOURCES = (CPU, MEM, DISK)
+# The key of the rate of the disk of a hibernated instance in the rates of a launch.
+KEPT_STATE = "kept_state"
 
 # A key of a load sample that is not a resource: set, `is_free` is False whatever the load.
 # Only `base_load` sets it.
@@ -223,6 +225,22 @@ def launch_price_bp(scarcity: Optional[Dict[str, float]] = None) -> Dict[str, in
     return {resource: scarcity_bp(current.get(resource, 1.0), p) for resource in RESOURCES}
 
 
+def launch_rates(arch: Optional[str] = None) -> Dict[str, int]:
+    """The rates of a launch now, in MU per unit-hour: one for each resource, and
+    ``kept_state`` for the disk of a hibernated instance.
+
+    The other half of the price of a launch: the price of a resource is its rate times its
+    multiplier (`launch_price_bp`). The row of the instance keeps both, because a change of
+    `pricing` must not move the ceiling of an instance that runs (#985).
+    """
+    p = prices()
+    return {**_rates(arch, p), KEPT_STATE: p.kept_state()}
+
+
+def _rates(arch: Optional[str], p: Prices) -> Dict[str, int]:
+    return {MEM: p.ram_for_arch(arch), CPU: p.cpu_mu_per_vcpu_hour, DISK: p.disk_mu_per_gib_hour}
+
+
 def _bounded_bp(current_bp: int, launch_bp: Optional[int], bound: Optional[PriceBound],
                 k: int, p: Prices) -> int:
     """`current_bp`, held down to the ceiling of the period `k`: `launch_bp` times
@@ -253,6 +271,7 @@ def maintenance_charge_mu(
     bound: Optional[PriceBound] = None,
     elapsed_seconds: Optional[float] = None,
     kept_state: bool = False,
+    launch_rates: Optional[Mapping[str, int]] = None,
 ) -> int:
     """MU owed for holding the requested resources for `seconds`.
 
@@ -278,6 +297,13 @@ def maintenance_charge_mu(
     ``k`` comes from ``PriceBound.period_index``, the function of the funding sum
     (``price_bound.tick_period_index``): a balance funded for ``N`` periods covers the
     ceilings of the first ``N`` ticks (#636, 6).
+
+    ``launch_rates`` are the rates of the launch (`launch_rates`), from the row of the
+    instance. The bound is on the price of each resource, rate times multiplier, so its
+    ceiling uses them: each resource costs the lower of its price now and its price at the
+    launch times ``(1 + v)^k``. A rate that falls after the launch lowers the charge, and
+    one that rises does so only up to the ceiling (#985). Omitted, the ceiling uses the
+    rates of now.
     """
     current = scarcity if scarcity is not None else system_scarcity()
     if is_free(current):
@@ -297,7 +323,8 @@ def maintenance_charge_mu(
         )
         for resource in RESOURCES
     }
-    charge = _charge_at(system_resources, seconds, bps, arch, p)
+    now = _rates(arch, p)
+    charges = _charges(system_resources, seconds, bps, now)
     if bound is not None and launch_bp is not None \
             and all(launch_bp.get(resource) is not None for resource in RESOURCES):
         # The term of the funding sum for this period: the charge at the launch price
@@ -308,9 +335,18 @@ def maintenance_charge_mu(
         factor = bound.factor(k)
         if factor is not None:
             launch = {resource: int(launch_bp[resource]) for resource in RESOURCES}
-            term = _charge_at(system_resources, seconds, launch, arch, p) * factor
-            charge = min(charge, int(term))
-    return charge
+            rates = now
+            if launch_rates is not None:
+                rates = {**{resource: launch_rates[resource] for resource in RESOURCES},
+                         **({DISK: launch_rates[KEPT_STATE]} if kept_state else {})}
+                ceilings = _charges(
+                    system_resources, seconds,
+                    {resource: int(launch[resource] * factor) for resource in RESOURCES}, rates)
+                charges = {resource: min(charges[resource], ceilings[resource])
+                           for resource in RESOURCES}
+            term = sum(_charges(system_resources, seconds, launch, rates).values()) * factor
+            return min(sum(charges.values()), int(term))
+    return sum(charges.values())
 
 
 def launch_charge_mu(
@@ -335,6 +371,7 @@ def charge_at_launch_price(
     seconds: float,
     launch_bp: Mapping[str, int],
     arch: Optional[str] = None,
+    launch_rates: Optional[Mapping[str, int]] = None,
 ) -> int:
     """MU for holding the resources for `seconds`, at the price of a launch (`launch_price_bp`).
 
@@ -342,8 +379,15 @@ def charge_at_launch_price(
     the scarcity of this node says nothing about it: it is priced at the multiplier of
     its launch for its whole life. And it is never free: `launch_price_bp` records the
     base price for a launch while the node is free.
+
+    ``launch_rates`` are the rates of its launch (`launch_rates`): each resource costs the
+    lower of its rate then and its rate now, so the price never rises (#985). Omitted, for
+    a quote, the rates are the ones of now.
     """
-    return _charge_at(system_resources, seconds, launch_bp, arch, prices())
+    rates = _rates(arch, prices())
+    if launch_rates is not None:
+        rates = {resource: min(rates[resource], launch_rates[resource]) for resource in RESOURCES}
+    return sum(_charges(system_resources, seconds, launch_bp, rates).values())
 
 
 def _charge_at(
@@ -354,14 +398,19 @@ def _charge_at(
     p: Prices,
 ) -> int:
     """MU for holding the resources for `seconds`, at one multiplier (bp) per resource."""
+    return sum(_charges(system_resources, seconds, bps, _rates(arch, p)).values())
+
+
+def _charges(
+    system_resources: registry_pb2.Sysresources,
+    seconds: float,
+    bps: Mapping[str, int],
+    rates: Mapping[str, int],
+) -> Dict[str, int]:
+    """MU of each resource for `seconds`, at one rate and one multiplier (bp) for each."""
     units = requested_units(system_resources)
-    return sum(
-        (
-            per_time_charge(p.ram_for_arch(arch), units[MEM], seconds, bps[MEM]),
-            per_time_charge(p.cpu_mu_per_vcpu_hour, units[CPU], seconds, bps[CPU]),
-            per_time_charge(p.disk_mu_per_gib_hour, units[DISK], seconds, bps[DISK]),
-        )
-    )
+    return {resource: per_time_charge(rates[resource], units[resource], seconds, bps[resource])
+            for resource in RESOURCES}
 
 
 def traffic_charge_mu(num_bytes: int) -> int:
