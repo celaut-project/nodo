@@ -13,12 +13,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+from src.utils.node_failure import NodeFailure
 from src.utils.privileges import CAP_SYS_ADMIN, has_capability
 from src.virtualizers.microvm import share_mount_helper as helper
 from src.virtualizers.microvm.virtiofsd import VirtiofsdUnavailable
 
 
-class ShareMountUnavailable(VirtiofsdUnavailable):
+class ShareMountUnavailable(VirtiofsdUnavailable, NodeFailure):
     """This node cannot mount the image of a share. It is a fault of the node, and it
     stops the same launches as a missing virtiofsd."""
 

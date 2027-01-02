@@ -1,5 +1,7 @@
 """The disk of an instance, shares included, is at_init.disk_space (#970)."""
 
+import errno
+import fcntl
 import os
 import sqlite3
 import tempfile
@@ -126,6 +128,37 @@ class FixedDiskChargeTests(unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ShareMountHelperTests(unittest.TestCase):
+    def test_the_search_for_a_loop_device_holds_a_lock(self):
+        # Two mounts of the node do not compete for one device (#1011). Another program
+        # of the host takes no lock, so a device that is busy is tried again.
+        control, image, calls = 100, 7, []
+        set_fd = iter([OSError(errno.EBUSY, "busy"), 0])
+
+        def ioctl(fd, request, argument=0):
+            name = {share_mount_helper._LOOP_CTL_GET_FREE: "get_free",
+                    share_mount_helper._LOOP_SET_FD: "set_fd",
+                    share_mount_helper._LOOP_SET_STATUS64: "set_status"}[request]
+            calls.append(name)
+            if name == "set_fd":
+                result = next(set_fd)
+                if isinstance(result, OSError):
+                    raise result
+            return 0
+
+        def close(fd):
+            if fd == control:
+                calls.append("unlock")
+
+        with mock.patch.object(share_mount_helper.os, "open",
+                               side_effect=[control, 101, 102]), \
+                mock.patch.object(share_mount_helper.os, "close", side_effect=close), \
+                mock.patch.object(share_mount_helper.fcntl, "ioctl", side_effect=ioctl), \
+                mock.patch.object(share_mount_helper.fcntl, "flock",
+                                  side_effect=lambda fd, how: calls.append((fd, how))):
+            self.assertEqual(share_mount_helper._attach_loop(image), ("/dev/loop0", 102))
+        self.assertEqual(calls, [(control, fcntl.LOCK_EX), "get_free", "set_fd",
+                                 "get_free", "set_fd", "set_status", "unlock"])
+
     def test_only_a_share_id_is_mounted(self):
         for bad in ("..", "a" * 63, "../" + "a" * 61):
             with self.subTest(share=bad), self.assertRaises(SystemExit):

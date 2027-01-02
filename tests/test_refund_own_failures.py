@@ -2,6 +2,7 @@
 
 The starts are those of ``tests/test_single_charge.py``.
 """
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -15,6 +16,7 @@ from src.utils.node_failure import node_failure_in  # noqa: E402
 from src.virtualizers.architecture import NoUsableBackend  # noqa: E402
 from src.virtualizers.microvm import build  # noqa: E402
 from src.virtualizers.microvm import network as guest_network  # noqa: E402
+from src.virtualizers.microvm import share_images  # noqa: E402
 from src.virtualizers.microvm.errors import HostFailure, MicroVMError  # noqa: E402
 
 launcher, local = base.launcher, base.local
@@ -49,6 +51,18 @@ class TheFailureIsTheNodes(single._Charged):
         with patch.object(local, "select_virtualizer",
                           side_effect=NoUsableBackend(arch="linux/arm64")):
             self.assertTrue(self.fail_local(None).nothing_ran())
+        self.assert_given_back()
+
+    def test_a_share_that_does_not_mount(self):
+        """The check before the charge passes, and the mount fails after it (#1011)."""
+        failed_mount = subprocess.CompletedProcess(
+            [], 1, stdout="", stderr="share-mount: no free loop device")
+
+        def execute(**_):
+            with patch.object(share_images.subprocess, "run", return_value=failed_mount):
+                share_images.mount("/shares", "a" * 64)
+
+        self.assertTrue(self.fail_local(execute).nothing_ran())
         self.assert_given_back()
 
     def test_no_free_port(self):
