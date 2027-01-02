@@ -557,10 +557,20 @@ class TheSelectionTests(unittest.TestCase):
         candidates = {"calm": self._cost(1000, True, 0.0), "wild": self._cost(900, True, 0.5)}
         self.assertEqual(self._order(candidates), ["calm", "wild"])
 
-    def test_the_local_node_is_bounded_iff_price_bounded(self):
-        candidates = {"local": self._cost(10 ** 9, False), "peer": self._cost(1, False)}
-        self.assertEqual(self._order(candidates)[0], "local")
-        self.assertEqual(self._order(candidates, pricing__PRICE_BOUNDED=False)[0], "peer")
+    def test_a_bounded_local_quote_is_bounded_when_the_config_is_not(self):
+        """#987: the offer was bounded, and the operator then set PRICE_BOUNDED to false."""
+        candidates = {"local": self._cost(10 ** 9, True), "peer": self._cost(1, False)}
+        for bounded in (True, False):
+            with self.subTest(config=bounded):
+                self.assertEqual(self._order(candidates, pricing__PRICE_BOUNDED=bounded),
+                                 ["local", "peer"])
+
+    def test_an_unbounded_local_quote_is_unbounded_when_the_config_is_bounded(self):
+        candidates = {"local": self._cost(1, False), "peer": self._cost(10 ** 9, True)}
+        for bounded in (True, False):
+            with self.subTest(config=bounded):
+                self.assertEqual(self._order(candidates, pricing__PRICE_BOUNDED=bounded),
+                                 ["peer", "local"])
 
 
 class TheOverchargeTests(unittest.TestCase):
