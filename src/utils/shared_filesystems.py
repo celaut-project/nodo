@@ -117,7 +117,7 @@ from src.identity.node_identity import same_declaration
 from src.manager.network_templates import Missing, has_placeholders, substitute
 from src.utils import config_file, descriptor_file, formal_parts, network_domain, quantities
 from src.utils.container_filesystem import FilesystemNotStored, load_container_filesystem
-from src.utils import policies
+from src.utils import policies, service_lists
 from src.utils.formal_parts import parts_of
 
 # First field of the material a share id is hashed from. It keeps the two kinds
@@ -343,12 +343,14 @@ def declarations_for_service(service: celaut.Service) -> List[SharedDir]:
     policies.check_list(
         service.container.init.policies, policies.PLACE_INIT, "init", bibliography)
     policies.check_service_slots(service)
+    service_lists.check_ports(service.api.slot)
     try:
         filesystem = load_container_filesystem(service)
     except FilesystemNotStored:
         # A partial service: this node cannot read the tree, so it cannot judge the
         # declarations. The node that runs the service reads its own copy and judges them.
         return []
+    service_lists.check_names(filesystem)
     # A stored tree is never in catalog form: with no entry, a reference is an error.
     declarations = declarations_for_filesystem(filesystem, service.bibliography)
     _reject_undeclared_networks(service, declarations)
