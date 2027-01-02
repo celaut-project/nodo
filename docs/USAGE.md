@@ -66,7 +66,7 @@ These are the most commonly used commands for daily tasks:
   `nodo statement web --kind tunnel --json`
 
 - **receipt hops `[--limit N]` `[--json]`**  
-  The receipts that this node keeps of its peers, one for each descendant that it reached through a `DescendantTunnel`, and whether each is valid for that peer.
+  The receipts that this node keeps of its peers, one for each descendant that it reached through a tunnel (a `TunnelRequest` with `instance_ref`), and whether each is valid for that peer.
 
 - **receipt verify `<file>` `[--token <instance token>]` `[--peer <peer_id>]` `[--statement <account>]` `[--json]`**  
   Checks execution receipts: the signature of each one, and across them the counters, the closes and any contradiction (two signed receipts for the same seq with different content). `<file>` is JSON: one receipt, a list, or one per line, in the proto3 JSON form of `celaut.ExecutionReceipt`, which `execute --receipt` writes. `--token` checks that each receipt names that instance. Exit code 0 only when all are valid. It needs no database and no daemon.  

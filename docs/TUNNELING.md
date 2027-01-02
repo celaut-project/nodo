@@ -57,19 +57,25 @@ available wherever the gateway is.
 
 Transport is **beeRPC** (`bee_rpc`, protobuf buffers over gRPC/HTTP2) — the same
 transport as every other gateway RPC. The stream is bidirectional and typed
-`TokenMessage | bytes -> bytes`. A tunnel with no token starts with a `TunnelAddress`
+`TunnelRequest | bytes -> bytes`. A tunnel with no token starts with a `TunnelAddress`
 instead (see *A tunnel with no token*, below):
 
-| Step | Direction       | Message                     | Meaning                                        |
-| ---- | --------------- | --------------------------- | ---------------------------------------------- |
-| 1    | caller → node   | `TokenMessage(token, slot)` | Handshake. Exactly one, first.                 |
-| 2    | caller → node   | `bytes`                     | Payload, forwarded verbatim to the service.    |
-| 3    | node → caller   | `bytes`                     | Whatever the service replies, verbatim.        |
+| Step | Direction       | Message                                | Meaning                                     |
+| ---- | --------------- | -------------------------------------- | ------------------------------------------- |
+| 1    | caller → node   | `TunnelRequest(token, port, policies)` | Handshake. Exactly one, first.              |
+| 2    | caller → node   | `bytes`                                | Payload, forwarded verbatim to the service. |
+| 3    | node → caller   | `bytes`                                | Whatever the service replies, verbatim.     |
 
 * `token` — the instance token, i.e. the `ServiceInstance.token` that
-  `StartService` returned (`TokenMessage.token` semantics, same as `GetMetrics`).
-* `slot` — the target port as a **decimal string**, and it must be a slot the
-  service declares (see *Slot validation*).
+  `StartService` returned.
+* `port` — the internal port of the slot, as a number (`uint32`) from 1 to 65535. It must
+  be a slot the service declares (see *Slot validation*).
+* `policies` — the settings of the tunnel, each one a descriptor and a value
+  (`contract/descriptors/policies/tunnel_request/`). `receipts`, with an empty value, asks
+  for the checkpoints of the stream: `Signed` `TunnelCheckpoint` messages at index 2.
+  `remaining-hops` is the hop budget of a tunnel to a descendant. The node refuses a
+  setting that it does not know, and a value that is not correct.
+* `bibliography` — the descriptors that the settings refer to.
 
 The first message has a limit of 4 MiB in memory, its bee-rpc blocks included. The node
 checks it before it reads anything else, so a caller that is not authorized cannot send a
@@ -86,8 +92,8 @@ service sees EOF and can still answer before the socket goes away.
 
 ### Transports
 
-The node-to-service leg follows the transport the slot declares in
-`service.api.slot.transport`. The caller does not choose it.
+The node-to-service leg follows the transport the slot declares: a root of the tree of
+layers in `Service.Api.Slot.protocol`. The caller does not choose it.
 
 **TCP** is a byte stream, as above.
 
@@ -117,7 +123,7 @@ simply had nothing to say.
 | `INVALID_ARGUMENT` | Unknown token, undeclared slot, no host-supported transport, a request that is not correct. |
 | `RESOURCE_EXHAUSTED` | Not enough balance to open it, or no daily traffic allowance left. |
 | `UNAVAILABLE` | The TCP service does not accept the connection, the descendant is not alive, or a node below failed. |
-| `PERMISSION_DENIED` | No chain below the token links the descendant (`DescendantTunnel` only). |
+| `PERMISSION_DENIED` | No chain below the token links the descendant (a request with `instance_ref` only). |
 
 No message names a token, a peer or an internal address. These stay in the log of the
 node: the caller can be a service, and a service does not know nodes. The log of the
@@ -132,22 +138,21 @@ An ancestor can open a tunnel to a descendant without its token (#631). It is th
 witness that the descendant is alive after the parent died: see
 [`REPUTATION.md`](REPUTATION.md#liveness-the-ancestor-tunnel).
 
-The first message is a `DescendantTunnel` at index 2, in place of the `TokenMessage`:
+The first message is a `TunnelRequest` with `instance_ref`:
 
 | Field | Meaning |
 |---|---|
 | `token` | The token of an instance that the caller holds: the ancestor. It can be an instance that stopped, while the node keeps its row. |
-| `instance_ref` | The descendant: `blake2b("celaut-ledger-instance:" + token)` of its token on the node that links it. The caller reads it in the `child_bound` rows of the statements. The `instance_ref` of the instance of `token` itself is also accepted. |
-| `slot` | The internal port of the descendant. |
-| `receipts` | As in `TokenMessage`. |
-| `remaining_hops` | The hop budget, as for the read of a statement. |
+| `instance_ref` | The descendant, as a `Hash`: `blake2b("celaut-ledger-instance:" + token)` of its token on the node that links it. The caller reads it in the `child_bound` rows of the statements. The `instance_ref` of the instance of `token` itself is also accepted. |
+| `port` | The internal port of the descendant. |
+| `policies` | `receipts`, as for a tunnel with the token of the instance, and `remaining-hops`: the hop budget, as for the read of a statement. |
 
 The node finds the descendant through the `child_bound` rows, as `GetBalanceStatement`
 with `instance_ref` does (`balance_statement.locate`):
 
 1. A local descendant that is alive: the node opens the tunnel as for its own token.
    The descendant pays (the orphan pays its traffic). A stopped one: `UNAVAILABLE`.
-2. A delegated descendant: the node relays to the peer with a `DescendantTunnel` of its
+2. A delegated descendant: the node relays to the peer with a `TunnelRequest` of its
    own: the token that the peer gave it, the `instance_ref` of that token, and one hop
    less. Its own leg is charged to the alias of the descendant.
 3. A descendant below a delegated instance: the node relays to that peer with the same
@@ -156,9 +161,6 @@ with `instance_ref` does (`balance_statement.locate`):
    descendant, the node first reads the head of the statement of the descendant from
    each peer (`from_seq` 0) and relays to the first that has it. The node pays these
    reads. The hop budget is shared between these peers, as for the read.
-
-An older node does not know index 2 and refuses the stream. It never opens the wrong
-instance.
 
 The token of a descendant never leaves its node. Each node uses only the token that it
 holds. Each node meters its own leg and signs its own receipts. Those name the execution
@@ -205,8 +207,8 @@ A node refuses the service.
 
 ### The handshake
 
-The caller sends a `TunnelAddress` (the ip and the port from the `uri_slot` of the instance)
-at index 3 in place of the `TokenMessage`. The node finds the instance and the slot in an
+The caller sends a `TunnelAddress` (the ip and the port of a `Uri` in the `uri_slot` of the
+instance) at index 3 in place of the `TunnelRequest`. The node finds the instance and the slot in an
 index of the addresses that it published. The rest of the stream is the same.
 
 ### What the node does
@@ -232,7 +234,7 @@ ends, the wake goes on in the background, and a new call can find the instance a
 ### No receipts
 
 A tunnel by `TunnelAddress` gives no execution receipts. The node signs them with material that comes
-from the instance token, or from the token of an ancestor for a `DescendantTunnel`. A caller
+from the instance token, or from the token of an ancestor for a request with `instance_ref`. A caller
 with only an address has neither. A caller that needs receipts uses a token.
 
 ### Direct first, tunnel after
@@ -245,8 +247,8 @@ same ip and port. This is a convention of the caller. The node has no client for
 ### Cost and risk
 
 The tunnel is slower than a direct connection, and the node charges for it. Anyone who knows
-the address can wake the instance and spend its balance. The key `${VAR}` in `Network.formal`
-(see [`NETWORKS.md`](NETWORKS.md)) limits a network to the instances that share its value.
+the address can wake the instance and spend its balance. The key `${VAR}` in the value of
+`Network.domain` (see [`NETWORKS.md`](NETWORKS.md)) limits a network to the instances that share its value.
 
 ---
 
@@ -479,7 +481,7 @@ a socket to the service. They differ only in who runs the listener:
    the client              is exposed                  never exposed
 
 1. The client connects (or sends a datagram) to the listener.
-2. The listener opens a stream and sends TokenMessage(token, slot).
+2. The listener opens a stream and sends TunnelRequest(token, port).
 3. The node validates the slot and connects to the instance's internal address
    over the transport that slot declared.
 4. Payload is relayed both ways until either side closes (or, on UDP, until the

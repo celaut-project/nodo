@@ -156,7 +156,7 @@ Cost is dominated by hashing, which is linear in bytes already being copied; Bla
 keeps one hash family across the identity path. An Ed25519 signature is tens of
 microseconds and is paid per checkpoint, not per byte.
 
-Mechanically, `ServiceTunnel` already multiplexes `{1: TokenMessage, 0: bytes}`, so
+Mechanically, `ServiceTunnel` already multiplexes `{1: TunnelRequest, 0: bytes}`, so
 checkpoints fit as a third index without disturbing the byte pipe, and `Observe` can
 emit them as one more `kind`.
 
@@ -272,7 +272,7 @@ A is answerable for what it signed, and B is answerable to A.
 A delegated instance gets no `checkpoint` and no `close` for its own token:
 `ServiceTunnel` refuses a delegated token (`_resolve_target`), and the caller tunnels to
 the addresses that A published. This is a limit of the current code. A
-`DescendantTunnel` (#631) does reach a delegated instance: A relays it to B, and A signs
+`TunnelRequest` with `instance_ref` (#631) does reach a delegated instance: A relays it to B, and A signs
 the receipts of its own leg, named by the `instance_ref`. A does not pass on the receipts
 of B.
 
@@ -368,7 +368,7 @@ is the 32 bytes of the public key, **not** its hex text. Thus the spelling of th
 does not change the name. This is the decision in #419. The receipt never contains
 the token.
 
-A stream of a `DescendantTunnel` (#631) has a different name, because its caller holds
+A stream of a `TunnelRequest` with `instance_ref` (#631) has a different name, because its caller holds
 the `instance_ref` of the descendant and not its token:
 
     execution_name = blake2b_256(UTF-8("celaut-execution-ref:" + instance_ref) || peer_id_raw)
@@ -469,7 +469,7 @@ for the same execution. They must agree, and a reader can check it:
 
 One function checks all of this, `receipt_statement.check` (`src/identity/receipt_statement.py`),
 and everything that checks it uses that one: the node, on each peer that it reaches through
-a `DescendantTunnel`; `nodo receipt verify --statement <account>`; and `nodo statement
+a `TunnelRequest` with `instance_ref`; `nodo receipt verify --statement <account>`; and `nodo statement
 check-receipts`. It reads the rows of an account and the receipts of a node, and finds:
 
 | Finding | What does not agree |
@@ -546,7 +546,7 @@ sending and lets the service end the stream, instead of cancelling the RPC.
 
 ### What a caller must ask for
 
-- `ServiceTunnel`: set `TokenMessage.receipts`. Without it, the response has no index
+- `ServiceTunnel`: the setting `receipts` in `TunnelRequest.policies`. Without it, the response has no index
   2, and the node hashes nothing.
 - `Observe`: set `ObserveRequest.include_receipts`.
 - `StartService`: nothing. The answer always has the start receipt.

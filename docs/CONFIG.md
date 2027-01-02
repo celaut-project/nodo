@@ -271,7 +271,7 @@ write to from their own process.
 
 ## `receipts` — execution receipts
 
-A caller of `ServiceTunnel` (with `TokenMessage.receipts`) or of `Observe` (with
+A caller of `ServiceTunnel` (with the setting `receipts` in `TunnelRequest.policies`) or of `Observe` (with
 `include_receipts`) gets signed checkpoints of the execution receipt of the instance. See
 [`EXECUTION_RECEIPTS.md`](EXECUTION_RECEIPTS.md#implementation-status). A caller that
 does not ask gets none, and nothing is hashed for it.
