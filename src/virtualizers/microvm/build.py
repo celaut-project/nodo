@@ -1,4 +1,6 @@
 from __future__ import annotations
+import contextlib
+import fcntl
 import json
 import math
 import os
@@ -9,7 +11,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional, List, Sequence, Set, Tuple
+from typing import Any, Dict, Iterator, Optional, List, Sequence, Set, Tuple
 import tempfile
 
 import warnings
@@ -1629,6 +1631,53 @@ def build(
     if _is_service_built_for_arch(service_id, arch, service=service):
         return service_id
 
+    with _build_lock(service_id, arch):
+        # Another start can have built it while this one waited.
+        if not _is_service_built_for_arch(service_id, arch, service=service):
+            _build_and_publish(service, service_id, arch)
+    return service_id
+
+
+@contextlib.contextmanager
+def _build_lock(service_id: str, arch: str) -> Iterator[None]:
+    """One build of a service at a time, between threads and between processes (#963).
+
+    The file is not in the directory of the service: a removal of the service would
+    delete it while a build holds it."""
+    path = paths.build_locks_root() / f"{service_id}.{arch.replace('/', '_')}.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
+def _build_and_publish(service: celaut_pb2.Service, service_id: str, arch: str) -> None:
+    """Build in a directory of this build, then move the whole files to their place. The
+    manifest goes last: without it the service is not built."""
+    final_dir = _bundle_dir(service_id, arch)
+    final_dir.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix="_build.", dir=str(final_dir)))
+    try:
+        bundle = _build_bundle(service, service_id, arch, staging)
+        image_name = Path(bundle["rootfs_path"]).name
+        bundle["rootfs_path"] = str(final_dir / image_name)
+        manifest = staging / "manifest.tmp"
+        with open(manifest, "w", encoding="utf-8") as f:
+            json.dump(bundle, f, indent=2, sort_keys=True)
+        # A bundle that no longer fits its service is replaced: its manifest goes first.
+        (final_dir / "bundle.json").unlink(missing_ok=True)
+        for name in (image_name, *bundle["share_seeds"].values()):
+            (staging / name).replace(final_dir / name)
+        manifest.replace(final_dir / "bundle.json")
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    logger(f"Cloud Hypervisor build completed for {service_id} ({arch}).")
+
+
+def _build_bundle(
+    service: celaut_pb2.Service, service_id: str, arch: str, bundle_dir: Path
+) -> Dict[str, Any]:
+    """Make the images of the service in ``bundle_dir`` and return their manifest."""
     security_context = _build_security_context(service_id=service_id)
     if not security_context.path_confinement:
         logger(
@@ -1641,9 +1690,6 @@ def build(
         )
 
     kernel_path, initramfs_path = _validate_guest_assets(arch)
-
-    bundle_dir = _bundle_dir(service_id, arch)
-    bundle_dir.mkdir(parents=True, exist_ok=True)
 
     rootfs_dir = Path(tempfile.mkdtemp(prefix="_rootfs.", dir=str(bundle_dir)))
     os.chmod(rootfs_dir, 0o700)
@@ -1813,7 +1859,7 @@ def build(
     finally:
         shutil.rmtree(rootfs_dir, ignore_errors=True)
 
-    bundle = {
+    return {
         "service_id": service_id,
         "arch": arch,
         "rootfs_path": str(rootfs_path),
@@ -1826,10 +1872,3 @@ def build(
         "service_disk_bytes": service_disk_bytes,
         "share_seeds": share_seeds,
     }
-
-    bundle_path = bundle_dir / "bundle.json"
-    with open(bundle_path, "w", encoding="utf-8") as f:
-        json.dump(bundle, f, indent=2, sort_keys=True)
-
-    logger(f"Cloud Hypervisor build completed for {service_id} ({arch}).")
-    return service_id
