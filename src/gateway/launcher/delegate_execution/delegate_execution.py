@@ -96,19 +96,21 @@ def _connect(channel) -> None:
         raise ConnectionError('Launch service error: cannot connect to the peer.') from None
 
 
-def _stop_on_peer(peer: str, external_token: str, client_id: str) -> None:
+def _stop_on_peer(peer: str, external_token: str, client_id: str) -> bool:
     """Stop a child that ``peer`` started and that this node will not keep.
 
     The father got an error, so nobody holds this instance. Left alone it
     would run on the MU that this node sent until they ran out. The peer writes what it
     leaves in our account as a ``refund`` of the ``child_start``. ``client_id`` is ours on
-    that peer, the father of the child there. Never raises: the start has failed already,
-    and this is only the cleanup of it.
+    that peer, the father of the child there. True when the peer stopped it. Never raises:
+    the start has failed already, and this is only the cleanup of it.
     """
     try:
         BeeClient.stop_service(peer_channel(peer), token=external_token, client_id=client_id)
+        return True
     except Exception as e:
         log.LOGGER(f"Could not stop the child {external_token[:8]} that {short_key(peer)} started: {e}")
+        return False
 
 
 def _child_balance_on_peer(peer: str, external_token: str) -> Optional[int]:
@@ -330,7 +332,8 @@ def delegate_execution(
     answer in time, it is asked again with the same reference and a short deadline, and
     the child that it started, if any, is stopped: the father already got an error. If
     that fails too, the check of our account on the peer finds the ``child_start`` of
-    the reference and does the same (``orphan_starts``).
+    the reference and does the same (``orphan_starts``). It does so too for a child whose
+    token this node got, that it did not record, and that the peer did not stop (#992).
     """
     # The token of the child once the peer has started it.
     external_token: Optional[str] = None
@@ -338,6 +341,8 @@ def delegate_execution(
     reference = start_ref.new()
     reference_hex = reference.hex()
     attempted = False
+    # The row of the child is written: the tick, and not ``orphan_starts``, looks after it.
+    recorded = False
     try:
         log.LOGGER('The service is launched on node ' + str(peer))
 
@@ -523,6 +528,7 @@ def delegate_execution(
             # What the peer signed for one maintenance period, in its MU (#567).
             quote=maintenance_terms(peer_quote),
         )
+        recorded = True
         if signed_start is not None:
             _keep_signed_start(peer, external_token, peer_quote, *signed_start,
                                kept=offer_kept)
@@ -534,7 +540,14 @@ def delegate_execution(
         # Only the peer knows that nothing ran there.
         peer_ran_nothing = external_token is None and nothing_ran.said(e)
         if external_token:
-            _stop_on_peer(peer, external_token, client_id)
+            if not _stop_on_peer(peer, external_token, client_id) and not recorded:
+                # Nothing else on this node knows the child: the check of our account on
+                # the peer asks for it again and stops it (#992).
+                try:
+                    SQLConnection().unbind_start_attempt(peer, reference_hex)
+                except Exception as unbind_error:
+                    log.LOGGER(f'Could not open the start attempt on {short_key(peer)} '
+                               f'again: {unbind_error}')
             # A tunnel that was opened for the child has no owner now.
             delegated_endpoints.close(token=external_token)
         elif peer_ran_nothing:

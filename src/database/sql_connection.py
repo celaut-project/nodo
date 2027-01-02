@@ -4529,6 +4529,13 @@ class SQLConnection(metaclass=Singleton):
         self._execute('UPDATE start_attempts SET ref = ? WHERE peer_id = ? AND start_ref = ?',
                       (ledger.instance_ref(instance_token), peer_id, start_ref))
 
+    def unbind_start_attempt(self, peer_id: str, start_ref: str) -> None:
+        """This node did not keep the child of the attempt and could not stop it (#992):
+        the child is an orphan (``orphan_starts``), and the attempt is open again. A read of
+        our account during the start can have closed it with the ``child_bound``."""
+        self._execute('UPDATE start_attempts SET ref = NULL, consumed = 0 '
+                      'WHERE peer_id = ? AND start_ref = ?', (peer_id, start_ref))
+
     def refuse_start_attempt(self, peer_id: str, start_ref: str) -> None:
         """The peer said that the start ran nothing: it must give back what the attempt
         holds."""
@@ -4559,7 +4566,8 @@ class SQLConnection(metaclass=Singleton):
 
     def orphan_starts(self, peer_id: str) -> List[str]:
         """The references of the starts on ``peer_id`` that the peer charged, and whose
-        child this node never got: the start timed out here. The peer did not refuse
+        child this node never got (the start timed out here) or could not stop after the
+        start failed (``unbind_start_attempt``). The peer did not refuse
         them, did not say that they failed, and did not give back what they took."""
         return [row['start_ref'] for row in self._execute(
             'SELECT start_ref FROM start_attempts WHERE peer_id = ? AND start_seq IS NOT NULL '
@@ -4567,14 +4575,14 @@ class SQLConnection(metaclass=Singleton):
             (peer_id,)).fetchall()]
 
     def settle_orphan_start(self, peer_id: str, start_ref: str, instance_token: str) -> None:
-        """This node stopped the child of a start that timed out here. The attempt is
+        """This node stopped the child of a start that timed out or failed here. The attempt is
         closed: the peer may not charge it again."""
         self._execute(
             'UPDATE start_attempts SET ref = ?, consumed = 1 WHERE peer_id = ? AND start_ref = ?',
             (ledger.instance_ref(instance_token), peer_id, start_ref))
 
     def peers_with_unsettled_starts(self, since_ts: int) -> List[str]:
-        """The peers with a start that timed out here: an orphan (``orphan_starts``), or
+        """The peers with a start that timed out or failed here: an orphan (``orphan_starts``), or
         an attempt of ``since_ts`` or later whose movement no read showed yet."""
         return [row['peer_id'] for row in self._execute(
             'SELECT DISTINCT peer_id FROM start_attempts WHERE ref IS NULL AND consumed = 0 '
