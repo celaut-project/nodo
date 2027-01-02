@@ -216,8 +216,13 @@ class ReadChildAgainstTheQuoteTests(unittest.TestCase):
     def test_what_the_tick_gets_is_the_same_with_or_without_the_check(self):
         book = _book((100, _period()), (180, _period()), (180, _period()))
 
-        (charge, state), _ = self._read(book, _row(book))
-        (charge_unchecked, state_unchecked), penalise = self._read(book, _row(book, quote=None))
+        # One clock for the two reads: the statement and the mark (``state["ts"]``) have its
+        # date. It is the present time, because ``verify_chain`` refuses an old statement.
+        now = time.time()
+        with patch.object(time, "time", return_value=now):
+            (charge, state), _ = self._read(book, _row(book))
+            (charge_unchecked, state_unchecked), penalise = self._read(
+                book, _row(book, quote=None))
 
         self.assertEqual((charge, state), (charge_unchecked, state_unchecked))
         self.assertEqual(charge, 460)
