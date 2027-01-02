@@ -106,5 +106,62 @@ c = setup({});
   const tx = new TransactionBuilder(c.chain.height).from([c.box, ...c.owner.utxos.toArray()]).to(out).sendChangeTo(c.owner.address).payFee(RECOMMENDED_MIN_FEE_VALUE).build();
   check('owner cannot move the proof token to another address', c.chain.execute(tx, { signers: [c.owner], throw: false }), false);
 }
+// --- more than one box of a proof in one transaction
+const fee = RECOMMENDED_MIN_FEE_VALUE;
+// one more box of the proof of `ctx`, next to the first one
+function addBox(ctx, regs = {}, value = SAFE_MIN_BOX_VALUE) {
+  ctx.proof.addUTxOs({ creationHeight: ctx.chain.height, ergoTree: tree.toHex(), value,
+    assets: [{ tokenId: TOKEN, amount: 1000n }], additionalRegisters: { ...ctx.r, ...regs } });
+  return ctx.proof.utxos.toArray();
+}
+// spend exactly `boxes` (and the ERG of `signer`) into `outputs`
+function send(ctx, signer, boxes, outputs) {
+  const tx = new TransactionBuilder(ctx.chain.height).from([...boxes, ...signer.utxos.toArray()])
+    .configureSelector((selector) => selector.ensureInclusion(() => true))
+    .to(outputs).sendChangeTo(signer.address).payFee(fee).build();
+  return ctx.chain.execute(tx, { signers: [signer], throw: false });
+}
+const proofBox = (ctx, amount, regs = {}, value = SAFE_MIN_BOX_VALUE) =>
+  new OutputBuilder(value, ctx.proof.address).addTokens([{ tokenId: TOKEN, amount: amount.toString() }])
+    .setAdditionalRegisters({ ...ctx.r, ...regs });
+const stranger = (ctx) => { const p = ctx.chain.newParty('Stranger'); p.addBalance({ nanoergs: 10_000_000n }); return p; };
+
+c = setup({});
+check('top-up path: a stranger cannot merge two identical boxes and keep the rest',
+  send(c, stranger(c), addBox(c), [proofBox(c, 1000)]), false);
+for (const locked of [false, true]) {
+  c = setup({ R6: pair(locked, false) });
+  check(`top-up path: one successor cannot stand for two identical boxes (locked=${locked})`,
+    send(c, stranger(c), addBox(c), [proofBox(c, 1000, {}, 2n * SAFE_MIN_BOX_VALUE)]), false);
+}
+
+c = setup({ R6: pair(true, false) });
+check('locked: one output cannot stand for two identical locked boxes',
+  send(c, c.owner, addBox(c), [proofBox(c, 1000), proofBox(c, 1000, { R6: pair(false, false), R5: bytes('free') })]), false);
+c = setup({ R6: pair(true, false) });
+check('locked: owner can merge two identical locked boxes that keep the total',
+  send(c, c.owner, addBox(c), [proofBox(c, 2000, {}, 2n * SAFE_MIN_BOX_VALUE)]), true);
+c = setup({ R6: pair(true, false) });
+check('locked: owner can re-make two identical locked boxes',
+  send(c, c.owner, addBox(c), [proofBox(c, 1000), proofBox(c, 1000)]), true);
+
+// a box without R8 and R9 holds ERG of the proof, which the owner must not take back
+function bareBox() {
+  const chain = new MockChain({ height: 800_000 });
+  const owner = chain.newParty('Owner');
+  owner.addBalance({ nanoergs: 10_000_000n });
+  const proof = chain.addParty(tree.toHex(), 'Proof');
+  const r = { R4, R5: bytes('object'), R6: pair(false, false), R7: SColl(SByte, unhex(owner.address.ergoTree)).toHex() };
+  proof.addUTxOs({ creationHeight: chain.height, ergoTree: tree.toHex(), value: 100_000_000n,
+    assets: [{ tokenId: TOKEN, amount: 1n }], additionalRegisters: r });
+  return { chain, owner, proof, r };
+}
+c = bareBox();
+check('owner cannot take the ERG of a box without R8', send(c, c.owner, c.proof.utxos.toArray(),
+  [new OutputBuilder(SAFE_MIN_BOX_VALUE, c.owner.address).addTokens([{ tokenId: TOKEN, amount: '1' }])]), false);
+c = bareBox();
+check('owner can keep that ERG in a box of the proof',
+  send(c, c.owner, c.proof.utxos.toArray(), [proofBox(c, 1, {}, 100_000_000n)]), true);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

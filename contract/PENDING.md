@@ -197,7 +197,7 @@ full; then it becomes one line with its number:
   locator is checked only against boxes written by hand in the tests. Nobody has run the
   transaction that writes the boxes, or the reader, on a live chain (see the next item).
 - **The explorer search of boxes of the contract.** The template hash of the ErgoTree
-  (`e94a322a...`, in `tests/test_node_reputation.py`) comes from the bytes of the tree. The
+  (`e87db31c...`, in `tests/test_node_reputation.py`) comes from the bytes of the tree. The
   contract is not on the chain, so nobody has checked it, or the filter of R4 and R5 by
   rendered value, against the explorer. Check both when the first box exists.
 - **Rules of the layer `celaut-gateway` that the code does not follow yet** (keys of the
