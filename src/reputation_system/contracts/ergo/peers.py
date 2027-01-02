@@ -19,9 +19,12 @@ again. Before it connects, this module skips what it cannot use or what costs fo
 * an address that is not global (``src/utils/peer_address.py``), or a path of layers that
   this node does not speak;
 * a node that the caller already has (``exclude``, and its own key);
-* a proof with less than ``ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG`` locked behind
-  its opinions (:func:`min_locked_nanoerg`). Minting a proof costs nothing, so the ERG that
-  cannot be taken out of it is the cost of a fake locator.
+* a proof with less than ``ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG`` in its boxes at
+  the contract (:func:`min_locked_nanoerg`). Minting a proof costs nothing, so the ERG that
+  cannot be taken out of it is the cost of a fake locator. All of that ERG counts, also the
+  ERG of the reserve box: a node with no opinion about a peer has all its ERG there. The
+  share behind the opinions (``ProofStanding.burned_nanoerg``) is for the weight of an
+  opinion, and is not used here.
 
 **A proof gives a limited number of locators** (:data:`MAX_LOCATORS_PER_PROOF`, the ones with
 the most weight), so one proof cannot fill every slot of a new node. The nodes found are
@@ -207,7 +210,7 @@ def well_reputed_peers(
                 try:
                     standings[proof_id] = proof_standing(
                         api_url, proof_id, deadline=deadline
-                    ).burned_nanoerg
+                    ).contract_nanoerg
                 except Exception as e:
                     logger(f"Could not read the ERG locked in proof {proof_id}: {e}")
                     standings[proof_id] = -1

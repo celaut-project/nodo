@@ -53,7 +53,7 @@ def run(found, seconds=RUN_SECONDS):
         patch.object(ergo_peers, "_opinion_boxes", return_value=found),
         patch.object(ergo_peers, "explorer_api_url", return_value="http://explorer"),
         patch.object(ergo_peers, "proof_standing",
-                     return_value=MagicMock(burned_nanoerg=ERG)),
+                     return_value=MagicMock(contract_nanoerg=ERG)),
     ]
     for p in patches:
         p.start()
