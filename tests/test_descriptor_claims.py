@@ -128,6 +128,93 @@ class DescriptorClaimsTests(unittest.TestCase):
         with self.assertRaises(dc.ClaimRefused):
             self.add(local=OTHER, kind=dc.EQUAL, source=dc.SERVICE)
 
+    # ----- the operator and the claims with no root source (issue #794) -----
+
+    def keys(self):
+        return {(r["local_id"], r["kind"], r["source"])
+                for r in self.sql.list_descriptor_claim_sources()}
+
+    def test_the_operator_wins_over_an_opinion_and_a_service(self):
+        self.add(source=dc.OPINION, reputation=0.9)
+        self.add(source=dc.SERVICE)
+        claim = self.add(local=OTHER)
+        self.assertEqual(claim["trust"], "root")
+        self.assertEqual(self.keys(), {(OTHER, "equal", "operator")})
+        # The next tick of the indexer cannot add the opinion again.
+        with self.assertRaises(dc.ClaimRefused):
+            self.add(source=dc.OPINION, reputation=0.9)
+
+    def test_the_operator_wins_over_two_subset_opinions_that_make_an_equality(self):
+        self.add(kind=dc.REMOTE_SUBSET, source=dc.OPINION)
+        self.add(kind=dc.LOCAL_SUBSET, source=dc.OPINION)
+        self.add(local=OTHER)
+        self.assertEqual(self.keys(), {(OTHER, "equal", "operator")})
+
+    def test_an_opinion_that_is_not_in_conflict_stays(self):
+        self.add(source=dc.OPINION)
+        self.add(kind=dc.REMOTE_SUBSET, source=dc.OPINION)
+        self.add(local=OTHER)
+        self.assertEqual(self.keys(), {(OTHER, "equal", "operator"),
+                                       (LOCAL, "remote_subset", "opinion")})
+
+    def test_a_subset_claim_of_the_operator_removes_no_opinion(self):
+        self.add(source=dc.OPINION)
+        self.add(local=OTHER, kind=dc.REMOTE_SUBSET)
+        self.assertEqual(self.keys(), {(LOCAL, "equal", "opinion"),
+                                       (OTHER, "remote_subset", "operator")})
+
+    def test_a_claim_with_a_root_source_keeps_its_protection(self):
+        self.add()
+        self.add(source=dc.OPINION, reputation=0.9)
+        before = self.keys()
+        with self.assertRaises(dc.ClaimRefused):
+            self.add(local=OTHER)
+        self.assertEqual(self.keys(), before)
+
+    def test_one_root_subset_stays_and_the_opinion_that_completes_it_goes(self):
+        self.add(kind=dc.REMOTE_SUBSET)
+        self.add(kind=dc.LOCAL_SUBSET, source=dc.OPINION)
+        self.add(local=OTHER)
+        self.assertEqual(self.keys(), {(LOCAL, "remote_subset", "operator"),
+                                       (OTHER, "equal", "operator")})
+
+    def test_a_refused_claim_of_the_operator_changes_nothing(self):
+        # A derivation is not an opinion: the claim stays, so the conflict stays too.
+        self.add(source=dc.OPINION)
+        self.sql.put_descriptor_claim_source(REMOTE, LOCAL, dc.EQUAL, dc.DERIVATION, None)
+        before = self.keys()
+        with self.assertRaises(dc.ClaimRefused):
+            self.add(local=OTHER)
+        self.assertEqual(self.keys(), before)
+
+    def test_only_the_operator_wins(self):
+        for source in (dc.OPINION, dc.SERVICE, dc.DERIVATION):
+            self.add(source=dc.OPINION)
+            with self.assertRaises(dc.ClaimRefused):
+                self.add(local=OTHER, source=source)
+            self.assertEqual(self.keys(), {(LOCAL, "equal", "opinion")})
+
+    def test_the_cascade_removes_what_needs_the_opinion_that_goes(self):
+        self.add(source=dc.OPINION)
+        third = "d" * 64
+        self.sql.insert_descriptor_claim(third, LOCAL, dc.EQUAL, dc.DERIVED, None)
+        self.sql.put_descriptor_claim_source(third, LOCAL, dc.EQUAL, dc.DERIVATION, None)
+        self.sql.put_descriptor_claim_basis((third, LOCAL, dc.EQUAL), (REMOTE, LOCAL, dc.EQUAL))
+        self.add(local=OTHER)
+        self.assertEqual(self.keys(), {(OTHER, "equal", "operator")})
+
+    def test_a_source_that_is_written_again_keeps_its_note_and_its_date(self):
+        self.add(note="studied")
+        self.connection.execute(
+            "UPDATE descriptor_claim_source SET created_at = '2020-01-01 00:00:00'")
+        self.add()
+        row, = self.sql.get_descriptor_claim_sources(REMOTE, LOCAL, dc.EQUAL)
+        self.assertEqual((row["note"], row["created_at"]), ("studied", "2020-01-01 00:00:00"))
+        self.add(note="studied again")
+        row, = self.sql.get_descriptor_claim_sources(REMOTE, LOCAL, dc.EQUAL)
+        self.assertEqual((row["note"], row["created_at"]),
+                         ("studied again", "2020-01-01 00:00:00"))
+
     def test_subset_claims_of_two_local_formals_are_allowed(self):
         self.add(kind=dc.LOCAL_SUBSET)
         self.add(local=OTHER, kind=dc.LOCAL_SUBSET)

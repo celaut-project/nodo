@@ -967,6 +967,18 @@ The limits of one refresh:
 The limits of the node that answers are `reputation.OBJECT_CALLS_PER_CLIENT_PER_HOUR`,
 `reputation.OBJECT_GLOBAL_CALLS_PER_MINUTE` and `reputation.PULL_BYTES_PER_CLIENT_PER_HOUR`.
 
+### Claims of the operator
+
+`nodo claims accept <remote_id> <local_id> --kind <kind>` stores a claim with the source
+`operator` (trust `root`). `local_id` must be a descriptor of the local catalogue, and
+`remote_id` must not be one.
+
+A remote id is never equal to two local descriptors. If the claim of the operator is in conflict
+with a claim that has only the sources `opinion` and `service`, the node removes those sources,
+and the derived claims that need that claim. The opinions cannot add it again while the claim of
+the operator is there. If the claim in conflict has the source `operator` or `derivation`, the
+node refuses the new claim and changes nothing.
+
 ### Reputation of a derived claim
 
 The node builds a derived claim from a derivation and from the claims that it already accepts

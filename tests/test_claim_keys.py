@@ -102,15 +102,22 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(self.sql.list_descriptor_claim_basis(), [])
 
     def test_the_command_takes_the_name_or_the_id_of_a_file(self):
-        tcp, udp = FOLDER + "tcp.descriptor", FOLDER + "udp.descriptor"
+        udp = FOLDER + "udp.descriptor"
+        for remote, name in (("a" * 64, FOLDER + "udp"), ("b" * 64, descriptor_file.file_id(udp))):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                ok = command.claims(["accept", remote, name, "--kind", "equal", "--json"])
+            self.assertTrue(ok, out.getvalue())
+            claim = json.loads(out.getvalue())["claim"]
+            self.assertEqual((claim["remote_id"], claim["local_id"]),
+                             (remote, descriptor_file.file_hash(udp)))
+
+    def test_the_command_does_not_make_two_files_equal(self):
         out = io.StringIO()
         with redirect_stdout(out):
-            ok = command.claims(["accept", FOLDER + "tcp", descriptor_file.file_id(udp),
-                                 "--kind", "equal", "--json"])
-        self.assertTrue(ok, out.getvalue())
-        claim = json.loads(out.getvalue())["claim"]
-        self.assertEqual((claim["remote_id"], claim["local_id"]),
-                         (descriptor_file.file_hash(tcp), descriptor_file.file_hash(udp)))
+            ok = command.claims(["accept", FOLDER + "tcp", FOLDER + "udp", "--kind", "equal"])
+        self.assertFalse(ok)
+        self.assertEqual(self.sql.list_descriptor_claims(), [])
 
     def test_the_command_refuses_a_name_that_is_no_file(self):
         for name in ("protocols/address/none", "../../README", "aa" * 32 + ":" + "bb" * 32):

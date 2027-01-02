@@ -6222,11 +6222,14 @@ class SQLConnection(metaclass=Singleton):
 
     def put_descriptor_claim_source(self, remote_id: str, local_id: str, kind: str,
                                     source: str, note: Optional[str] = None) -> bool:
-        """Add one source of a claim, or replace the source with the same name."""
+        """Add one source of a claim. A source that exists keeps its ``created_at``, and it
+        keeps its note if ``note`` is None."""
         try:
             self._execute(
-                "INSERT OR REPLACE INTO descriptor_claim_source "
-                "(remote_id, local_id, kind, source, note) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO descriptor_claim_source "
+                "(remote_id, local_id, kind, source, note) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT (remote_id, local_id, kind, source) "
+                "DO UPDATE SET note = COALESCE(excluded.note, note)",
                 (remote_id, local_id, kind, source, note))
             return True
         except Exception as e:

@@ -46,6 +46,10 @@ class ClaimsCommandTests(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.addCleanup(self.connection.close)
+        patch = mock.patch("src.reputation_system.offchain_proof.local_formal_ids",
+                           return_value={LOCAL, OTHER})
+        patch.start()
+        self.addCleanup(patch.stop)
         dc.forget_cached_claims()
 
     def _run(self, *argv):
@@ -89,6 +93,21 @@ class ClaimsCommandTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("error", doc)
         self.assertEqual(len(SQLConnection().list_descriptor_claims()), 1)
+
+    def test_accept_wins_over_a_claim_of_reputation(self):
+        dc.add_claim(REMOTE, LOCAL, "equal", dc.OPINION, reputation=0.9)
+        ok, doc = self._json("accept", REMOTE, OTHER, "--kind", "equal")
+        self.assertTrue(ok, doc)
+        self.assertEqual([(r["local_id"], r["trust"])
+                          for r in SQLConnection().list_descriptor_claims()], [(OTHER, "root")])
+
+    def test_accept_refuses_two_local_formals_and_an_unknown_local_id(self):
+        unknown = "d" * 64
+        for remote, local in ((LOCAL, OTHER), (REMOTE, unknown), (LOCAL, REMOTE)):
+            ok, doc = self._json("accept", remote, local, "--kind", "equal")
+            self.assertFalse(ok)
+            self.assertIn("error", doc)
+        self.assertEqual(SQLConnection().list_descriptor_claims(), [])
 
     def test_remove_drops_the_claim_that_has_only_the_operator_source(self):
         self._json("accept", REMOTE, LOCAL, "--kind", "equal")
