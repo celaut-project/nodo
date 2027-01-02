@@ -634,8 +634,9 @@ class ZipContainerPacker:
         if not self._read_only_filesystem_requested():
             return
 
-        # A read-only service may take part in shares, exported or not: the node
-        # seeds them from its squashfs/erofs image and mounts them read-only.
+        # A read-only service may take part in shares, in each role: the build makes
+        # the seed image of a share from the staged tree, and the service mounts its
+        # shares read-only.
 
         # Per-entry metadata is mandatory for ro (assert_complete_filesystem_metadata
         # in src/utils/filesystem_xattrs.py refuses the build otherwise). Nothing to

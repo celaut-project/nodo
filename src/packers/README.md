@@ -127,11 +127,10 @@
   - The value must be a JSON boolean. `"true"` as a string is a packer error naming the
     field, raised when `service.json` is read and before the image is built — coercing
     it would mean treating `"false"` as truthy too.
-  - **Refused with `read_only_filesystem: true`:** exporting a shared filesystem (a
-    directory whose `branch.policies` carry a `share` policy with `role=shared`). A share is seeded from the
-    exporter's own image with `debugfs`, an ext4 reader that cannot open an
-    erofs/squashfs image. Importing one (`role=guest`) is fine. The packer refuses this
-    at pack time, the same condition the node checks at launch.
+  - **Shares.** A read-only service can export, inherit or be a member of a shared
+    filesystem. It mounts every share read-only, so it can read what other instances
+    write, and it cannot write. The build makes the seed image of a share from the
+    staged tree, as for a writable service.
   - **Per-entry metadata** (the contract below) is mandatory for `ro`. This packer
     already emits every key on every branch for every service, so there is nothing
     extra to declare; it is asserted before the policy is set.
