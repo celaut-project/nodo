@@ -300,7 +300,7 @@ class GenerateClientTests(unittest.TestCase):
             manager.sc,
             add_client=add_client,
             client_exists=lambda client_id: client_id in self.existing,
-            count_clients=lambda: self.client_count,
+            count_clients_created=lambda: self.client_count,
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -624,7 +624,7 @@ class ChallengeExpiryTests(unittest.TestCase):
             add_client=lambda client_id, balance_mu, last_usage, unlimited=False:
                 self.created.append(client_id),
             client_exists=lambda client_id: False,
-            count_clients=lambda: 500,
+            count_clients_created=lambda: 500,
         )
         patcher.start()
         self.addCleanup(patcher.stop)

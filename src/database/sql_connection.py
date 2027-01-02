@@ -66,6 +66,7 @@ CONSUMPTION_WINDOW_SAMPLES = max(1, CONSUMPTION_WINDOW_SECONDS // max(1, MANAGER
 # simply not being there. Everything created here is `IF NOT EXISTS`.
 TRACEABILITY_TABLES = (
     "uri_slot_index",  # the published address of each live instance (#669)
+    "client_counter",  # the clients that this node made (#796): add_client writes it
     "payments",
     "reputation_events",
     "service_reputation",
@@ -1189,6 +1190,12 @@ class SQLConnection(metaclass=Singleton):
                 INSERT INTO clients (id, balance_mu, last_usage, unlimited)
                 VALUES (?, ?, ?, ?)
             ''', (client_id, str(balance_mu), last_usage, int(bool(unlimited))))
+            # The first write in a database that has clients already starts at their number.
+            cursor.execute('''
+                INSERT INTO client_counter (id, created)
+                VALUES (1, (SELECT COUNT(*) FROM clients))
+                ON CONFLICT (id) DO UPDATE SET created = MAX(created + 1, excluded.created)
+            ''')
             if int(balance_mu):
                 self._append_movement(cursor, client_id, int(balance_mu), int(balance_mu),
                                       ledger.CREDIT, detail={"reason": reason})
@@ -1242,15 +1249,23 @@ class SQLConnection(metaclass=Singleton):
         result = self._execute('SELECT id FROM clients')
         return [row['id'] for row in result.fetchall()]
 
-    def count_clients(self) -> int:
-        """How many clients this node has.
+    def count_clients_created(self) -> int:
+        """How many clients this node made, the deleted ones too. It never goes down.
+
+        The price of a new client follows this number. The tag of a deleted ``client_id``
+        stays valid, so a price that follows the live clients lets one caller collect ids
+        at a low price while others expire (#796). A database with no counter yet gives the
+        number of its live clients.
 
         A COUNT rather than ``len(get_clients_id())``: the GenerateClient proof of work
         (issue #361) asks this on every unauthenticated creation request, and the
         version that loads every id would hand an attacker a way to make the node
         allocate a list per call -- inside the defence against exactly that.
         """
-        result = self._execute('SELECT COUNT(*) FROM clients')
+        result = self._execute('''
+            SELECT MAX((SELECT COUNT(*) FROM clients),
+                       COALESCE((SELECT created FROM client_counter), 0))
+        ''')
         return int(result.fetchone()[0])
 
     def payable_account(self, account_id: str) -> Optional[str]:

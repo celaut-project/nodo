@@ -395,7 +395,7 @@ class GenerateClientTests(unittest.TestCase):
         self.bound = []
         with patch.object(manager, "current_difficulty", return_value=difficulty), \
                 patch.object(manager.sc, "client_exists", return_value=False), \
-                patch.object(manager.sc, "count_clients", return_value=0), \
+                patch.object(manager.sc, "count_clients_created", return_value=0), \
                 patch.object(manager.sc, "add_client") as add, \
                 patch.object(manager, "server_secret", return_value=b"s" * 32), \
                 patch.object(manager, "associate_client_with_peer",

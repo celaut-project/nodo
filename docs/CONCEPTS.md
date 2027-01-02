@@ -292,9 +292,10 @@ A peer is named by its identity public key — see [Node identity](#node-identit
 `GenerateClient` is how a caller gets its first identity on a node, so it cannot ask
 for one: it takes no authentication, and anybody who can reach the gateway can call it.
 What limits it is price rather than permission. The caller sends a `client_seed` (a UUID4
-in hex) and it is required. A client needs no proof of work while the node holds
-fewer than `free_tier.WORK_FREE_CLIENTS` clients (500 by default; 0 gives no free client).
-The dev clients of the node count, and a deleted client does not count. After that the node
+in hex) and it is required. A client needs no proof of work until the node made
+`free_tier.WORK_FREE_CLIENTS` clients (500 by default; 0 gives no free client).
+The dev clients of the node count, and a deleted client counts too: the number is in the
+database and never goes down, also after a restart. After that the node
 answers with a `PoWRequired`
 instead — a challenge to hash until `Blake2b(challenge + solution)` ends in as many zeros
 as the difficulty. The difficulty starts at 1 and rises by one for each

@@ -6,7 +6,8 @@ many clients as they like, and each one costs a row and a free-tier credit. This
 is the price attached to that, once the node has already given away more than it meant
 to: the first ``free_tier.WORK_FREE_CLIENTS`` clients are free. After them the
 difficulty is 1, and it rises by one for each ``free_tier.CLIENTS_PER_DIFFICULTY_STEP``
-more clients.
+more clients. The count is of all the clients that the node made, the deleted ones too
+(issue #796), so the price never goes down.
 
 Three properties shape everything here:
 
@@ -214,9 +215,9 @@ def verify_client_id(client_id: str) -> bool:
 
 
 def current_difficulty(existing_clients: int, free_clients: int, per_step: int) -> int:
-    """How much work the next client costs, given how many this node already has.
+    """How much work the next client costs, given how many this node already made.
 
-    0 while the node has fewer than ``free_clients`` clients. After that it is 1, plus
+    0 while the node made fewer than ``free_clients`` clients. After that it is 1, plus
     one for each ``per_step`` more clients. This function has no ceiling; a challenge
     above ``MAX_DIFFICULTY`` is refused, so the node then gives no new client. A negative ``free_clients`` or a
     ``per_step`` below 1 has no meaning and is refused.
