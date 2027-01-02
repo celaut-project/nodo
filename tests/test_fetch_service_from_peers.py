@@ -14,7 +14,8 @@ import tempfile
 import time
 import unittest
 from concurrent import futures
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 IMPORT_ERROR = None
 try:
@@ -68,6 +69,9 @@ class FetchServiceFromPeersTests(unittest.TestCase):
         penalised = patch.object(maintain, "_get_service_penalised", set())
         penalised.start()
         self.addCleanup(penalised.stop)
+        backoff = patch.object(maintain, "_get_service_backoff", {})
+        backoff.start()
+        self.addCleanup(backoff.stop)
         reputation = patch.object(maintain, "_reputation_interface")
         self.reputation = reputation.start().return_value
         self.addCleanup(reputation.stop)
@@ -169,7 +173,8 @@ class FetchServiceFromPeersTests(unittest.TestCase):
 
     def test_a_peer_that_sends_another_service_is_penalised_once_per_service(self):
         wanted = self._received(SERVICE)
-        for _ in range(2):  # `wanted_services_retry` asks again; the peer still lies.
+        for _ in range(2):  # After its backoff the peer is asked again; it still lies.
+            maintain._get_service_backoff.clear()
             self._received(b"something else")
             iterate, get = self._peer_sends(("peer-bad", self.received_path))
             with iterate, get:
@@ -249,6 +254,143 @@ class FetchServiceFromPeersTests(unittest.TestCase):
                 patch.object(maintain, "wanted_services_retry", set()) as retry:
             maintain.check_wanted_service("ab")
         self.assertEqual(retry, set())
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class PeerBackoffTests(unittest.TestCase):
+    """A peer that failed to send a service is not asked for it again at once (#682)."""
+
+    WANTED = "ab" * 32
+
+    def setUp(self):
+        self.now = 1000.0
+        self.peers = ["peer-a"]
+        self.asked = []
+        self.during_the_call = lambda: None
+        root = tempfile.mkdtemp(prefix="peer-backoff-")
+        self.addCleanup(shutil.rmtree, root, True)
+
+        def get_service(channel, *args, **kwargs):
+            self.asked.append(channel)
+            self.during_the_call()
+            return iter(self.answer(channel))
+
+        for target, name, value in (
+            (maintain, "REGISTRY", root + os.sep),
+            (maintain, "METADATA_REGISTRY", root + os.sep),
+            (maintain, "wanted_services", set()),
+            (maintain, "wanted_services_retry", set()),
+            (maintain, "wanted_from_sources", set()),
+            (maintain, "_get_service_penalised", set()),
+            (maintain, "_get_service_backoff", {}),
+            (maintain, "time", SimpleNamespace(monotonic=lambda: self.now, time=time.time)),
+            (maintain, "peers_id_iterator", lambda: iter(self.peers)),
+            (maintain, "get_client_id_on_other_peer", lambda peer_id: "client"),
+            (maintain, "_get_service_channel", lambda peer: (peer, None)),
+            (maintain, "_reputation_interface", MagicMock()),
+            (maintain.BeeClient, "get_service", get_service),
+        ):
+            patcher = patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def answer(self, peer):
+        """What the peer sends: nothing, until a test says something else."""
+        return []
+
+    def _fetch(self):
+        self.asked.clear()
+        self.assertFalse(maintain.fetch_service_from_peers(self.WANTED))
+        return list(self.asked)
+
+    def _short_interval(self):
+        """What `_manager_pass` does with the wanted ids at each short interval."""
+        if maintain.wanted_services:
+            maintain.check_wanted_service(maintain.wanted_services.pop())
+
+    def test_a_request_repeated_during_the_attempt_does_not_ask_the_peer_again(self):
+        # The id is in neither set while the manager asks for it, so a request that comes
+        # then puts it in `wanted_services` again, and the next short interval takes it.
+        self.during_the_call = lambda: maintain.add_wanted(self.WANTED)
+        maintain.add_wanted(self.WANTED)
+
+        for _ in range(5):
+            self._short_interval()
+            self.now += 10
+
+        self.assertEqual(self.asked, ["peer-a"])
+        self.assertIn(self.WANTED, maintain.wanted_services_retry)
+
+    def test_the_time_without_a_request_grows_to_a_fixed_maximum(self):
+        self.assertEqual(self._fetch(), ["peer-a"])
+        steps = maintain.GET_SERVICE_BACKOFF_S
+        self.assertEqual(list(steps), sorted(steps))
+        for wait in (*steps, steps[-1], steps[-1]):
+            self.now += wait - 1
+            self.assertEqual(self._fetch(), [], wait)
+            self.now += 1
+            self.assertEqual(self._fetch(), ["peer-a"], wait)
+
+    def test_only_the_peer_that_failed_waits_and_only_for_that_service(self):
+        self._fetch()
+        self.peers.append("peer-b")
+        self.assertEqual(self._fetch(), ["peer-b"])
+
+        self.asked.clear()
+        maintain.fetch_service_from_peers("cd" * 32)
+        self.assertEqual(self.asked, ["peer-a", "peer-b"])
+
+    def test_a_peer_that_times_out_waits_too(self):
+        class Timeout(grpc.RpcError):
+            def code(self):
+                return grpc.StatusCode.DEADLINE_EXCEEDED
+
+        def fail(peer):
+            raise Timeout()
+
+        self.answer = fail
+        self.assertEqual(self._fetch(), ["peer-a"])
+        self.assertEqual(self._fetch(), [])
+
+    def test_a_peer_that_sends_the_service_does_not_wait(self):
+        path = os.path.join(maintain.REGISTRY, "received")
+        wanted = hash_stream([SERVICE], get_configured_hash_spec()).hex()
+
+        def send(peer):
+            with open(path, "wb") as f:
+                f.write(SERVICE)
+            return [Dir(path, celaut_pb2.Service)]
+
+        self.assertFalse(maintain.fetch_service_from_peers(wanted))
+        self.now += maintain.GET_SERVICE_BACKOFF_S[0]
+        self.answer = send
+        self.assertTrue(maintain.fetch_service_from_peers(wanted))
+        self.assertEqual(maintain._get_service_backoff, {})
+
+    def test_a_want_goes_to_the_long_interval_while_every_peer_waits(self):
+        self._fetch()
+        maintain.add_wanted(self.WANTED, from_sources=True)
+        self.assertEqual(maintain.wanted_services, set())
+        self.assertEqual(maintain.wanted_services_retry, {self.WANTED})
+        self.assertEqual(maintain.wanted_from_sources, {self.WANTED})
+
+    def test_a_new_peer_makes_the_want_immediate_again(self):
+        self._fetch()
+        self.peers.append("peer-b")
+        maintain.add_wanted(self.WANTED)
+        self.assertEqual(maintain.wanted_services, {self.WANTED})
+
+    def test_a_want_with_no_known_peer_is_immediate(self):
+        self._fetch()
+        self.peers.clear()
+        maintain.add_wanted(self.WANTED)
+        self.assertEqual(maintain.wanted_services, {self.WANTED})
+
+    def test_a_pair_that_ended_long_ago_is_forgotten(self):
+        self._fetch()
+        self.now += maintain.GET_SERVICE_BACKOFF_S[0] + maintain.GET_SERVICE_BACKOFF_S[-1] + 1
+        maintain.fetch_service_from_peers("cd" * 32)
+        self.assertEqual(list(maintain._get_service_backoff), [("peer-a", "cd" * 32)])
 
 
 def _stream_handler(sends: int, every_s: float):
